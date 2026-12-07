@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ASKA — ash &amp; spark</title>
+    <style>
+      html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #05070d; font-family: Georgia, 'Palatino Linotype', serif; }
+      #app { width: 100%; height: 100%; }
+      canvas { display: block; }
+      #hud {
+        position: fixed; top: 12px; left: 12px; z-index: 10;
+        background: rgba(8, 10, 16, 0.62); color: #f0e9da; padding: 10px 14px;
+        border-radius: 8px; font-size: 13px; line-height: 1.5; pointer-events: none;
+        max-width: 340px; border: 1px solid rgba(255, 215, 94, 0.22);
+      }
+      #hud b { color: #ffd75e; }
+      #lock-overlay {
+        position: fixed; inset: 0; z-index: 20; display: flex;
+        align-items: center; justify-content: center; flex-direction: column;
+        background: rgba(8, 12, 20, 0.62); color: #f0e9da; cursor: pointer;
+        text-align: center; padding: 20px;
+      }
+      #lock-overlay h1 { margin: 0 0 8px; font-size: 34px; letter-spacing: 0.08em; color: #e8e2d2; }
+      #lock-overlay h1 small { display: block; font-size: 13px; letter-spacing: 0.3em; color: #ffd75e; margin-top: 6px; text-transform: uppercase; }
+      #lock-overlay p { margin: 4px 0; opacity: 0.9; }
+      #lock-overlay .keys { margin-top: 12px; background: rgba(255,255,255,0.08); padding: 10px 16px; border-radius: 8px; font-size: 14px; }
+      .hidden { display: none !important; }
+      #crosshair {
+        position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        z-index: 10; color: #fff; font-size: 22px; line-height: 1;
+        pointer-events: none; mix-blend-mode: difference; user-select: none;
+      }
+      #break-progress {
+        position: fixed; left: 50%; top: calc(50% + 28px); transform: translateX(-50%);
+        z-index: 10; width: 170px; height: 6px; background: rgba(8,10,16,0.7);
+        border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; overflow: hidden;
+        pointer-events: none;
+      }
+      #break-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ffd75e, #ffb14e); transition: width 0.05s linear; }
+
+      /* ===== Хотбар ===== */
+      #hotbar {
+        position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+        z-index: 10; display: flex; gap: 6px; pointer-events: none;
+      }
+      .hotbar-slot {
+        position: relative; width: 52px; height: 56px; box-sizing: border-box;
+        background: rgba(10, 14, 22, 0.62); border: 2px solid rgba(255,255,255,0.22);
+        border-radius: 6px; display: flex; align-items: center; justify-content: center;
+        transition: border-color 0.1s, transform 0.1s;
+      }
+      .hotbar-slot.active {
+        border-color: #ffd75e; transform: translateY(-6px);
+        box-shadow: 0 0 12px rgba(255, 215, 94, 0.35);
+      }
+      .hotbar-num {
+        position: absolute; top: 1px; left: 4px; color: #fff; font-size: 10px;
+        opacity: 0.85; text-shadow: 0 1px 2px #000; pointer-events: none;
+      }
+      .slot-icon-host { display: flex; align-items: center; justify-content: center; }
+      .slot-icon { image-rendering: pixelated; }
+      .stack-count {
+        position: absolute; right: 3px; bottom: 2px; color: #fff; font-size: 13px;
+        font-family: Georgia, serif; text-shadow: 0 1px 2px #000, 0 0 3px #000;
+        pointer-events: none;
+      }
+
+      /* ===== Экран инвентаря ===== */
+      #inventory-screen {
+        position: fixed; inset: 0; z-index: 30; display: flex;
+        align-items: center; justify-content: center;
+        background: rgba(4, 6, 10, 0.55);
+      }
+      .inv-panel {
+        background: rgba(14, 16, 24, 0.92); border: 1px solid rgba(255, 215, 94, 0.35);
+        border-radius: 10px; padding: 18px 22px 20px; box-shadow: 0 12px 48px rgba(0,0,0,0.6);
+        color: #f0e9da; user-select: none;
+      }
+      .inv-title {
+        font-size: 22px; letter-spacing: 0.12em; color: #ffd75e;
+        text-transform: uppercase; text-align: center; margin-bottom: 2px;
+      }
+      .inv-hint { font-size: 11px; opacity: 0.6; text-align: center; margin-bottom: 12px; }
+      .inv-grid { display: grid; grid-template-columns: repeat(9, 54px); gap: 6px; }
+      .inv-grid-main { margin-bottom: 10px; }
+      .inv-grid-hotbar { border-top: 1px solid rgba(255,215,94,0.25); padding-top: 10px; }
+      .inv-grid-label { font-size: 11px; opacity: 0.6; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+      .inv-slot {
+        position: relative; width: 54px; height: 54px; box-sizing: border-box;
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.16);
+        border-radius: 6px; display: flex; align-items: center; justify-content: center;
+        cursor: pointer; transition: background 0.08s, border-color 0.08s;
+      }
+      .inv-slot:hover { background: rgba(255, 215, 94, 0.12); border-color: rgba(255, 215, 94, 0.5); }
+      .slot-icon-host .slot-icon { width: 40px; height: 40px; }
+      #inv-held-stack {
+        position: fixed; z-index: 40; pointer-events: none;
+        transform: translate(-50%, -50%); width: 48px; height: 48px;
+      }
+      #inv-held-stack .slot-icon { width: 48px; height: 48px; image-rendering: pixelated; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="crosshair">+</div>
+    <div id="break-progress" class="hidden"><div id="break-fill"></div></div>
+    <div id="hud">
+      <b>ASKA — ash &amp; spark</b><br/>
+      Подшаг Б · Инвентарь и добыча<br/>
+      <span id="stats">…</span>
+    </div>
+    <div id="lock-overlay">
+      <h1>ASKA<small>ash &amp; spark</small></h1>
+      <p>Кликни, чтобы играть</p>
+      <p>Полёт включён по умолчанию (F)</p>
+      <div class="keys">WASD — движение · Мышь — обзор · Space — вверх · Shift — вниз<br/>ЛКМ (держать) — ломать · ПКМ — поставить · E — инвентарь · 1–9 / колесо — выбор</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

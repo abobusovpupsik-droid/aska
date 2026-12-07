@@ -1,0 +1,462 @@
+import * as THREE from 'three';
+import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
+import { Chunk } from './Chunk';
+import { arraysToGeometry, buildSliceArrays, type AtlasUvFn } from './Mesher';
+import { BlockId } from './BlockRegistry';
+import type { WorkerEdit } from '../worker/terrain.worker';
+import { createPaddedVolume } from './PaddedVolume';
+import { createLightingUniforms, type LightingUniforms } from '../engine/lighting';
+
+export interface WorldOptions {
+  /** Атлас <CanvasTexture> для материала */
+  atlasTexture: THREE.Texture;
+  /** Чистая функция UV тайла (без DOM) — для синхронного ремешинга */
+  atlasUv: AtlasUvFn;
+  /**
+   * Детерминированная генерация для чанков, которых ещё/уже нет в памяти
+   * (использована в getBlockWorld и ремешинге на границах). Обычно
+   * `(x,y,z) => terrain.blockAt(x,y,z)`.
+   */
+  fallback: (wx: number, wy: number, wz: number) => number;
+  seed?: number;
+  /** Общие uniform'ы освещения (солнце/луна/туман/тени) — создаёт Game */
+  lightingUniforms?: LightingUniforms;
+}
+
+/**
+ * Класс World — стриминг чанков + editLog (Шаг 3).
+ *
+ * - Чанки хранятся в Map<key, Chunk>, меши — в Map<key, Mesh>.
+ * - Генерация выполняется Web Worker'ом (см. ChunkManager); готовые чанки
+ *   приходят через `addGeneratedChunk` вместе с вокселями и массивами меша.
+ * - editLog: Map<"x,y,z", id> — правки игрока поверх процедурной генерации.
+ *   Передаётся в воркер при генерации (постройки не исчезают при перезагрузке
+ *   чанка) и учитывается в getBlockWorld. Станет основой сохранений в IndexedDB.
+ */
+export class World {
+  private chunks = new Map<string, Chunk>();
+  private meshes = new Map<string, THREE.Mesh>();
+  /** Glowrock-эмиттеры по чанкам: плоские [x,y,z,...] в мировых координатах */
+  private emittersByChunk = new Map<string, number[]>();
+  private emittersFlat: number[] = [];
+  private emittersDirty = true;
+  readonly group = new THREE.Group();
+
+  private material: THREE.MeshStandardMaterial;
+  /** Uniform'ы освещения — общие с Game (цикл суток, каскады, туман) */
+  readonly lighting: LightingUniforms;
+  private atlasUv: AtlasUvFn;
+  private fallback: (wx: number, wy: number, wz: number) => number;
+  private seed: number;
+
+  /** Лог правок игрока (мировые координаты) */
+  readonly editLog = new Map<string, number>();
+
+  constructor(options: WorldOptions) {
+    this.atlasUv = options.atlasUv;
+    this.fallback = options.fallback;
+    this.seed = options.seed ?? SEED;
+    this.lighting = options.lightingUniforms ?? createLightingUniforms();
+    const L = this.lighting;
+    this.material = new THREE.MeshStandardMaterial({
+      map: options.atlasTexture,
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    this.material.fog = false; // туман — аналитически в шейдере (см. ниже)
+    // Инъекция гибридного освещения (ASKA, Подшаг А):
+    //  прямой свет  = солнце/луна × N·L × теневой каскад × skyVis(запечён)
+    //  непрямой     = запечённый sky-румба (градиент по N) + тёплый Glowrock
+    //  + 2 динамических точечных света от ближайших Glowrock
+    //  атмосфера    = Планк: exp(−σ·d) + Хеньи–Гринштейн inscatter к солнцу
+    // Стандартный цикл света three не используется (lights_fragment_begin пуст),
+    // иначе его PCF-вызовы от каскадных теневых карт тратили бы 18 текстурных
+    // тапов на фрагмент впустую.
+    this.material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, L);
+
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+attribute vec2 aLight;
+varying vec2 vLight;
+varying vec3 vWorldPos;
+varying vec3 vNormalW;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+vLight = aLight;
+vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vNormalW = normalize(mat3(modelMatrix) * objectNormal);`);
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec2 vLight;
+varying vec3 vWorldPos;
+varying vec3 vNormalW;
+uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunIntensity;
+uniform vec3 uMoonDir; uniform vec3 uMoonColor; uniform float uMoonIntensity;
+uniform float uNightFactor;
+uniform sampler2D uShadowMap0; uniform sampler2D uShadowMap1;
+uniform mat4 uShadowMatrix0; uniform mat4 uShadowMatrix1;
+uniform vec2 uShadowMapSize0; uniform vec2 uShadowMapSize1;
+uniform float uShadowSplit; uniform float uShadowsEnabled;
+uniform vec3 uSkyAmbient; uniform vec3 uGroundAmbient;
+uniform vec3 uFogColor; uniform float uFogDensity;
+uniform vec3 uInscatterColor; uniform float uInscatterStrength;
+uniform vec3 uGlowPos0; uniform vec3 uGlowPos1;
+uniform float uGlowIntensity0; uniform float uGlowIntensity1;
+
+float askaUnpackDepth(vec4 v) {
+  return dot(v, vec4(255.0/256.0, 255.0/256.0/256.0, 255.0/256.0/65536.0, 255.0/256.0/16777216.0));
+}
+
+float cascadeShadow(sampler2D shadowMap, mat4 shadowMatrix, vec2 mapSize,
+                    vec3 worldPos, vec3 worldNormal, float bias) {
+  // смещение приёмника по мировой нормали (normalBias) против shadow acne
+  vec3 pos = worldPos + worldNormal * 0.17;
+  vec4 sc = shadowMatrix * vec4(pos, 1.0);
+  sc.xyz /= sc.w;
+  if (sc.x < 0.004 || sc.x > 0.996 || sc.y < 0.004 || sc.y > 0.996 || sc.z <= 0.0 || sc.z >= 1.0) return 1.0;
+  vec2 texel = 1.0 / mapSize;
+  float sum = 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      float depth = askaUnpackDepth(texture2D(shadowMap, sc.xy + vec2(float(x), float(y)) * texel));
+      sum += step(sc.z - bias, depth);
+    }
+  }
+  return sum * 0.1111111;
+}
+
+float henyeyGreenstein(float cosTheta, float g) {
+  float g2 = g * g;
+  float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);
+  return (1.0 - g2) / pow(denom, 1.5);
+}`)
+        .replace('#include <lights_fragment_begin>', `// ASKA: стандартный цикл света three отключён — см. lights_fragment_end
+vec3 geometryPosition = - vViewPosition;
+vec3 geometryNormal = normal;
+vec3 geometryViewDir = normalize( vViewPosition );`)
+        .replace('#include <lights_fragment_maps>', '// ASKA: lightmap/envmap не используются')
+        .replace('#include <lights_fragment_end>', `{
+  vec3 n = normalize(vNormalW);
+  vec3 albedo = diffuseColor.rgb;
+  float skyVis = clamp(vLight.x * 1.18, 0.0, 1.0);
+
+  // --- Прямой свет ---
+  float ndlSun = max(dot(n, uSunDir), 0.0);
+  float ndlMoon = max(dot(n, uMoonDir), 0.0);
+  vec3 directSun = uSunColor * uSunIntensity * ndlSun;
+  vec3 directMoon = uMoonColor * uMoonIntensity * ndlMoon;
+
+  // --- Тени: два каскада + мягкий стык ---
+  float shadow = 1.0;
+  if (uShadowsEnabled > 0.5) {
+    float viewDist = distance(cameraPosition, vWorldPos);
+    float s0 = cascadeShadow(uShadowMap0, uShadowMatrix0, uShadowMapSize0, vWorldPos, n, 0.0016);
+    float s1 = cascadeShadow(uShadowMap1, uShadowMatrix1, uShadowMapSize1, vWorldPos, n, 0.0024);
+    shadow = mix(s0, s1, smoothstep(uShadowSplit - 6.0, uShadowSplit + 6.0, viewDist));
+  }
+  // Небо (и его тень) не проникает под землю / в пещеру
+  directSun *= mix(0.12, 1.0, skyVis);
+  directMoon *= mix(0.55, 1.0, skyVis) * (0.45 + 0.55 * shadow); // лунный свет без своей карты теней
+
+  // --- Непрямой свет: запечённый sky-румба + пепельно-тёплый Glowrock ---
+  float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 skyAmb = mix(uGroundAmbient, uSkyAmbient, hemi) * mix(0.34, 1.0, skyVis);
+  vec3 blockAmb = pow(max(vLight.y, 0.0), 0.65) * vec3(1.12, 0.70, 0.33) * 1.75;
+
+  // Динамические точечные света от двух ближайших Glowrock (decay=2, distance=12)
+  vec3 glowAmb = vec3(0.0);
+  vec3 glowCol = vec3(1.0, 0.60, 0.26);
+  vec3 toGlow0 = uGlowPos0 - vWorldPos;
+  float dGlow0 = length(toGlow0);
+  if (dGlow0 < 12.0) {
+    float att = 1.0 / max(dGlow0 * dGlow0, 0.3);
+    float cut = smoothstep(12.0, 8.0, dGlow0);
+    glowAmb += glowCol * uGlowIntensity0 * att * cut * max(dot(n, toGlow0 / max(dGlow0, 1e-4)), 0.0);
+  }
+  vec3 toGlow1 = uGlowPos1 - vWorldPos;
+  float dGlow1 = length(toGlow1);
+  if (dGlow1 < 12.0) {
+    float att = 1.0 / max(dGlow1 * dGlow1, 0.3);
+    float cut = smoothstep(12.0, 8.0, dGlow1);
+    glowAmb += glowCol * uGlowIntensity1 * att * cut * max(dot(n, toGlow1 / max(dGlow1, 1e-4)), 0.0);
+  }
+
+  reflectedLight.directDiffuse = albedo * (directSun * shadow + directMoon);
+  reflectedLight.indirectDiffuse = albedo * (skyAmb + blockAmb + glowAmb);
+  reflectedLight.directSpecular = vec3(0.0);
+  reflectedLight.indirectSpecular = vec3(0.0);
+}`)
+        .replace('#include <fog_fragment>', `{
+  vec3 toFrag = vWorldPos - cameraPosition;
+  float dist = length(toFrag);
+  vec3 viewDir = toFrag / max(dist, 1e-4);
+  float transmittance = exp(-uFogDensity * dist);
+  float phase = henyeyGreenstein(dot(viewDir, uSunDir), 0.55);
+  vec3 fogCol = uFogColor + uInscatterColor * (phase * 0.13) * uInscatterStrength;
+  gl_FragColor.rgb = mix(fogCol, gl_FragColor.rgb, transmittance);
+}`);
+    };
+  }
+
+  getSeed(): number {
+    return this.seed;
+  }
+
+  get chunkCount(): number {
+    return this.chunks.size;
+  }
+
+  /** Ключи загруженных чанков — для ChunkManager (выгрузка по радиусу) */
+  chunkKeys(): string[] {
+    return [...this.chunks.keys()];
+  }
+
+  hasChunk(cx: number, cy: number, cz: number): boolean {
+    return this.chunks.has(`${cx},${cy},${cz}`);
+  }
+
+  getChunk(cx: number, cy: number, cz: number): Chunk | undefined {
+    return this.chunks.get(`${cx},${cy},${cz}`);
+  }
+
+  // ---------- editLog ----------
+
+  private editKey(x: number, y: number, z: number): string {
+    return `${x},${y},${z}`;
+  }
+
+  /** Правки, попадающие в box [min..max] (мировые координаты) — для воркера */
+  editsForBounds(
+    minX: number, minY: number, minZ: number,
+    maxX: number, maxY: number, maxZ: number,
+  ): WorkerEdit[] {
+    const out: WorkerEdit[] = [];
+    for (const [key, id] of this.editLog) {
+      const [x, y, z] = key.split(',').map(Number);
+      if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) {
+        out.push({ x, y, z, id });
+      }
+    }
+    return out;
+  }
+
+  // ---------- Воксельный доступ ----------
+
+  getBlockWorld(wx: number, wy: number, wz: number): number {
+    const edited = this.editLog.get(this.editKey(wx, wy, wz));
+    if (edited !== undefined) return edited;
+
+    const cx = Math.floor(wx / CHUNK_SIZE);
+    const cy = Math.floor(wy / CHUNK_HEIGHT);
+    const cz = Math.floor(wz / CHUNK_SIZE);
+    const chunk = this.getChunk(cx, cy, cz);
+    if (chunk) return chunk.getBlock(wx - chunk.originX, wy - chunk.originY, wz - chunk.originZ);
+
+    if (wy < 0) return BlockId.Stone;
+    return this.fallback(wx, wy, wz);
+  }
+
+  setBlockWorld(wx: number, wy: number, wz: number, id: number): void {
+    this.editLog.set(this.editKey(wx, wy, wz), id);
+
+    const cx = Math.floor(wx / CHUNK_SIZE);
+    const cy = Math.floor(wy / CHUNK_HEIGHT);
+    const cz = Math.floor(wz / CHUNK_SIZE);
+    const chunk = this.getChunk(cx, cy, cz);
+
+    // Чанк не загружен — правка сохранена в editLog, воркер применит при генерации
+    if (!chunk) return;
+
+    const lx = wx - chunk.originX;
+    const ly = wy - chunk.originY;
+    const lz = wz - chunk.originZ;
+    chunk.setBlock(lx, ly, lz, id);
+    this.scanChunkGlowrock(chunk.key, chunk);
+
+    // Умный ремешинг: сам чанк + соседи, если блок на границе
+    this.remeshChunk(chunk);
+    if (lx === 0) this.remeshIfExists(cx - 1, cy, cz);
+    if (lx === CHUNK_SIZE - 1) this.remeshIfExists(cx + 1, cy, cz);
+    if (ly === 0) this.remeshIfExists(cx, cy - 1, cz);
+    if (ly === CHUNK_HEIGHT - 1) this.remeshIfExists(cx, cy + 1, cz);
+    if (lz === 0) this.remeshIfExists(cx, cy, cz - 1);
+    if (lz === CHUNK_SIZE - 1) this.remeshIfExists(cx, cy, cz + 1);
+  }
+
+  private remeshIfExists(cx: number, cy: number, cz: number): void {
+    const neighbor = this.getChunk(cx, cy, cz);
+    if (neighbor) this.remeshChunk(neighbor);
+  }
+
+  // ---------- Генерация (из воркера) ----------
+
+  /** Принимает готовый чанк: воксели + предсозданные массивы меша */
+  addGeneratedChunk(
+    cx: number,
+    cy: number,
+    cz: number,
+    voxels: Uint8Array,
+    arrays: {
+      positions: Float32Array;
+      normals: Float32Array;
+      colors: Float32Array;
+      uvs: Float32Array;
+      light: Float32Array;
+      indices: Uint16Array | Uint32Array;
+    } | null,
+  ): void {
+    const key = `${cx},${cy},${cz}`;
+    this.removeChunk(cx, cy, cz);
+
+    const chunk = new Chunk(cx, cy, cz);
+    chunk.voxels.set(voxels);
+    this.chunks.set(key, chunk);
+    this.scanChunkGlowrock(key, chunk);
+
+    if (arrays) {
+      const geometry = arraysToGeometry({
+        positions: arrays.positions,
+        normals: arrays.normals,
+        colors: arrays.colors,
+        uvs: arrays.uvs,
+        light: arrays.light,
+        indices: arrays.indices,
+      });
+      this.attachMesh(key, geometry);
+    }
+  }
+
+  /** Синхронный ремешинг колонны после правки (свет и AO пересчитываются целиком) */
+  remeshChunk(chunk: Chunk): void {
+    const { cx, cz } = chunk;
+    // Одна паддинг-колонна на всю колонну (cy=0 и cy=1) — свет считается корректно
+    const edits = this.editsForBounds(
+      cx * CHUNK_SIZE - 1, -10, cz * CHUNK_SIZE - 1,
+      cx * CHUNK_SIZE + CHUNK_SIZE, 100, cz * CHUNK_SIZE + CHUNK_SIZE,
+    );
+    const volume = createPaddedVolume({
+      fallback: this.fallback,
+      edits,
+      cx,
+      cz,
+    });
+
+    // Перемешываем оба вертикальных слоя колонны, если загружены —
+    // правка в cy=1 меняет свет/AO в cy=0 и наоборот
+    for (const cy of [0, 1]) {
+      const target = this.getChunk(cx, cy, cz);
+      if (!target) continue;
+      const arrays = buildSliceArrays(volume, cy, this.atlasUv);
+      this.detachMesh(target.key);
+      if (arrays) {
+        this.attachMesh(target.key, arraysToGeometry(arrays));
+      }
+      // Обновляем воксели чанка на случай рассинхрона (мир мог меняться)
+      target.voxels.set(volume.sliceVoxels(cy));
+    }
+  }
+
+  private detachMesh(key: string): void {
+    const old = this.meshes.get(key);
+    if (old) {
+      this.group.remove(old);
+      old.geometry.dispose();
+      this.meshes.delete(key);
+    }
+  }
+
+  private attachMesh(key: string, geometry: THREE.BufferGeometry): void {
+    const mesh = new THREE.Mesh(geometry, this.material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+    this.meshes.set(key, mesh);
+  }
+
+  removeChunk(cx: number, cy: number, cz: number): void {
+    const key = `${cx},${cy},${cz}`;
+    this.detachMesh(key);
+    this.chunks.delete(key);
+    if (this.emittersByChunk.delete(key)) this.emittersDirty = true;
+  }
+
+  /** Позиции Glowrock в загруженных чанках: плоский [x,y,z,...] */
+  getGlowrockEmitters(): number[] {
+    if (this.emittersDirty) {
+      this.emittersFlat = [];
+      for (const list of this.emittersByChunk.values()) {
+        for (let i = 0; i < list.length; i++) this.emittersFlat.push(list[i]);
+      }
+      this.emittersDirty = false;
+    }
+    return this.emittersFlat;
+  }
+
+  private scanChunkGlowrock(key: string, chunk: Chunk): void {
+    const list: number[] = [];
+    const ox = chunk.originX, oy = chunk.originY, oz = chunk.originZ;
+    for (let y = 0; y < CHUNK_HEIGHT; y++) {
+      for (let z = 0; z < CHUNK_SIZE; z++) {
+        for (let x = 0; x < CHUNK_SIZE; x++) {
+          if (chunk.voxels[Chunk.index(x, y, z)] === BlockId.Glowrock) {
+            list.push(ox + x, oy + y, oz + z);
+          }
+        }
+      }
+    }
+    this.emittersByChunk.set(key, list);
+    this.emittersDirty = true;
+  }
+
+  /** Ключи колонок вида "cx,cz" (для стриминга) */
+  columnKeys(): string[] {
+    const cols = new Set<string>();
+    for (const key of this.chunks.keys()) {
+      const [cx, , cz] = key.split(',');
+      cols.add(`${cx},${cz}`);
+    }
+    return [...cols];
+  }
+
+  hasColumn(cx: number, cz: number): boolean {
+    return this.getChunk(cx, 0, cz) !== undefined || this.getChunk(cx, 1, cz) !== undefined;
+  }
+
+  removeColumn(cx: number, cz: number): void {
+    this.removeChunk(cx, 0, cz);
+    this.removeChunk(cx, 1, cz);
+  }
+
+  /** Какие cy реально генерируем (см. constants.GENERATED_CY) */
+  static generatedLayers(): readonly number[] {
+    return GENERATED_CY;
+  }
+
+  static renderRadius(): number {
+    return RENDER_RADIUS;
+  }
+
+  // ---------- Статистика / очистка ----------
+
+  get stats(): { chunks: number; triangles: number; vertices: number } {
+    let triangles = 0;
+    let vertices = 0;
+    for (const mesh of this.meshes.values()) {
+      const geo = mesh.geometry;
+      vertices += geo.getAttribute('position').count;
+      const index = geo.getIndex();
+      triangles += index ? index.count / 3 : geo.getAttribute('position').count / 3;
+    }
+    return { chunks: this.meshes.size, triangles, vertices };
+  }
+
+  dispose(): void {
+    for (const mesh of this.meshes.values()) mesh.geometry.dispose();
+    this.meshes.clear();
+    this.chunks.clear();
+    this.material.dispose();
+  }
+}

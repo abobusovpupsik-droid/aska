@@ -1,0 +1,528 @@
+import * as THREE from 'three';
+import { World } from '../world/World';
+import { TextureAtlas } from '../world/TextureAtlas';
+import { tileUv } from '../world/atlasLayout';
+import { TerrainGenerator } from '../world/TerrainGenerator';
+import { RENDER_RADIUS, SEED } from '../utils/constants';
+import { PlayerController } from './PlayerController';
+import { runMesherTests } from '../world/mesherValidation';
+import { runTerrainTests } from '../world/terrainValidation';
+import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
+import { BlockId } from '../world/BlockRegistry';
+import { ChunkManager } from './ChunkManager';
+import { InventoryScreen } from '../game/InventoryScreen';
+import { hardnessOf } from '../game/items';
+import { DropManager } from './DropEntity';
+import { CrackOverlay } from './CrackOverlay';
+import { SunCascades } from './cascades';
+import {
+  createLightingUniforms,
+  applyTimeOfDay,
+  computeTimeOfDay,
+  DAY_SECONDS,
+  type LightingUniforms,
+} from './lighting';
+import { SkyDome } from './SkyDome';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
+
+/**
+ * Игровой цикл (Шаг 3):
+ * - Математическая валидация мешера и террейна при старте.
+ * - Бесконечный мир: Web Worker + очередьChunkManager (радиус рендера 4).
+ * - Хотбар (1–9 / колесо мыши): ПКМ ставит выбранный блок.
+ */
+export class Game {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  private atlas: TextureAtlas;
+  private world: World;
+  private chunkManager: ChunkManager;
+  private terrain: TerrainGenerator;
+  private player: PlayerController;
+  private inventoryScreen: InventoryScreen;
+  private drops: DropManager;
+  private crack: CrackOverlay;
+  private inventoryOpen = false;
+  private breakHeld = false;
+  private breaking: { x: number; y: number; z: number; progress: number } | null = null;
+  private breakFill: HTMLElement | null = null;
+  private breakBar: HTMLElement | null = null;
+  private clock = new THREE.Clock();
+  private overlay: HTMLElement;
+  private statsEl: HTMLElement;
+  private highlight: THREE.LineSegments;
+  private rafId = 0;
+  private currentHit: VoxelHit | null = null;
+  private lighting!: LightingUniforms;
+  private cascades!: SunCascades;
+  private skyDome!: SkyDome;
+  private composer: EffectComposer | null = null;
+  private ssaoPass: SSAOPass | null = null;
+  private fxaaPass: ShaderPass | null = null;
+  private dayTime = 0.31; // утро — длинные тени (Подшаг А)
+  private frozenTime: number | null = null;
+  private elapsed = 0;
+  private readonly bgColor = new THREE.Color(0xa9c6de);
+
+  constructor(container: HTMLElement) {
+    // --- Математическая валидация (консоль) ---
+    runMesherTests();
+    runTerrainTests();
+
+    // --- Renderer ---
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(this.renderer.domElement);
+
+    // --- ASKA: освещение и параметры качества (Подшаг А) ---
+    const params = new URLSearchParams(window.location.search);
+    const lightMode = (params.get('light') ?? 'high').toLowerCase();
+    this.lighting = createLightingUniforms();
+    this.lighting.uShadowsEnabled.value = lightMode === 'low' ? 0 : 1;
+    // Плейсхолдер 1×1, чтобы sampler2D не был null до первого теневого прохода
+    const placeholder = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    placeholder.needsUpdate = true;
+    this.lighting.uShadowMap0.value = placeholder;
+    this.lighting.uShadowMap1.value = placeholder;
+
+    // --- Атлас + мир ---
+    this.atlas = new TextureAtlas();
+    this.terrain = new TerrainGenerator(SEED);
+    this.world = new World({
+      atlasTexture: this.atlas.texture,
+      atlasUv: tileUv,
+      fallback: (x, y, z) => this.terrain.blockAt(x, y, z),
+      seed: SEED,
+      lightingUniforms: this.lighting,
+    });
+    // Отладочный параметр ?radius=N — уменьшить радиус рендера (для smoke/weak GPU)
+    const radiusParam = Number(params.get('radius'));
+    const renderRadius = Number.isFinite(radiusParam) && radiusParam > 0 ? radiusParam : RENDER_RADIUS;
+    this.chunkManager = new ChunkManager(this.world, SEED, renderRadius);
+    this.scene.add(this.world.group);
+
+    // --- Отладочные режимы ?shot=… и ?time=… (детерминированные скриншоты) ---
+    const shot = params.get('shot');
+    const timeParam = params.get('time');
+    if (timeParam !== null && Number.isFinite(Number(timeParam))) {
+      this.frozenTime = ((Number(timeParam) % 1) + 1) % 1;
+    } else if (shot === 'cave') {
+      this.frozenTime = 0.52;
+    } else if (shot === 'sunset') {
+      this.frozenTime = 0.741; // солнце чуть выше горизонта — зарево
+    } else if (shot === 'forest') {
+      this.frozenTime = 0.31; // раннее утро, длинные тени
+    }
+    if (this.frozenTime !== null) this.dayTime = this.frozenTime;
+
+    let cameraPose: { pos: [number, number, number]; yaw: number; pitch: number } | null = null;
+    if (shot === 'cave') {
+      const floorY = Math.floor(this.terrain.heightAt(16, 16)) - 7;
+      // Вырезаем пещеру 9×4×9 в камне и ставим Glowrock в торцевую стену
+      for (let x = 12; x <= 20; x++) {
+        for (let y = floorY; y <= floorY + 3; y++) {
+          for (let z = 12; z <= 20; z++) {
+            this.world.editLog.set(`${x},${y},${z}`, BlockId.Air);
+          }
+        }
+      }
+      this.world.editLog.set(`20,${floorY + 2},16`, BlockId.Glowrock);
+      cameraPose = { pos: [13.5, floorY + 1.6, 16.5], yaw: -Math.PI / 2, pitch: 0.02 };
+    } else if (shot === 'sunset') {
+      // Обзор с высоты на запад: закат над миром, без вмешательства крон
+      cameraPose = { pos: [16, 50, 76], yaw: Math.PI / 2, pitch: -0.02 };
+    } else if (shot === 'forest') {
+      // Низкий ракурс в листве — длинные утренние тени
+      const gy = Math.floor(this.terrain.heightAt(16, 62));
+      cameraPose = { pos: [16, gy + 8.5, 62], yaw: 0, pitch: -0.38 };
+    } else if (shot === 'drops') {
+      // Низкий ракурс на место падения выпавших предметов
+      const gy = Math.floor(this.terrain.heightAt(16, 66));
+      cameraPose = { pos: [16.5, gy + 4.6, 73.2], yaw: 0, pitch: -0.58 };
+    }
+
+    // --- Scene / Camera ---
+    this.scene.background = this.bgColor;
+    this.scene.fog = null; // туман — аналитически в шейдере мира (Beer–Lambert + Henyey–Greenstein)
+
+    // --- CSM-тени (2 каскада) + небесный купол ---
+    this.cascades = new SunCascades();
+    this.cascades.addToScene(this.scene);
+    // Стандартные материалы (выпавшие предметы) освещаем настоящим солнцем:
+    // мир рендерится собственным шейдером и от этих источников не зависит.
+    this.cascades.lights[0].intensity = 1.15;
+    this.cascades.lights[1].intensity = 0.35;
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    this.skyDome = new SkyDome(this.lighting);
+    this.scene.add(this.skyDome.mesh);
+    this.lighting.uShadowMatrix0.value = this.cascades.lights[0].shadow.matrix;
+    this.lighting.uShadowMatrix1.value = this.cascades.lights[1].shadow.matrix;
+
+    this.camera = new THREE.PerspectiveCamera(
+      75,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      1000,
+    );
+    if (cameraPose) {
+      this.camera.position.set(...cameraPose.pos);
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.set(cameraPose.pitch, cameraPose.yaw, 0);
+    } else {
+      // Старт: над миром на высоте ~50, смотрим вперёд-вниз на рельеф
+      this.camera.position.set(16, 50, 76);
+      this.camera.lookAt(16, 2, 8);
+    }
+
+    // --- Тени: three рендерит только карты глубины каскадов ---
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    // --- SSAO на высоком качестве (половина разрешения + FXAA) ---
+    if (lightMode === 'high') {
+      const size = this.renderer.getSize(new THREE.Vector2());
+      const pr = this.renderer.getPixelRatio();
+      const rt = new THREE.WebGLRenderTarget(
+        Math.floor(size.x * pr),
+        Math.floor(size.y * pr),
+        { type: THREE.HalfFloatType },
+      );
+      this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.ssaoPass = new SSAOPass(this.scene, this.camera, Math.floor(size.x / 2), Math.floor(size.y / 2), 24);
+      this.ssaoPass.kernelRadius = 5;
+      this.ssaoPass.minDistance = 0.0075;
+      this.ssaoPass.maxDistance = 0.11;
+      this.ssaoPass.output = SSAOPass.OUTPUT.Default;
+      this.composer.addPass(this.ssaoPass);
+      this.composer.addPass(new OutputPass());
+      this.fxaaPass = new ShaderPass(FXAAShader);
+      this.fxaaPass.material.uniforms['resolution'].value.set(
+        1 / (size.x * pr),
+        1 / (size.y * pr),
+      );
+      this.composer.addPass(this.fxaaPass);
+    }
+
+    // --- Подсветка блока под прицелом ---
+    const hlGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
+    const hlMat = new THREE.LineBasicMaterial({ color: 0x000000 });
+    this.highlight = new THREE.LineSegments(hlGeo, hlMat);
+    this.highlight.visible = false;
+    this.scene.add(this.highlight);
+
+    // --- Player ---
+    this.player = new PlayerController(this.camera, this.renderer.domElement);
+
+    // --- Инвентарь и добыча (Подшаг Б-1) ---
+    this.inventoryScreen = new InventoryScreen(document.body);
+    this.inventoryScreen.onToggle = (open) => {
+      this.inventoryOpen = open;
+      if (open) {
+        // Выходим из pointer lock, чтобы кликать по слотам
+        if (document.pointerLockElement) document.exitPointerLock();
+        this.overlay.classList.add('hidden');
+      } else if (!this.player.isLocked) {
+        this.overlay.classList.remove('hidden');
+      }
+      this.cancelBreak();
+    };
+    this.drops = new DropManager();
+    this.scene.add(this.drops.group);
+    this.crack = new CrackOverlay();
+    this.scene.add(this.crack.mesh);
+    this.breakFill = document.getElementById('break-fill');
+    this.breakBar = document.getElementById('break-progress');
+
+    // Отладочные сценарии для скриншотов: заполненный инвентарь / лежащий дроп
+    const shotMode = params.get('shot');
+    if (shotMode === 'stock') {
+      this.inventoryScreen.addItem(BlockId.Stone, 64);
+      this.inventoryScreen.addItem(BlockId.Dirt, 47);
+      this.inventoryScreen.addItem(BlockId.Grass, 12);
+      this.inventoryScreen.addItem(BlockId.Log, 33);
+      this.inventoryScreen.addItem(BlockId.Planks, 5);
+      this.inventoryScreen.addItem(BlockId.Sand, 64);
+      this.inventoryScreen.addItem(BlockId.Glowrock, 8);
+    } else if (shotMode === 'drops') {
+      const gy = Math.floor(this.terrain.heightAt(16, 66));
+      this.drops.spawn(BlockId.Stone, 13.5, gy + 2.5, 66, 2);
+      this.drops.spawn(BlockId.Dirt, 15.5, gy + 3.5, 63.5, 1);
+      this.drops.spawn(BlockId.Glowrock, 17.5, gy + 4.5, 65, 1);
+      this.drops.spawn(BlockId.Log, 19.5, gy + 3.0, 67.5, 1);
+      this.drops.spawn(BlockId.Grass, 15.0, gy + 2.0, 69.5, 1);
+      this.drops.spawn(BlockId.Planks, 18.0, gy + 2.8, 63.0, 1);
+    }
+
+    // --- UI ---
+    this.overlay = document.getElementById('lock-overlay')!;
+    this.statsEl = document.getElementById('stats')!;
+    this.overlay.addEventListener('click', () => this.player.lock());
+    this.player.controls.addEventListener('lock', () => this.overlay.classList.add('hidden'));
+    this.player.controls.addEventListener('unlock', () => {
+      // Оверлей «Кликни, чтобы играть» не показываем, пока открыт инвентарь
+      if (!this.inventoryOpen) this.overlay.classList.remove('hidden');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyE') {
+        e.preventDefault();
+        this.inventoryScreen.toggle();
+      } else if (e.code === 'Escape' && this.inventoryScreen.isOpen) {
+        this.inventoryScreen.close();
+      }
+    });
+
+    // --- Редактирование: ЛКМ — сломать, ПКМ — поставить выбранный блок ---
+    this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.renderer.domElement.addEventListener('mousedown', (e) => {
+      if (!this.player.isLocked || this.inventoryOpen) return;
+      if (e.button === 0) this.startBreak();
+      else if (e.button === 2) this.placeBlock();
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.cancelBreak();
+    });
+
+    window.addEventListener('resize', () => this.onResize());
+
+    // Отладочный хэндл (используется smoke-тестом для детерминированной камеры)
+    (window as unknown as { __game?: Game }).__game = this;
+
+    this.updateStats();
+  }
+
+  private onResize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+      // SSAO остаётся на половинном разрешении
+      this.ssaoPass?.setSize(Math.floor(w / 2), Math.floor(h / 2));
+      if (this.fxaaPass) {
+        const pr = this.renderer.getPixelRatio();
+        this.fxaaPass.material.uniforms['resolution'].value.set(1 / (w * pr), 1 / (h * pr));
+      }
+    }
+  }
+
+  /** Два ближайших Glowrock к камере → динамические точечные света (decay=2) */
+  private updateGlowrockPool(): void {
+    const emitters = this.world.getGlowrockEmitters();
+    const p = this.camera.position;
+    let bi0 = -1, bi1 = -1;
+    let bd0 = Infinity, bd1 = Infinity;
+    for (let i = 0; i < emitters.length; i += 3) {
+      const dx = emitters[i] + 0.5 - p.x;
+      const dy = emitters[i + 1] + 0.5 - p.y;
+      const dz = emitters[i + 2] + 0.5 - p.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bd0) {
+        bd1 = bd0; bi1 = bi0;
+        bd0 = d2; bi0 = i;
+      } else if (d2 < bd1) {
+        bd1 = d2; bi1 = i;
+      }
+    }
+    const L = this.lighting;
+    if (bi0 >= 0) {
+      L.uGlowPos0.value.set(emitters[bi0] + 0.5, emitters[bi0 + 1] + 0.5, emitters[bi0 + 2] + 0.5);
+      L.uGlowIntensity0.value = 9.0;
+    } else {
+      L.uGlowIntensity0.value = 0;
+    }
+    if (bi1 >= 0) {
+      L.uGlowPos1.value.set(emitters[bi1] + 0.5, emitters[bi1 + 1] + 0.5, emitters[bi1 + 2] + 0.5);
+      L.uGlowIntensity1.value = 9.0;
+    } else {
+      L.uGlowIntensity1.value = 0;
+    }
+  }
+
+  private updateStats(): void {
+    const s = this.world.stats;
+    const q = this.chunkManager.queueSize;
+    this.statsEl.textContent =
+      `ASKA · Чанков: ${s.chunks} (в очереди: ${q}) · Треугольников: ${s.triangles.toLocaleString('ru-RU')} · ` +
+      `ЛКМ — ломать · ПКМ — поставить · E — инвентарь`;
+  }
+
+  private updateRaycast(): void {
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    this.currentHit = raycastVoxel(
+      this.camera.position,
+      dir,
+      8,
+      (x, y, z) => this.world.getBlockWorld(x, y, z),
+    );
+
+    if (this.currentHit) {
+      this.highlight.visible = true;
+      this.highlight.position.set(
+        this.currentHit.x + 0.5,
+        this.currentHit.y + 0.5,
+        this.currentHit.z + 0.5,
+      );
+    } else {
+      this.highlight.visible = false;
+    }
+  }
+
+  /** ЛКМ (удержание): начать/продолжать ломание блока под прицелом */
+  private startBreak(): void {
+    this.breakHeld = true;
+  }
+
+  /** Прервать ломание (отпустили ЛКМ / Esc / открыли инвентарь) */
+  private cancelBreak(): void {
+    this.breakHeld = false;
+    this.breaking = null;
+    this.crack.hide();
+    if (this.breakBar) this.breakBar.classList.add('hidden');
+    if (this.breakFill) this.breakFill.style.width = '0%';
+  }
+
+  /**
+   * Покадровое ломание: накопление прогресса по жёсткости блока,
+   * трещина на грани, по завершении — блок выпадает предметом и исчезает.
+   */
+  private updateBreaking(dt: number): void {
+    if (!this.breakHeld || this.inventoryOpen) return;
+    const hit = this.currentHit;
+    if (!hit) {
+      if (this.breaking) this.cancelBreak();
+      return;
+    }
+    const id = this.world.getBlockWorld(hit.x, hit.y, hit.z);
+    if (id === BlockId.Air) {
+      if (this.breaking) this.cancelBreak();
+      return;
+    }
+
+    if (
+      !this.breaking ||
+      this.breaking.x !== hit.x ||
+      this.breaking.y !== hit.y ||
+      this.breaking.z !== hit.z
+    ) {
+      this.breaking = { x: hit.x, y: hit.y, z: hit.z, progress: 0 };
+    }
+
+    const hardness = hardnessOf(id);
+    this.breaking.progress += dt / hardness;
+
+    // Трещина на подсвеченной грани
+    this.crack.attach(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz);
+    this.crack.setProgress(this.breaking.progress);
+    if (this.breakFill) this.breakFill.style.width = `${Math.min(100, this.breaking.progress * 100)}%`;
+    if (this.breakBar) this.breakBar.classList.remove('hidden');
+
+    if (this.breaking.progress >= 1) {
+      if (hit.y > 0) {
+        // Блок уничтожен → превращается в выпавший предмет
+        this.world.setBlockWorld(hit.x, hit.y, hit.z, BlockId.Air);
+        this.drops.spawn(id, hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, 1);
+        this.updateStats();
+      }
+      this.cancelBreak();
+    }
+  }
+
+  private placeBlock(): void {
+    if (!this.currentHit) return;
+    const placedId = this.inventoryScreen.selectedBlockId;
+    if (placedId === null) return; // пустой слот — ставить нечего
+    const px = this.currentHit.x + this.currentHit.nx;
+    const py = this.currentHit.y + this.currentHit.ny;
+    const pz = this.currentHit.z + this.currentHit.nz;
+    if (this.world.getBlockWorld(px, py, pz) !== BlockId.Air) return;
+    // Не ставим блок внутрь игрока
+    const cp = this.camera.position;
+    if (
+      px === Math.floor(cp.x) &&
+      pz === Math.floor(cp.z) &&
+      (py === Math.floor(cp.y) || py === Math.floor(cp.y) - 1)
+    ) {
+      return;
+    }
+    if (!this.inventoryScreen.consumeSelected(1)) return;
+    this.world.setBlockWorld(px, py, pz, placedId);
+    this.updateStats();
+  }
+
+  start(): void {
+    let statsTimer = 0;
+    const loop = () => {
+      this.rafId = requestAnimationFrame(loop);
+      const dt = Math.min(this.clock.getDelta(), 0.1);
+
+      // --- ASKA: сутки, небо, тени, свечение ---
+      if (this.frozenTime === null) {
+        this.dayTime = (this.dayTime + dt / DAY_SECONDS) % 1;
+      }
+      this.elapsed += dt;
+      const tod = computeTimeOfDay(this.dayTime);
+      const palette = applyTimeOfDay(this.lighting, tod);
+      this.bgColor.copy(palette.fog);
+      this.cascades.update(this.camera, tod.sunDir);
+      this.skyDome.update(this.camera.position, palette.zenith, palette.horizon, palette.fog, this.elapsed);
+      // Теневые карты появляются после первого теневого прохода — подхватываем
+      const map0 = this.cascades.lights[0].shadow.map?.texture ?? null;
+      if (map0 && this.lighting.uShadowMap0.value !== map0) this.lighting.uShadowMap0.value = map0;
+      const map1 = this.cascades.lights[1].shadow.map?.texture ?? null;
+      if (map1 && this.lighting.uShadowMap1.value !== map1) this.lighting.uShadowMap1.value = map1;
+      this.updateGlowrockPool();
+
+      this.player.update(dt);
+
+      // Стриминг чанков вокруг игрока
+      const p = this.camera.position;
+      this.chunkManager.update(p.x, p.y, p.z);
+
+      this.updateRaycast();
+      this.updateBreaking(dt);
+
+      // Физика и подбор выпавших предметов
+      const cp = this.camera.position;
+      this.drops.update(
+        dt,
+        cp,
+        (x, y, z) => this.world.getBlockWorld(x, y, z) !== BlockId.Air,
+        (id) => this.inventoryScreen.addItem(id, 1) === 0,
+      );
+
+      // HUD обновляем 2 раза в секунду, а не каждый кадр
+      statsTimer += dt;
+      if (statsTimer >= 0.5) {
+        statsTimer = 0;
+        this.updateStats();
+      }
+
+      if (this.composer) this.composer.render();
+      else this.renderer.render(this.scene, this.camera);
+    };
+    loop();
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    this.player.dispose();
+    this.chunkManager.dispose();
+    this.world.dispose();
+    this.atlas.dispose();
+    this.inventoryScreen.dispose();
+    this.drops.dispose();
+    this.crack.dispose();
+    this.renderer.dispose();
+  }
+}

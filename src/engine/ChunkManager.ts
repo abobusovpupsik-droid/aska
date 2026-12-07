@@ -1,0 +1,167 @@
+import { CHUNK_SIZE, RENDER_RADIUS } from '../utils/constants';
+import { World } from '../world/World';
+import type { GenerateResponse, WorkerEdit } from '../worker/terrain.worker';
+
+/**
+ * ChunkManager — стриминг мира КОЛОННАМИ (Шаг 4).
+ * Один job в воркере = колонна cy=0+cy=1 (y 0..63).
+ * Кольца по дистанции, не больше MAX_INFLIGHT запросов, применение
+ * готовых колонн по одной за кадр.
+ */
+
+const MAX_INFLIGHT = 2;
+const MAX_APPLY_PER_FRAME = 1;
+
+interface PendingColumn {
+  cx: number;
+  cz: number;
+  dist: number;
+}
+
+export class ChunkManager {
+  private worker: Worker;
+  private world: World;
+  private seed: number;
+  private radius: number;
+
+  private pending: PendingColumn[] = [];
+  private inflight = new Set<string>();
+  private completed: GenerateResponse[] = [];
+  private requested = new Set<string>();
+
+  constructor(world: World, seed: number, radius: number = RENDER_RADIUS) {
+    this.world = world;
+    this.seed = seed;
+    this.radius = Math.max(1, Math.min(RENDER_RADIUS, radius));
+    this.worker = new Worker(
+      new URL('../worker/terrain.worker.ts', import.meta.url),
+      { type: 'module' },
+    );
+    this.worker.onmessage = (e: MessageEvent<GenerateResponse>) => {
+      const res = e.data;
+      if (res?.type !== 'column') return;
+      this.inflight.delete(`${res.cx},${res.cz}`);
+      this.completed.push(res);
+    };
+    this.worker.onerror = (e) => {
+      console.error('[ChunkManager] worker error:', e.message);
+    };
+  }
+
+  update(playerX: number, playerY: number, playerZ: number): void {
+    const pcx = Math.floor(playerX / CHUNK_SIZE);
+    const pcz = Math.floor(playerZ / CHUNK_SIZE);
+
+    // Отбрасываем дальние pending-запросы
+    const before = this.pending.length;
+    this.pending = this.pending.filter(
+      (p) => Math.max(Math.abs(p.cx - pcx), Math.abs(p.cz - pcz)) <= this.radius,
+    );
+    if (this.pending.length !== before) {
+      const keep = new Set<string>([
+        ...this.pending.map((p) => `${p.cx},${p.cz}`),
+        ...this.inflight,
+        ...this.world.columnKeys(),
+      ]);
+      for (const key of this.requested) {
+        if (!keep.has(key)) this.requested.delete(key);
+      }
+    }
+
+    // 1) Выгрузка колонок за пределами радиуса
+    for (const key of this.world.columnKeys()) {
+      const [cx, cz] = key.split(',').map(Number);
+      const dx = cx - pcx;
+      const dz = cz - pcz;
+      if (Math.max(Math.abs(dx), Math.abs(dz)) > this.radius) {
+        this.world.removeColumn(cx, cz);
+        this.requested.delete(key);
+      }
+    }
+
+    // 2) Постановка недостающих колонн (по кольцам)
+    const R = this.radius;
+    for (let ring = 0; ring <= R; ring++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        for (let dz = -ring; dz <= ring; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
+          const cx = pcx + dx;
+          const cz = pcz + dz;
+          const key = `${cx},${cz}`;
+          if (this.world.hasColumn(cx, cz) || this.requested.has(key) || this.inflight.has(key)) {
+            continue;
+          }
+          this.pending.push({ cx, cz, dist: ring });
+          this.requested.add(key);
+        }
+      }
+    }
+
+    this.pending.sort((a, b) => a.dist - b.dist);
+
+    // 3) Отправка в воркер до лимита inflight
+    while (this.inflight.size < MAX_INFLIGHT && this.pending.length > 0) {
+      const next = this.pending.shift()!;
+      this.requestColumn(next);
+    }
+
+    // 4) Применение готовых колонн (по одной за кадр)
+    let applied = 0;
+    while (applied < MAX_APPLY_PER_FRAME && this.completed.length > 0) {
+      const res = this.completed.shift()!;
+      this.applyColumn(res);
+      applied++;
+    }
+  }
+
+  get queueSize(): number {
+    return this.pending.length + this.inflight.size;
+  }
+
+  private requestColumn(p: PendingColumn): void {
+    const { cx, cz } = p;
+    const key = `${cx},${cz}`;
+    const edits: WorkerEdit[] = this.world.editsForBounds(
+      cx * CHUNK_SIZE - 1, -10, cz * CHUNK_SIZE - 1,
+      cx * CHUNK_SIZE + CHUNK_SIZE, 100, cz * CHUNK_SIZE + CHUNK_SIZE,
+    );
+
+    this.inflight.add(key);
+    this.worker.postMessage({
+      type: 'generate',
+      cx,
+      cz,
+      seed: this.seed,
+      edits,
+    });
+  }
+
+  private applyColumn(res: GenerateResponse): void {
+    for (const chunk of res.chunks) {
+      this.world.addGeneratedChunk(
+        res.cx,
+        chunk.cy,
+        res.cz,
+        chunk.voxels,
+        chunk.empty
+          ? null
+          : {
+              positions: chunk.positions,
+              normals: chunk.normals,
+              colors: chunk.colors,
+              uvs: chunk.uvs,
+              light: chunk.light,
+              indices: chunk.indices,
+            },
+      );
+    }
+  }
+
+  dispose(): void {
+    this.worker.terminate();
+    this.pending = [];
+    this.inflight.clear();
+    this.completed = [];
+    this.requested.clear();
+  }
+}

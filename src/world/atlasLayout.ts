@@ -1,0 +1,74 @@
+/**
+ * Чистая арифметика расположения тайлов в атласе.
+ * Используется и main thread (TextureAtlas), и Web Worker (UV без DOM).
+ */
+
+export const TILE = 16;
+export const GAP = 2;
+export const ATLAS_SIZE = 512;
+export const INSET_PX = 0.5;
+export const INSET_UV = INSET_PX / ATLAS_SIZE;
+
+export type TileName =
+  | 'grass_top'
+  | 'grass_side'
+  | 'dirt'
+  | 'stone'
+  | 'sand'
+  | 'planks'
+  | 'log_side'
+  | 'log_top'
+  | 'leaves'
+  | 'cobble'
+  | 'brick'
+  | 'gravel'
+  | 'glowrock';
+
+export const TILE_ORDER: TileName[] = [
+  'grass_top',
+  'grass_side',
+  'dirt',
+  'stone',
+  'sand',
+  'planks',
+  'log_side',
+  'log_top',
+  'leaves',
+  'cobble',
+  'brick',
+  'gravel',
+  'glowrock', // новый тайл ВСЕГДА добавляем в конец — UV ранее созданных не сдвигаются
+];
+
+export interface TileRect {
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+}
+
+/** Детерминированные UV-rect всех тайлов ([0,1], v=0 — верх canvas) */
+export function computeTileRects(): Map<TileName, TileRect> {
+  const cols = Math.floor(ATLAS_SIZE / (TILE + GAP));
+  const rects = new Map<TileName, TileRect>();
+  TILE_ORDER.forEach((name, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const ox = col * (TILE + GAP);
+    const oy = row * (TILE + GAP);
+    rects.set(name, {
+      u0: (ox + INSET_PX) / ATLAS_SIZE,
+      v0: (oy + INSET_PX) / ATLAS_SIZE,
+      u1: (ox + TILE - INSET_PX) / ATLAS_SIZE,
+      v1: (oy + TILE - INSET_PX) / ATLAS_SIZE,
+    });
+  });
+  return rects;
+}
+
+export function tileUv(name: TileName): TileRect {
+  const rects = computeTileRects();
+  const r = rects.get(name);
+  if (!r) throw new Error(`Tile not in atlas: ${name}`);
+  return r;
+}
