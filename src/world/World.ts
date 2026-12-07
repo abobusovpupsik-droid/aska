@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
 import { Chunk } from './Chunk';
 import { arraysToGeometry, buildSliceArrays, type AtlasUvFn } from './Mesher';
@@ -69,7 +70,7 @@ export class World {
     //  прямой свет  = солнце/луна × N·L × теневой каскад × skyVis(запечён)
     //  непрямой     = запечённый sky-румба (градиент по N) + тёплый Glowrock
     //  + 2 динамических точечных света от ближайших Glowrock
-    //  атмосфера    = Планк: exp(−σ·d) + Хеньи–Гринштейн inscatter к солнцу
+    //  атмосфера    = Косchmieder: T(d)=e^{−σd} (σ=3.912/V) + Preetham airlight
     // Стандартный цикл света three не используется (lights_fragment_begin пуст),
     // иначе его PCF-вызовы от каскадных теневых карт тратили бы 18 текстурных
     // тапов на фрагмент впустую.
@@ -94,43 +95,53 @@ varying vec3 vWorldPos;
 varying vec3 vNormalW;
 uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunIntensity;
 uniform vec3 uMoonDir; uniform vec3 uMoonColor; uniform float uMoonIntensity;
-uniform float uNightFactor;
+uniform float uNightFactor; uniform float uDayFactor;
 uniform sampler2D uShadowMap0; uniform sampler2D uShadowMap1;
 uniform mat4 uShadowMatrix0; uniform mat4 uShadowMatrix1;
 uniform vec2 uShadowMapSize0; uniform vec2 uShadowMapSize1;
 uniform float uShadowSplit; uniform float uShadowsEnabled;
 uniform vec3 uSkyAmbient; uniform vec3 uGroundAmbient;
-uniform vec3 uFogColor; uniform float uFogDensity;
-uniform vec3 uInscatterColor; uniform float uInscatterStrength;
+uniform float uTurbidity; uniform float uSkyBrightness; uniform float uFogBeta; uniform float uSunsetBoost;
+uniform vec3 uNightFog; uniform vec3 uCaveFogColor;
+uniform float uShadowMaxDistance; uniform float uNormalBias;
 uniform vec3 uGlowPos0; uniform vec3 uGlowPos1;
 uniform float uGlowIntensity0; uniform float uGlowIntensity1;
+uniform vec3 uGlowColor; uniform float uGlowDistance; uniform float uBlockGlowIntensity;
+uniform float uGlintEnabled; uniform float uGlintStrength; uniform float uGlintRoughness; uniform float uGlintF0;
+
+${PREETHAM_GLSL}
+
+float askaIGN(vec2 p) {
+  return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
+}
 
 float askaUnpackDepth(vec4 v) {
   return dot(v, vec4(255.0/256.0, 255.0/256.0/256.0, 255.0/256.0/65536.0, 255.0/256.0/16777216.0));
 }
 
 float cascadeShadow(sampler2D shadowMap, mat4 shadowMatrix, vec2 mapSize,
-                    vec3 worldPos, vec3 worldNormal, float bias) {
+                    vec3 worldPos, vec3 worldNormal, float bias, vec2 fragCoord) {
   // смещение приёмника по мировой нормали (normalBias) против shadow acne
-  vec3 pos = worldPos + worldNormal * 0.17;
+  vec3 pos = worldPos + worldNormal * uNormalBias;
   vec4 sc = shadowMatrix * vec4(pos, 1.0);
   sc.xyz /= sc.w;
   if (sc.x < 0.004 || sc.x > 0.996 || sc.y < 0.004 || sc.y > 0.996 || sc.z <= 0.0 || sc.z >= 1.0) return 1.0;
   vec2 texel = 1.0 / mapSize;
+  // 5×5 tent-kernel, повёрнутое на фрагмент-зависимый угол (IGNoise) —
+  // мягкие края без «рельсового» паттерна
+  float ang = askaIGN(fragCoord) * 6.2831853;
+  float sn = sin(ang), cs = cos(ang);
+  mat2 rot = mat2(cs, -sn, sn, cs);
   float sum = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      float depth = askaUnpackDepth(texture2D(shadowMap, sc.xy + vec2(float(x), float(y)) * texel));
-      sum += step(sc.z - bias, depth);
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      float w = float((3 - abs(x)) * (3 - abs(y)));
+      vec2 off = rot * (vec2(float(x), float(y)) * texel);
+      float depth = askaUnpackDepth(texture2D(shadowMap, sc.xy + off));
+      sum += w * step(sc.z - bias, depth);
     }
   }
-  return sum * 0.1111111;
-}
-
-float henyeyGreenstein(float cosTheta, float g) {
-  float g2 = g * g;
-  float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);
-  return (1.0 - g2) / pow(denom, 1.5);
+  return sum * (1.0 / 81.0);
 }`)
         .replace('#include <lights_fragment_begin>', `// ASKA: стандартный цикл света three отключён — см. lights_fragment_end
 vec3 geometryPosition = - vViewPosition;
@@ -152,9 +163,12 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   float shadow = 1.0;
   if (uShadowsEnabled > 0.5) {
     float viewDist = distance(cameraPosition, vWorldPos);
-    float s0 = cascadeShadow(uShadowMap0, uShadowMatrix0, uShadowMapSize0, vWorldPos, n, 0.0016);
-    float s1 = cascadeShadow(uShadowMap1, uShadowMatrix1, uShadowMapSize1, vWorldPos, n, 0.0024);
+    float s0 = cascadeShadow(uShadowMap0, uShadowMatrix0, uShadowMapSize0, vWorldPos, n, 0.0016, gl_FragCoord.xy);
+    float s1 = cascadeShadow(uShadowMap1, uShadowMatrix1, uShadowMapSize1, vWorldPos, n, 0.0024, gl_FragCoord.xy);
     shadow = mix(s0, s1, smoothstep(uShadowSplit - 6.0, uShadowSplit + 6.0, viewDist));
+    // Дальше maxDistance тени растворяются в дымке
+    float fade = 1.0 - smoothstep(uShadowMaxDistance * 0.55, uShadowMaxDistance, viewDist);
+    shadow = mix(1.0, shadow, fade);
   }
   // Небо (и его тень) не проникает под землю / в пещеру
   directSun *= mix(0.12, 1.0, skyVis);
@@ -163,39 +177,75 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   // --- Непрямой свет: запечённый sky-румба + пепельно-тёплый Glowrock ---
   float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
   vec3 skyAmb = mix(uGroundAmbient, uSkyAmbient, hemi) * mix(0.34, 1.0, skyVis);
-  vec3 blockAmb = pow(max(vLight.y, 0.0), 0.65) * vec3(1.12, 0.70, 0.33) * 1.75;
+  vec3 blockAmb = pow(max(vLight.y, 0.0), 0.65) * uGlowColor * uBlockGlowIntensity;
 
   // Динамические точечные света от двух ближайших Glowrock (decay=2, distance=12)
   vec3 glowAmb = vec3(0.0);
-  vec3 glowCol = vec3(1.0, 0.60, 0.26);
+  vec3 glowCol = uGlowColor;
   vec3 toGlow0 = uGlowPos0 - vWorldPos;
   float dGlow0 = length(toGlow0);
-  if (dGlow0 < 12.0) {
+  if (dGlow0 < uGlowDistance) {
     float att = 1.0 / max(dGlow0 * dGlow0, 0.3);
-    float cut = smoothstep(12.0, 8.0, dGlow0);
+    float cut = smoothstep(uGlowDistance, uGlowDistance * 0.66, dGlow0);
     glowAmb += glowCol * uGlowIntensity0 * att * cut * max(dot(n, toGlow0 / max(dGlow0, 1e-4)), 0.0);
   }
   vec3 toGlow1 = uGlowPos1 - vWorldPos;
   float dGlow1 = length(toGlow1);
-  if (dGlow1 < 12.0) {
+  if (dGlow1 < uGlowDistance) {
     float att = 1.0 / max(dGlow1 * dGlow1, 0.3);
-    float cut = smoothstep(12.0, 8.0, dGlow1);
+    float cut = smoothstep(uGlowDistance, uGlowDistance * 0.66, dGlow1);
     glowAmb += glowCol * uGlowIntensity1 * att * cut * max(dot(n, toGlow1 / max(dGlow1, 1e-4)), 0.0);
+  }
+
+  // --- Микро-блик Cook–Torrance (Trowbridge–Reitz GGX, Schlick F, Smith G) ---
+  vec3 glintSpec = vec3(0.0);
+  if (uGlintEnabled > 0.5) {
+    vec3 Vv = normalize(cameraPosition - vWorldPos);
+    float ndl = max(dot(n, uSunDir), 0.0);
+    if (ndl > 0.0) {
+      vec3 H = normalize(Vv + uSunDir);
+      float ndv = clamp(dot(n, Vv), 1e-4, 1.0);
+      float ndh = clamp(dot(n, H), 0.0, 1.0);
+      float vdh = clamp(dot(Vv, H), 0.0, 1.0);
+      float a = uGlintRoughness * uGlintRoughness;
+      float a2 = a * a;
+      float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+      float D = a2 / max(PREETHAM_PI * dd * dd, 1e-6);
+      float fr = pow(1.0 - vdh, 5.0);
+      vec3 F = vec3(uGlintF0) + (1.0 - vec3(uGlintF0)) * fr;
+      float kk = a * 0.5; // Schlick–GGX, прямой свет
+      float gv = ndv / (ndv * (1.0 - kk) + kk);
+      float gl2 = ndl / (ndl * (1.0 - kk) + kk);
+      float G = gv * gl2;
+      glintSpec = (D * F * G) / max(4.0 * ndv * ndl, 1e-4);
+      glintSpec *= uSunColor * uSunIntensity * ndl * shadow
+                 * mix(0.12, 1.0, skyVis) * uGlintStrength;
+    }
   }
 
   reflectedLight.directDiffuse = albedo * (directSun * shadow + directMoon);
   reflectedLight.indirectDiffuse = albedo * (skyAmb + blockAmb + glowAmb);
-  reflectedLight.directSpecular = vec3(0.0);
+  reflectedLight.directSpecular = glintSpec;
   reflectedLight.indirectSpecular = vec3(0.0);
 }`)
         .replace('#include <fog_fragment>', `{
   vec3 toFrag = vWorldPos - cameraPosition;
   float dist = length(toFrag);
   vec3 viewDir = toFrag / max(dist, 1e-4);
-  float transmittance = exp(-uFogDensity * dist);
-  float phase = henyeyGreenstein(dot(viewDir, uSunDir), 0.55);
-  vec3 fogCol = uFogColor + uInscatterColor * (phase * 0.13) * uInscatterStrength;
-  gl_FragColor.rgb = mix(fogCol, gl_FragColor.rgb, transmittance);
+  float skyVis = clamp(vLight.x * 1.18, 0.0, 1.0);
+  // Airlight — радианс Preetham-неба в направлении взгляда,
+  // с хроматическим сдвигом аэрической перспективы:
+  // днём — глубокий синий (Rayleigh), у солнца на закате — золото (Mie)
+  float lowSun = 1.0 - smoothstep(0.04, 0.42, uSunDir.y);
+  float sunward = pow(max(dot(viewDir, uSunDir), 0.0), 3.0);
+  vec3 hazeTint = mix(vec3(0.80, 0.88, 1.16), vec3(1.30, 0.66, 0.26), clamp(sunward * lowSun * uSunsetBoost, 0.0, 1.0));
+  vec3 dayAir = preethamSky(viewDir, uSunDir, uTurbidity, uSkyBrightness) * hazeTint;
+  dayAir *= mix(0.25, 1.0, smoothstep(-0.5, 0.05, viewDir.y)); // ниже горизонта темнее
+  vec3 air = mix(uNightFog, dayAir, uDayFactor);
+  // Подземка/пещера: физического неба нет — пещерная тьма
+  air = mix(uCaveFogColor, air, smoothstep(0.02, 0.38, skyVis));
+  float transmit = exp(-uFogBeta * dist);
+  gl_FragColor.rgb = gl_FragColor.rgb * transmit + air * (1.0 - transmit);
 }`);
     };
   }

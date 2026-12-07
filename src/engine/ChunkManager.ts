@@ -32,7 +32,8 @@ export class ChunkManager {
   constructor(world: World, seed: number, radius: number = RENDER_RADIUS) {
     this.world = world;
     this.seed = seed;
-    this.radius = Math.max(1, Math.min(RENDER_RADIUS, radius));
+    // Мягкий кламп: пользовательский ?radius= может превышать дефолт (до 8)
+    this.radius = Math.max(1, Math.min(8, Math.floor(radius)));
     this.worker = new Worker(
       new URL('../worker/terrain.worker.ts', import.meta.url),
       { type: 'module' },

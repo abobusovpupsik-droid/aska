@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LIGHTING } from './LightingConfig';
 
 /**
  * Каскадные тени (CSM-lite) для ASKA.
@@ -25,8 +26,8 @@ export interface CascadeSpec {
 }
 
 export const CASCADES: CascadeSpec[] = [
-  { split: 48, mapSize: 2048 },
-  { split: 128, mapSize: 1024 },
+  { split: LIGHTING.shadows.split, mapSize: LIGHTING.shadows.cascade0 },
+  { split: 128, mapSize: LIGHTING.shadows.cascade1 },
 ];
 
 export class SunCascades {

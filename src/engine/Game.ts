@@ -23,6 +23,7 @@ import {
   type LightingUniforms,
 } from './lighting';
 import { SkyDome } from './SkyDome';
+import { LIGHTING } from './LightingConfig';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
@@ -68,7 +69,7 @@ export class Game {
   private dayTime = 0.31; // утро — длинные тени (Подшаг А)
   private frozenTime: number | null = null;
   private elapsed = 0;
-  private readonly bgColor = new THREE.Color(0xa9c6de);
+  private readonly bgColor = new THREE.Color(LIGHTING.sky.nightHorizon);
 
   constructor(container: HTMLElement) {
     // --- Математическая валидация (консоль) ---
@@ -77,6 +78,9 @@ export class Game {
 
     // --- Renderer ---
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    // ACES Filmic через OutputPass (r170: материалы при рендере в RT таинт-мэппинг не применяют)
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = LIGHTING.tone.exposure;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(this.renderer.domElement);
@@ -159,7 +163,7 @@ export class Game {
     // мир рендерится собственным шейдером и от этих источников не зависит.
     this.cascades.lights[0].intensity = 1.15;
     this.cascades.lights[1].intensity = 0.35;
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
     this.skyDome = new SkyDome(this.lighting);
     this.scene.add(this.skyDome.mesh);
     this.lighting.uShadowMatrix0.value = this.cascades.lights[0].shadow.matrix;
@@ -183,7 +187,7 @@ export class Game {
 
     // --- Тени: three рендерит только карты глубины каскадов ---
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     // --- SSAO на высоком качестве (половина разрешения + FXAA) ---
     if (lightMode === 'high') {
@@ -196,10 +200,12 @@ export class Game {
       );
       this.composer = new EffectComposer(this.renderer, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.ssaoPass = new SSAOPass(this.scene, this.camera, Math.floor(size.x / 2), Math.floor(size.y / 2), 24);
-      this.ssaoPass.kernelRadius = 5;
-      this.ssaoPass.minDistance = 0.0075;
-      this.ssaoPass.maxDistance = 0.11;
+      const fullW = Math.floor(size.x * pr);
+      const fullH = Math.floor(size.y * pr);
+      this.ssaoPass = new SSAOPass(this.scene, this.camera, fullW, fullH, LIGHTING.ssao.kernelSize);
+      this.ssaoPass.kernelRadius = LIGHTING.ssao.radius;
+      this.ssaoPass.minDistance = LIGHTING.ssao.minDistance;
+      this.ssaoPass.maxDistance = LIGHTING.ssao.maxDistance;
       this.ssaoPass.output = SSAOPass.OUTPUT.Default;
       this.composer.addPass(this.ssaoPass);
       this.composer.addPass(new OutputPass());
@@ -336,13 +342,13 @@ export class Game {
     const L = this.lighting;
     if (bi0 >= 0) {
       L.uGlowPos0.value.set(emitters[bi0] + 0.5, emitters[bi0 + 1] + 0.5, emitters[bi0 + 2] + 0.5);
-      L.uGlowIntensity0.value = 9.0;
+      L.uGlowIntensity0.value = LIGHTING.glowrock.dynamicIntensity;
     } else {
       L.uGlowIntensity0.value = 0;
     }
     if (bi1 >= 0) {
       L.uGlowPos1.value.set(emitters[bi1] + 0.5, emitters[bi1 + 1] + 0.5, emitters[bi1 + 2] + 0.5);
-      L.uGlowIntensity1.value = 9.0;
+      L.uGlowIntensity1.value = LIGHTING.glowrock.dynamicIntensity;
     } else {
       L.uGlowIntensity1.value = 0;
     }
@@ -472,10 +478,9 @@ export class Game {
       }
       this.elapsed += dt;
       const tod = computeTimeOfDay(this.dayTime);
-      const palette = applyTimeOfDay(this.lighting, tod);
-      this.bgColor.copy(palette.fog);
+      applyTimeOfDay(this.lighting, tod);
       this.cascades.update(this.camera, tod.sunDir);
-      this.skyDome.update(this.camera.position, palette.zenith, palette.horizon, palette.fog, this.elapsed);
+      this.skyDome.update(this.camera.position, this.elapsed);
       // Теневые карты появляются после первого теневого прохода — подхватываем
       const map0 = this.cascades.lights[0].shadow.map?.texture ?? null;
       if (map0 && this.lighting.uShadowMap0.value !== map0) this.lighting.uShadowMap0.value = map0;
