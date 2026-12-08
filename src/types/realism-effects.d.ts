@@ -31,6 +31,8 @@ declare module 'realism-effects' {
     spp?: number;
     resolutionScale?: number;
     missedRays?: boolean;
+    /** Не из realism-effects: наша амплитуда непрямого света (применяется SsgiEffectCompat). */
+    giBoost?: number;
   }
 
   export class SSGIEffect extends Effect {

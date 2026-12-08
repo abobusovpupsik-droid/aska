@@ -5,6 +5,8 @@
  *    удалена из ShaderChunk tonemapping_pars_fragment в новых three (есть
  *    CineonToneMapping — та же формула Hejl–Burgess-Dawson). Маппим при
  *    конструировании; прочие куски шейдера валидны в r170.
+ * 3) giBoost (опция свыше SSGIOptions, не из realism-effects): амплитуда
+ *    непрямого света в denoise перед сложением с directLight. giBoost=1 — no-op.
  * 2) В denoise-проходе realism-effects делает
  *      `if (depthTexel.r > 0.9999 || dot(depthTexel.rgb, depthTexel.rgb) == 0.0) discard;`
  *    При RGBA-packed глубине (RGBA_DEPTH_PACKING, r = depth при v<1) проверка
@@ -23,9 +25,10 @@ export class SsgiEffectCompat extends SSGIEffect {
     scene: Scene,
     camera: Camera,
     velocityDepthNormalPass: VelocityDepthNormalPass,
-    options: SSGIOptions,
+    options: SSGIOptions & { giBoost?: number },
   ) {
-    super(scene, camera, velocityDepthNormalPass, options);
+    const { giBoost = 1, ...ssgiOptions } = options;
+    super(scene, camera, velocityDepthNormalPass, ssgiOptions);
     this.setFragmentShader(
       this.getFragmentShader()
         .split('OptimizedCineonToneMapping').join('CineonToneMapping')
@@ -35,6 +38,16 @@ export class SsgiEffectCompat extends SSGIEffect {
         // (sky-пиксели — нет): двойной счёт экспозиции.
         .replace('ssgiClr*=toneMappingExposure;', ''),
     );
+    // GI amplitude boost (просьба пользователя: картинка «должна цвести»).
+    // Прямой свет (+=directLight) не масштабируется — только непрямой.
+    const denoiseMat0 = (this as any).svgf?.denoisePass?.fullscreenMaterial;
+    if (denoiseMat0?.fragmentShader?.includes('denoisedColor[0]+=directLight;') && giBoost !== 1) {
+      denoiseMat0.fragmentShader = denoiseMat0.fragmentShader.replace(
+        'denoisedColor[0]+=directLight;',
+        `denoisedColor[0] = denoisedColor[0] * ${Number(giBoost).toFixed(4)} + directLight;`,
+      );
+      denoiseMat0.needsUpdate = true;
+    }
     const denoiseMat = (this as any).svgf?.denoisePass?.fullscreenMaterial;
     if (denoiseMat?.fragmentShader?.includes('depthTexel.r > 0.9999')) {
       // точное соответствие необязательно: в минифицированном dist нет пробелов

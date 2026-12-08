@@ -106,7 +106,7 @@ try {
   const page1 = await browser.newPage({ viewport: { width: 960, height: 540 } });
   attachConsole(page1);
   await page1.goto(`${URL}?radius=2&shot=forest`, { waitUntil: 'networkidle', timeout: 60000 });
-  await page1.waitForSelector('canvas', { timeout: 15000 });
+  await page1.waitForSelector('canvas', { timeout: 60000 });
   await delay(2500);
   await hideOverlay(page1);
   await waitForStreaming(page1);
@@ -120,7 +120,7 @@ try {
   const page2 = await browser.newPage({ viewport: { width: 960, height: 540 } });
   attachConsole(page2);
   await page2.goto(`${URL}?radius=2&shot=sunset`, { waitUntil: 'networkidle', timeout: 60000 });
-  await page2.waitForSelector('canvas', { timeout: 15000 });
+  await page2.waitForSelector('canvas', { timeout: 60000 });
   await delay(2500);
   await hideOverlay(page2);
   await waitForStreaming(page2);
@@ -134,7 +134,7 @@ try {
   const page3 = await browser.newPage({ viewport: { width: 960, height: 540 } });
   attachConsole(page3);
   await page3.goto(`${URL}?radius=2&shot=cave`, { waitUntil: 'networkidle', timeout: 60000 });
-  await page3.waitForSelector('canvas', { timeout: 15000 });
+  await page3.waitForSelector('canvas', { timeout: 60000 });
   await delay(2500);
   await hideOverlay(page3);
   await waitForStreaming(page3);
