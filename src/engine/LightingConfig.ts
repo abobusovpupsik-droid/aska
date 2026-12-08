@@ -102,13 +102,13 @@ export const LIGHTING = {
     resolutionScale: 0.5,      // half-res лучи → depth-aware upsample
     steps: 20,                 // шаги луча
     refineSteps: 5,            // уточняющие шаги у поверхности
-    spp: 1,                    // samples per pixel (temporal SVGF сглаживает)
-    distance: 10,              // дальность трассировки отскока (м)
+    spp: 2,                    // samples per pixel (temporal SVGF сглаживает)
+    distance: 12,              // дальность трассировки отскока (м) — чуть дальше для крупных строений
     thickness: 2.0,            // условная толщина поверхности (м)
     maxRoughness: 1.0,
     blend: 0.9,                // temporal blend SVGF
-    denoiseIterations: 1,
-    denoiseKernel: 2,
+    denoiseIterations: 2,      // второй проход бокса — плотнее деноиз, меньше мерцание на GI
+    denoiseKernel: 3,          // 3×3 tap-kernel вместо 2
     denoiseDiffuse: 10,
     denoiseSpecular: 10,
     depthPhi: 2,
