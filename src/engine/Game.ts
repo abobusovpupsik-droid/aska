@@ -26,9 +26,9 @@ import { SkyDome } from './SkyDome';
 import { LIGHTING } from './LightingConfig';
 import {
   EffectComposer, RenderPass, EffectPass, NormalPass,
-  SSAOEffect, ToneMappingEffect, ToneMappingMode, FXAAEffect,
+  SSAOEffect, ToneMappingEffect, ToneMappingMode,
 } from 'postprocessing';
-import { VelocityDepthNormalPass } from 'realism-effects';
+import { VelocityDepthNormalPass, TRAAEffect } from 'realism-effects';
 import { SsgiEffectCompat } from './SsgiEffectCompat';
 import type { SSGIEffect } from 'realism-effects';
 import { ExposureEffect } from './ExposureEffect';
@@ -59,6 +59,7 @@ export class Game {
   private clock = new THREE.Clock();
   private overlay: HTMLElement;
   private statsEl: HTMLElement;
+  private posEl: HTMLElement | null = null;
   private highlight: THREE.LineSegments;
   private rafId = 0;
   private currentHit: VoxelHit | null = null;
@@ -71,6 +72,15 @@ export class Game {
   private frozenTime: number | null = null;
   private drainStreaming = false;
   private elapsed = 0;
+  /** FPS HUD (?fps=0 выключает; F3 сворачивает) */
+  private fpsEl: HTMLElement | null = null;
+  private fpsEnabled = true;
+  private fpsVisible = true;
+  private fpsTimer = 0;
+  private frameTimes: number[] = [];
+  /** ?bench=<scene>: накопление frame-times для scripts/bench.mjs */
+  private benchTimes: number[] | null = null;
+  private benchOrbit: { tx: number; ty: number; tz: number; radius: number; height: number; speed: number } | null = null;
   private readonly bgColor = new THREE.Color(LIGHTING.sky.nightHorizon);
 
   constructor(container: HTMLElement) {
@@ -120,7 +130,9 @@ export class Game {
     this.scene.add(this.world.group);
 
     // --- Отладочные режимы ?shot=… и ?time=… (детерминированные скриншоты) ---
-    const shot = params.get('shot');
+    // ?bench=<forest|sunset|cave> — то же замороженное время + авто-орбита камеры (для npm run bench)
+    const benchScene = params.get('bench');
+    const shot = params.get('shot') ?? (benchScene === 'forest' || benchScene === 'sunset' || benchScene === 'cave' ? benchScene : null);
     const timeParam = params.get('time');
     this.drainStreaming = params.has('drain');
     if (timeParam !== null && Number.isFinite(Number(timeParam))) {
@@ -130,7 +142,9 @@ export class Game {
     } else if (shot === 'sunset') {
       this.frozenTime = 0.741; // солнце чуть выше горизонта — зарево
     } else if (shot === 'forest') {
-      this.frozenTime = 0.31; // раннее утро, длинные тени
+      this.frozenTime = 0.31; // утро — длинный свет, вода блестит
+    } else if (shot === 'river' || shot === 'bay') {
+      this.frozenTime = 0.31;
     } else if (shot === 'gitest') {
       this.frozenTime = 0.31; // утро — яркая трава, камень в тени → отскок GI читается
     }
@@ -156,6 +170,12 @@ export class Game {
       // Низкий ракурс в листве — длинные утренние тени
       const gy = Math.floor(this.terrain.heightAt(16, 62));
       cameraPose = { pos: [16, gy + 8.5, 62], yaw: 0, pitch: -0.38 };
+    } else if (shot === 'river') {
+      // Восточное море: с западного берега на горы напротив, река спускается к воде
+      cameraPose = { pos: [133, 22.5, 4], yaw: -1.25, pitch: -0.17 };
+    } else if (shot === 'bay') {
+      // Северо-западная бухта: река с гор впадает в большой водоём
+      cameraPose = { pos: [-90, 25, -54], yaw: 0.43, pitch: -0.18 };
     } else if (shot === 'drops') {
       // Низкий ракурс на место падения выпавших предметов
       const gy = Math.floor(this.terrain.heightAt(16, 66));
@@ -176,6 +196,21 @@ export class Game {
         }
       }
       cameraPose = { pos: [16.5, maxGy + 13, 74], yaw: 0, pitch: -1.15 };
+    }
+
+    // --- Бенчмарк-орбита ?bench=<scene>: камера летит по кругу (20 с на круг) ---
+    if (benchScene === 'forest' || benchScene === 'sunset' || benchScene === 'cave') {
+      const gy = Math.floor(this.terrain.heightAt(16, 62));
+      const floorY = Math.floor(this.terrain.heightAt(16, 16)) - 7;
+      const orbit =
+        benchScene === 'forest'
+          ? { tx: 16, ty: gy + 2, tz: 62, radius: 12, height: gy + 10.5, speed: (2 * Math.PI) / 20 }
+          : benchScene === 'sunset'
+            ? { tx: 16, ty: 44, tz: 60, radius: 17, height: 49.5, speed: (2 * Math.PI) / 20 }
+            : { tx: 16, ty: floorY + 2, tz: 16, radius: 3.1, height: floorY + 2.3, speed: (2 * Math.PI) / 20 };
+      this.benchOrbit = orbit;
+      this.benchTimes = [];
+      this.drainStreaming = true;
     }
 
     // --- Scene / Camera ---
@@ -215,13 +250,13 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // --- Постобработка (high): линейный HDR → SSGI → SSAO → экспозиция/ACES/FXAA ---
+    // --- Постобработка (high): линейный HDR → SSGI → SSAO → TRAA → экспозиция/ACES ---
     // Рендерер не тон-мепит (NoToneMapping): ToneMappingEffect делает ACES в конце цепочки.
-    // Velocity/Normal проходы нужны SSGI (лучи + темпоральный репроекшн) и SSAO.
+    // Velocity/Normal проходы нужны SSGI (лучи + темпоральный репроекшн), SSAO и TRAA.
     if (lightMode === 'high') {
       this.composer = new EffectComposer(this.renderer, {
         frameBufferType: THREE.HalfFloatType, // линейный HDR
-        multisampling: 0,                     // FXAA в конце цепочки
+        multisampling: 0,                     // TRAA в конце цепочки (субпиксельный джиттер)
       });
       const velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
       this.composer.addPass(velocityDepthNormalPass);
@@ -247,10 +282,19 @@ export class Game {
       const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
       this.composer.addPass(new EffectPass(this.camera, ssaoEffect));
 
-      // Экспозиция (линейный HDR) → ACES Filmic → FXAA (LDR)
+      // TRAA (realism-effects): темпоральное AA в линейном HDR — subpixel джиттер +
+      // репроекция по velocity (пасс уже есть для SSGI). Лестницы на горизонте уходят,
+      // в отличие от spatial-сглаживания (FXAA убран — мылил и дублировал TRAA).
+      this.composer.addPass(new EffectPass(this.camera, new TRAAEffect(
+        this.scene,
+        this.camera,
+        velocityDepthNormalPass,
+      )));
+
+      // Экспозиция (линейный HDR) → ACES Filmic
       const exposureEffect = new ExposureEffect(LIGHTING.tone.exposure);
       const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-      this.composer.addPass(new EffectPass(this.camera, exposureEffect, toneMappingEffect, new FXAAEffect()));
+      this.composer.addPass(new EffectPass(this.camera, exposureEffect, toneMappingEffect));
     }
 
     // --- Подсветка блока под прицелом ---
@@ -306,6 +350,7 @@ export class Game {
     // --- UI ---
     this.overlay = document.getElementById('lock-overlay')!;
     this.statsEl = document.getElementById('stats')!;
+    this.posEl = document.getElementById('pos');
     this.overlay.addEventListener('click', () => this.player.lock());
     this.player.controls.addEventListener('lock', () => this.overlay.classList.add('hidden'));
     this.player.controls.addEventListener('unlock', () => {
@@ -333,6 +378,28 @@ export class Game {
     });
 
     window.addEventListener('resize', () => this.onResize());
+
+    // --- HUD: счётчик FPS (?fps=0 выключает; F3 сворачивает/показывает) ---
+    this.fpsEl = document.getElementById('fps');
+    if (params.get('fps') === '0') {
+      this.fpsEnabled = false;
+      this.fpsEl?.classList.add('hidden');
+    }
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'F3') {
+        e.preventDefault();
+        if (!this.fpsEnabled || !this.fpsEl) return;
+        this.fpsVisible = !this.fpsVisible;
+        this.fpsEl.classList.toggle('hidden', !this.fpsVisible);
+      }
+    });
+    // Хэндл для scripts/bench.mjs: сброс и выгрузка накопленных frame-times
+    (window as unknown as { __askaFpsReset?: () => void }).__askaFpsReset = () => {
+      this.benchTimes = [];
+    };
+    (window as unknown as { __askaFpsSnapshot?: () => { times: number[] } }).__askaFpsSnapshot = () => ({
+      times: this.benchTimes ? this.benchTimes.slice() : [],
+    });
 
     // Отладочный хэндл (используется smoke-тестом для детерминированной камеры)
     (window as unknown as { __game?: Game }).__game = this;
@@ -387,19 +454,28 @@ export class Game {
   private updateStats(): void {
     const s = this.world.stats;
     const q = this.chunkManager.queueSize;
+    // Скрытый технический вывод для smoke/bench (в HUD не показывается)
     this.statsEl.textContent =
-      `ASKA · Чанков: ${s.chunks} (в очереди: ${q}) · Треугольников: ${s.triangles.toLocaleString('ru-RU')} · ` +
-      `ЛКМ — ломать · ПКМ — поставить · E — инвентарь`;
+      `Чанков: ${s.chunks} (в очереди: ${q}) · Треугольников: ${s.triangles.toLocaleString('ru-RU')}`;
+    if (this.posEl) {
+      const p = this.camera.position;
+      this.posEl.textContent =
+        `x ${p.x.toFixed(0)} · y ${p.y.toFixed(0)} · z ${p.z.toFixed(0)}`;
+    }
   }
 
   private updateRaycast(): void {
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
+    // Вода не блокирует луч: можно целиться «сквозь» неё в дно/стены
     this.currentHit = raycastVoxel(
       this.camera.position,
       dir,
       8,
-      (x, y, z) => this.world.getBlockWorld(x, y, z),
+      (x, y, z) => {
+        const id = this.world.getBlockWorld(x, y, z);
+        return id === BlockId.Water ? 0 : id;
+      },
     );
 
     if (this.currentHit) {
@@ -501,6 +577,9 @@ export class Game {
     const loop = () => {
       this.rafId = requestAnimationFrame(loop);
       const dt = Math.min(this.clock.getDelta(), 0.1);
+      this.frameTimes.push(dt);
+      if (this.frameTimes.length > 240) this.frameTimes.shift();
+      if (this.benchTimes) this.benchTimes.push(dt);
 
       // --- ASKA: сутки, небо, тени, свечение ---
       if (this.frozenTime === null) {
@@ -517,6 +596,14 @@ export class Game {
       const map1 = this.cascades.lights[1].shadow.map?.texture ?? null;
       if (map1 && this.lighting.uShadowMap1.value !== map1) this.lighting.uShadowMap1.value = map1;
       this.updateGlowrockPool();
+
+      // Бенчмарк-орбита: камера летит по кругу вокруг точки (npm run bench)
+      if (this.benchOrbit) {
+        const o = this.benchOrbit;
+        const a = this.elapsed * o.speed;
+        this.camera.position.set(o.tx + Math.cos(a) * o.radius, o.height, o.tz + Math.sin(a) * o.radius);
+        this.camera.lookAt(o.tx, o.ty, o.tz);
+      }
 
       this.player.update(dt);
 
@@ -543,9 +630,25 @@ export class Game {
 
       // HUD обновляем 2 раза в секунду, а не каждый кадр
       statsTimer += dt;
+      this.fpsTimer += dt;
       if (statsTimer >= 0.5) {
         statsTimer = 0;
         this.updateStats();
+      }
+      if (this.fpsEnabled && this.fpsVisible && this.fpsEl && this.fpsTimer >= 0.5) {
+        this.fpsTimer = 0;
+        const n = this.frameTimes.length;
+        if (n >= 10) {
+          let sum = 0;
+          for (const t of this.frameTimes) sum += t;
+          const avg = sum / n;
+          const sorted = [...this.frameTimes].sort((a, b) => b - a);
+          const worst = sorted.slice(0, Math.max(1, Math.floor(n * 0.01)));
+          let wsum = 0;
+          for (const t of worst) wsum += t;
+          const low1 = 1000 / (wsum / worst.length);
+          this.fpsEl.textContent = `${(1000 / avg).toFixed(1)} fps · ${(avg * 1000).toFixed(1)} мс · 1% low ${low1.toFixed(0)}`;
+        }
       }
 
       if (this.composer) this.composer.render();

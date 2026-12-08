@@ -156,6 +156,7 @@ export class ChunkManager {
               light: chunk.light,
               indices: chunk.indices,
             },
+        chunk.fluid,
       );
     }
   }

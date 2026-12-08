@@ -43,4 +43,25 @@ declare module 'realism-effects' {
       options?: SSGIOptions,
     );
   }
+
+  /** TRAA — темпоральное сглаживание (джиттер проекции + репроекция по velocity). */
+  export interface TRAAOptions {
+    blend?: number;
+    constantBlend?: boolean;
+    dilation?: boolean;
+    logTransform?: boolean;
+    neighborhoodClampRadius?: number;
+    depthDistance?: number;
+    worldDistance?: number;
+    neighborhoodClamp?: boolean;
+  }
+
+  export class TRAAEffect extends Effect {
+    constructor(
+      scene: Scene,
+      camera: Camera,
+      velocityDepthNormalPass: VelocityDepthNormalPass,
+      options?: TRAAOptions,
+    );
+  }
 }

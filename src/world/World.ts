@@ -3,7 +3,7 @@ import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
 import { Chunk } from './Chunk';
-import { arraysToGeometry, buildSliceArrays, type AtlasUvFn } from './Mesher';
+import { arraysToGeometry, buildSliceArrays, buildFluidArrays, type AtlasUvFn } from './Mesher';
 import { BlockId } from './BlockRegistry';
 import type { WorkerEdit } from '../worker/terrain.worker';
 import { createPaddedVolume } from './PaddedVolume';
@@ -45,6 +45,8 @@ export class World {
   readonly group = new THREE.Group();
 
   private material: THREE.MeshStandardMaterial;
+  /** Полупрозрачный материал воды (ocean/lakes/rivers). Отдельный проход после непрозрачного мира */
+  private waterMaterial: THREE.MeshStandardMaterial;
   /** Uniform'ы освещения — общие с Game (цикл суток, каскады, туман) */
   readonly lighting: LightingUniforms;
   private atlasUv: AtlasUvFn;
@@ -66,6 +68,19 @@ export class World {
       roughness: 0.95,
       metalness: 0.0,
     });
+    // Полупрозрачная вода: атлас-текстура + vertexColors (направленное затенение),
+    // низкая шероховатость — солнце даёт GGX-блик. Без fog (туман живёт в шейдере мира).
+    this.waterMaterial = new THREE.MeshStandardMaterial({
+      map: options.atlasTexture,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.08,
+      metalness: 0.0,
+      depthWrite: true,
+    });
+    this.waterMaterial.fog = false;
+
     this.material.fog = false; // туман — аналитически в шейдере (см. ниже)
     // Инъекция гибридного освещения (ASKA, Подшаг А):
     //  прямой свет  = солнце/луна × N·L × теневой каскад × skyVis(запечён)
@@ -344,7 +359,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
 
   // ---------- Генерация (из воркера) ----------
 
-  /** Принимает готовый чанк: воксели + предсозданные массивы меша */
+  /** Принимает готовый чанк: воксели + предсозданные массивы меша (+ жидкостного) */
   addGeneratedChunk(
     cx: number,
     cy: number,
@@ -358,6 +373,14 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       light: Float32Array;
       indices: Uint16Array | Uint32Array;
     } | null,
+    fluid: {
+      positions: Float32Array;
+      normals: Float32Array;
+      colors: Float32Array;
+      uvs: Float32Array;
+      light: Float32Array;
+      indices: Uint16Array | Uint32Array;
+    } | null = null,
   ): void {
     const key = `${cx},${cy},${cz}`;
     this.removeChunk(cx, cy, cz);
@@ -377,6 +400,10 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
         indices: arrays.indices,
       });
       this.attachMesh(key, geometry);
+    }
+    if (fluid) {
+      const fluidGeometry = arraysToGeometry(fluid);
+      this.attachFluidMesh(key, fluidGeometry);
     }
   }
 
@@ -401,9 +428,14 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       const target = this.getChunk(cx, cy, cz);
       if (!target) continue;
       const arrays = buildSliceArrays(volume, cy, this.atlasUv);
+      const fluid = buildFluidArrays(volume, cy, this.atlasUv);
       this.detachMesh(target.key);
+      this.detachMesh(target.key + '#fluid');
       if (arrays) {
         this.attachMesh(target.key, arraysToGeometry(arrays));
+      }
+      if (fluid) {
+        this.attachFluidMesh(target.key, arraysToGeometry(fluid));
       }
       // Обновляем воксели чанка на случай рассинхрона (мир мог меняться)
       target.voxels.set(volume.sliceVoxels(cy));
@@ -419,6 +451,14 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     }
   }
 
+  private attachFluidMesh(key: string, geometry: THREE.BufferGeometry): void {
+    const mesh = new THREE.Mesh(geometry, this.waterMaterial);
+    mesh.renderOrder = 2; // после непрозрачного мира
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+    this.meshes.set(key + '#fluid', mesh);
+  }
+
   private attachMesh(key: string, geometry: THREE.BufferGeometry): void {
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.castShadow = true;
@@ -431,6 +471,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   removeChunk(cx: number, cy: number, cz: number): void {
     const key = `${cx},${cy},${cz}`;
     this.detachMesh(key);
+    this.detachMesh(key + '#fluid');
     this.chunks.delete(key);
     if (this.emittersByChunk.delete(key)) this.emittersDirty = true;
   }
@@ -510,5 +551,6 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     this.meshes.clear();
     this.chunks.clear();
     this.material.dispose();
+    this.waterMaterial.dispose();
   }
 }

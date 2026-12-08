@@ -17,6 +17,7 @@ export const BlockId = {
   Brick: 9,
   Gravel: 10,
   Glowrock: 11, // Светящийся камень — единственный источник света
+  Water: 12,   // Вода: океаны/озёра/реки (Подшаг Б-3). Непрозрачна для света нет — sky проходит
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -50,6 +51,7 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.Brick]: { name: 'Brick', ruName: 'Кирпич', tiles: T('brick', 'brick'), opaque: true, light: 0 },
   [BlockId.Gravel]: { name: 'Gravel', ruName: 'Гравий', tiles: T('gravel', 'gravel'), opaque: true, light: 0 },
   [BlockId.Glowrock]: { name: 'Glowrock', ruName: 'Светящийся камень', tiles: T('glowrock', 'glowrock'), opaque: true, light: 15 },
+  [BlockId.Water]: { name: 'Water', ruName: 'Вода', tiles: T('water', 'water'), opaque: false, light: 0 },
 };
 
 export const MAX_BLOCK_ID = 250;

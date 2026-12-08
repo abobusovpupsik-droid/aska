@@ -66,6 +66,17 @@ const PAINTERS: Record<TileName, Painter> = {
     }
   },
   gravel: noisePainter([130, 125, 117], 24, 112),
+  water: (px) => {
+    // Глубокая вода: тёмно-бирюзовая подложка + редкие светлые блики-гребёнки
+    noisePainter([36, 78, 112], 16, 121)(px);
+    const rand = mulberry32(122);
+    for (let i = 0; i < 6; i++) {
+      const y = Math.floor(rand() * TILE);
+      const x0 = Math.floor(rand() * (TILE - 6));
+      const len = 3 + Math.floor(rand() * 4);
+      for (let x = x0; x < Math.min(TILE, x0 + len); x++) px(x, y, 128, 178, 205);
+    }
+  },
   brick: (px) => {
     // Выгоревший кирпич + тёплый известковый шов
     for (let y = 0; y < TILE; y++) {

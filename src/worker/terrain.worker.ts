@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { TerrainGenerator } from '../world/TerrainGenerator';
 import { createPaddedVolume } from '../world/PaddedVolume';
-import { buildSliceArrays } from '../world/Mesher';
+import { buildSliceArrays, buildFluidArrays } from '../world/Mesher';
 import { tileUv } from '../world/atlasLayout';
 
 /**
@@ -45,6 +45,15 @@ export interface ColumnChunk {
   light: Float32Array;
   indices: Uint16Array | Uint32Array;
   empty: boolean;
+  /** Жидкости (вода): отдельный полупрозрачный меш; null-полей нет (см. handleGenerate) */
+  fluid: {
+    positions: Float32Array;
+    normals: Float32Array;
+    colors: Float32Array;
+    uvs: Float32Array;
+    light: Float32Array;
+    indices: Uint16Array | Uint32Array;
+  } | null;
 }
 
 export interface GenerateResponse {
@@ -85,6 +94,7 @@ function handleGenerate(req: GenerateRequest): void {
   for (const cy of [0, 1]) {
     const sliceVoxels = volume.sliceVoxels(cy);
     const arrays = buildSliceArrays(volume, cy, tileUv);
+    const fluid = buildFluidArrays(volume, cy, tileUv);
 
     if (!arrays) {
       chunks.push({
@@ -97,8 +107,19 @@ function handleGenerate(req: GenerateRequest): void {
         light: new Float32Array(0),
         indices: new Uint16Array(0),
         empty: true,
+        fluid,
       });
       transfer.push(sliceVoxels.buffer as ArrayBuffer);
+      if (fluid) {
+        transfer.push(
+          fluid.positions.buffer as ArrayBuffer,
+          fluid.normals.buffer as ArrayBuffer,
+          fluid.colors.buffer as ArrayBuffer,
+          fluid.uvs.buffer as ArrayBuffer,
+          fluid.light.buffer as ArrayBuffer,
+          fluid.indices.buffer as ArrayBuffer,
+        );
+      }
       continue;
     }
 
@@ -112,6 +133,7 @@ function handleGenerate(req: GenerateRequest): void {
       light: arrays.light,
       indices: arrays.indices,
       empty: false,
+      fluid,
     });
     transfer.push(
       sliceVoxels.buffer as ArrayBuffer,
@@ -122,6 +144,16 @@ function handleGenerate(req: GenerateRequest): void {
       arrays.light.buffer as ArrayBuffer,
       arrays.indices.buffer as ArrayBuffer,
     );
+    if (fluid) {
+      transfer.push(
+        fluid.positions.buffer as ArrayBuffer,
+        fluid.normals.buffer as ArrayBuffer,
+        fluid.colors.buffer as ArrayBuffer,
+        fluid.uvs.buffer as ArrayBuffer,
+        fluid.light.buffer as ArrayBuffer,
+        fluid.indices.buffer as ArrayBuffer,
+      );
+    }
   }
 
   const res: GenerateResponse = { type: 'column', cx, cz, chunks };

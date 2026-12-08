@@ -188,7 +188,7 @@ export function buildSliceArrays(
       for (let x = 0; x < CHUNK_SIZE; x++) {
         const px = x + 1;
         const id = volume.voxels[volIndex(volume, px, gy, pz)];
-        if (id === BlockId.Air) continue;
+        if (id === BlockId.Air || id === BlockId.Water) continue; // вода — отдельным проходом (buildFluidArrays)
 
         const wx = worldX(volume, px);
         const wy = worldY(gy);
@@ -260,6 +260,118 @@ export function buildSliceArrays(
           } else {
             indices.push(ndx, ndx + 1, ndx + 2, ndx + 2, ndx + 1, ndx + 3);
           }
+        }
+      }
+    }
+  }
+
+  if (indices.length === 0) return null;
+
+  const vertCount = positions.length / 3;
+  const IndexArray = vertCount > 65535 ? Uint32Array : Uint16Array;
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    colors: new Float32Array(colors),
+    uvs: new Float32Array(uvs),
+    light: new Float32Array(light),
+    indices: new IndexArray(indices),
+  };
+}
+
+/**
+ * Жидкостной проход: вода рендерится ОТДЕЛЬНЫМ мешем (полупрозрачный
+ * MeshStandardMaterial), чтобы не смешивать альфу с непрозрачным миром.
+ *
+ * Отличия от основного меша:
+ *  - грань к воде скрыта; грань к непрозрачному соседу скрыта; иначе — рисуем;
+ *  - AO нет (вода плоская) — только направленное затенение face.shade;
+ *  - свет: sky/block от тех же трёх «соседних» ячеек (плавные градиенты у пещер);
+ *  - верхняя грань на y+1 (полные блоки; высоты уровней и волны Герстнера — Подшаг Б-3.2).
+ */
+export function buildFluidArrays(
+  volume: VolumeLike,
+  cy: number,
+  atlasUv: AtlasUvFn,
+): ChunkArrays | null {
+  const P = volume.P;
+  const gy0 = cy * CHUNK_SIZE + 1;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const light: number[] = [];
+  const indices: number[] = [];
+
+  const waterRect = atlasUv('water');
+
+  for (let y = 0; y < CHUNK_SIZE; y++) {
+    const gy = gy0 + y;
+    for (let z = 0; z < CHUNK_SIZE; z++) {
+      const pz = z + 1;
+      for (let x = 0; x < CHUNK_SIZE; x++) {
+        const px = x + 1;
+        const id = volume.voxels[volIndex(volume, px, gy, pz)];
+        if (id !== BlockId.Water) continue;
+
+        const wx = worldX(volume, px);
+        const wy = worldY(gy);
+        const wz = worldZ(volume, pz);
+
+        for (const face of FACES) {
+          const dir = face.dir;
+          const qx = px + dir[0];
+          const qy = gy + dir[1];
+          const qz = pz + dir[2];
+          // Соседняя вода скрывает грань; непрозрачный сосед тоже скрывает (её не видно)
+          const nId =
+            qx < 0 || qx >= P || qy < 0 || qy >= volume.H || qz < 0 || qz >= P
+              ? BlockId.Air
+              : volume.voxels[volIndex(volume, qx, qy, qz)];
+          if (nId === BlockId.Water) continue;
+          if (isOpaque(nId)) continue;
+
+          const nAxis = dir[0] !== 0 ? 0 : dir[1] !== 0 ? 1 : 2;
+          const axes = [0, 1, 2].filter((a) => a !== nAxis);
+
+          const nLight: number[] = [0, 0, 0, 0];
+          const bLight: number[] = [0, 0, 0, 0];
+          for (let i = 0; i < 4; i++) {
+            const corner = face.corners[i];
+            const offs = axes.map((a) => (corner[a] === 0 ? -1 : 1));
+            const s1: [number, number, number] = [0, 0, 0];
+            const s2: [number, number, number] = [0, 0, 0];
+            s1[axes[0]] = offs[0];
+            s2[axes[1]] = offs[1];
+            const d: [number, number, number] = [s1[0] + s2[0], s1[1] + s2[1], s1[2] + s2[2]];
+            nLight[i] = Math.max(
+              skyCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
+              skyCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
+              skyCell(volume, qx + d[0], qy + d[1], qz + d[2]),
+            );
+            bLight[i] = Math.max(
+              blockCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
+              blockCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
+              blockCell(volume, qx + d[0], qy + d[1], qz + d[2]),
+            );
+          }
+
+          const ndx = positions.length / 3;
+          for (let i = 0; i < 4; i++) {
+            const corner = face.corners[i];
+            positions.push(wx + corner[0], wy + corner[1], wz + corner[2]);
+            normals.push(dir[0], dir[1], dir[2]);
+            colors.push(face.shade, face.shade, face.shade);
+            const [lu, lv] = face.uvs[i];
+            uvs.push(
+              waterRect.u0 + (waterRect.u1 - waterRect.u0) * lu,
+              waterRect.v0 + (waterRect.v1 - waterRect.v0) * lv,
+            );
+            light.push(nLight[i] / 15, bLight[i] / 15);
+          }
+          indices.push(ndx, ndx + 1, ndx + 2, ndx + 2, ndx + 1, ndx + 3);
         }
       }
     }

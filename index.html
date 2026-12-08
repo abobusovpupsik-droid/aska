@@ -10,11 +10,21 @@
       canvas { display: block; }
       #hud {
         position: fixed; top: 12px; left: 12px; z-index: 10;
-        background: rgba(8, 10, 16, 0.62); color: #f0e9da; padding: 10px 14px;
-        border-radius: 8px; font-size: 13px; line-height: 1.5; pointer-events: none;
-        max-width: 340px; border: 1px solid rgba(255, 215, 94, 0.22);
+        display: flex; gap: 8px; align-items: baseline;
+        pointer-events: none; user-select: none;
       }
-      #hud b { color: #ffd75e; }
+      #fps,
+      #pos {
+        background: rgba(8, 10, 16, 0.62); padding: 6px 10px;
+        border-radius: 6px; font-size: 12px; white-space: nowrap;
+        font-family: Consolas, 'SFMono-Regular', monospace;
+      }
+      #fps {
+        color: #9fe870; border: 1px solid rgba(159, 232, 112, 0.25);
+      }
+      #pos {
+        color: #f0e9da; border: 1px solid rgba(240, 233, 218, 0.22);
+      }
       #lock-overlay {
         position: fixed; inset: 0; z-index: 20; display: flex;
         align-items: center; justify-content: center; flex-direction: column;
@@ -106,10 +116,11 @@
     <div id="crosshair">+</div>
     <div id="break-progress" class="hidden"><div id="break-fill"></div></div>
     <div id="hud">
-      <b>ASKA — ash &amp; spark</b><br/>
-      Подшаг Б-2.2 · Свет v2.2 (SSGI · ACES · Hosek–Wilkie · Koschmieder)<br/>
-      <span id="stats">…</span>
+      <span id="fps">…</span>
+      <span id="pos">…</span>
     </div>
+    <!-- Скрытые технические данные для smoke/bench (не отображаются) -->
+    <span id="stats" class="hidden" aria-hidden="true">…</span>
     <div id="lock-overlay">
       <h1>ASKA<small>ash &amp; spark</small></h1>
       <p>Кликни, чтобы играть</p>
