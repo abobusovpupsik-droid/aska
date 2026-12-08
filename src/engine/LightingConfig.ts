@@ -31,18 +31,32 @@
 export const LIGHTING = {
   // ---------- Солнце / Луна ----------
   sun: {
-    colorDay: 0xfff3de,   // высоко над горизонтом — почти белое
-    colorLow: 0xff8a2a,   // у горизонта — огненное
-    intensity: 3.7,       // прямой свет (линейный HDR)
+    colorDay: 0xffe0a8,   // золотое солнце (было почти белым — выжигало света)
+    colorLow: 0xff7a1e,   // у горизонта — огненное
+    intensity: 3.35,      // чуть ниже: AGX держит света иначе, нужен запас
   },
   moon: {
     color: 0xb9c8ff,
     intensity: 0.42,
   },
 
-  // ---------- Тон-маппинг (ACES Filmic, через OutputPass) ----------
+  // ---------- Тон-маппинг (AGX, секция в Game.ts) ----------
+  // Grading (белый баланс / vibrance / saturation / contrast / холодные тени) —
+  // ColorGradingEffect до AGX (линейный HDR), конфигурация в Game.ts.
   tone: {
-    exposure: 0.85,
+    exposure: 0.88,
+  },
+
+  // ---------- Color grading (stylized Minecraft): WB + vibrance + холодные тени ----------
+  grading: {
+    temperatureK: 6150,      // тёплый баланс белого (золотой свет)
+    vibrance: 0.24,          // сочная зелень/трава при AGX
+    saturation: 0.15,        // глобальная насыщенность
+    contrast: 0.08,          // контраст вокруг линейного mid-gray (0.18)
+    pivot: 0.18,             // линейный mid-gray
+    shadowTint: 0x86b4ff,    // холодные синие тени
+    shadowRange: 0.34,       // до какого luma действует тинт
+    shadowStrength: 0.5,     // сила подмеса теней
   },
 
   // ---------- Небо (Hosek–Wilkie 2012 по умолчанию; Preetham — переключатель) ----------
@@ -121,11 +135,13 @@ export const LIGHTING = {
     depthPhi: 2,
     normalPhi: 50,
     roughnessPhi: 1,
-    // importanceSampling требует environment map (MIS для IBL): у нас его нет —
-    // с включённым флагом envMisDir=NaN → весь GI становится NaN (чёрный мир).
+    // importanceSampling: ВЫКЛ. Нужная realism-effects CPU-readable equirect
+    // (image.data) для histogram-CDF воркера; PMREM-текстура из fromScene() —
+    // GPU framebuffer без CPU data → воркер падает
+    // (Cannot read properties of undefined (reading 'length')).
     importanceSampling: false,
     missedRays: false,
-    giBoost: 3.0,              // усиление непрямого света ×3 (просьба пользователя: «хочу, чтобы цвела»; прямой свет не трогает)
+    giBoost: 4.0,              // усиление непрямого света ×4 (просьба пользователя: «хочу, чтобы цвела»; прямой свет не трогает)
   },
 
   // ---------- SSR (ТОЛЬКО ФЛАГ; включать с водой, Подшаг Жидкости) ----------
@@ -143,9 +159,9 @@ export const LIGHTING = {
 
   // ---------- Непрямой свет (hemi) ----------
   ambient: {
-    skyDay: 0xaec6de,
+    skyDay: 0x93c2ec,   // холодное синее небо → холодные тени
     skyNight: 0x1a2338,
-    groundDay: 0x6b5f4f,
+    groundDay: 0x585244,
     groundNight: 0x11111a,
     sunsetWarm: 0xd98a52,   // закатный подогрев румбы
   },

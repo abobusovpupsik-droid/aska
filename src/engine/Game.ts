@@ -35,6 +35,7 @@ import { VelocityDepthNormalPass, TRAAEffect } from 'realism-effects';
 import { SsgiEffectCompat } from './SsgiEffectCompat';
 import type { SSGIEffect } from 'realism-effects';
 import { ExposureEffect } from './ExposureEffect';
+import { ColorGradingEffect } from './ColorGradingEffect';
 
 /**
  * Игровой цикл (Шаг 3):
@@ -69,6 +70,13 @@ export class Game {
   private lighting!: LightingUniforms;
   private cascades!: SunCascades;
   private skyDome!: SkyDome;
+  /** PMREM неба (IBL для PBR + MIS в SSGI) */
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private pmremScene: THREE.Scene | null = null;
+  private pmremSky: SkyDome | null = null;
+  private envRT: THREE.WebGLRenderTarget | null = null;
+  private envTimer = 0;
+  private envSunDir = new THREE.Vector3(1e9, 0, 0);
   private composer: EffectComposer | null = null;
   private ssgiEffect: SSGIEffect | null = null;
   private dayTime = 0.31; // утро — длинные тени (Подшаг А)
@@ -245,6 +253,12 @@ export class Game {
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
     this.skyDome = new SkyDome(this.lighting);
     this.scene.add(this.skyDome.mesh);
+    // Env-карта неба (PMREM) — PBR-отражения + MIS для SSGI
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.pmremScene = new THREE.Scene();
+    this.pmremSky = new SkyDome(this.lighting);
+    this.pmremScene.add(this.pmremSky.mesh);
+    this.updateEnvironment();
     this.lighting.uShadowMatrix0.value = this.cascades.lights[0].shadow.matrix;
     this.lighting.uShadowMatrix1.value = this.cascades.lights[1].shadow.matrix;
 
@@ -333,10 +347,27 @@ export class Game {
         velocityDepthNormalPass,
       )));
 
-      // Экспозиция (линейный HDR) → ACES Filmic
+      // Экспозиция (линейный HDR) → колор-грейдинг (stylized Minecraft) → AGX
+      // (AGX держит солнце без белого блэкаута; грейдинг возвращает сочность:
+      // тёплый WB, vibrance, холодные тени — до тон-маппинга, в линейном HDR)
       const exposureEffect = new ExposureEffect(LIGHTING.tone.exposure);
-      const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-      this.composer.addPass(new EffectPass(this.camera, exposureEffect, toneMappingEffect));
+      const wb = whiteBalanceFromKelvin(LIGHTING.grading.temperatureK);
+      const gradingEffect = new ColorGradingEffect({
+        whiteBalance: wb,
+        vibrance: LIGHTING.grading.vibrance,
+        saturation: LIGHTING.grading.saturation,
+        contrast: LIGHTING.grading.contrast,
+        pivot: LIGHTING.grading.pivot,
+        shadowTint: [
+          ((LIGHTING.grading.shadowTint >> 16) & 255) / 255,
+          ((LIGHTING.grading.shadowTint >> 8) & 255) / 255,
+          (LIGHTING.grading.shadowTint & 255) / 255,
+        ],
+        shadowRange: LIGHTING.grading.shadowRange,
+        shadowStrength: LIGHTING.grading.shadowStrength,
+      });
+      const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+      this.composer.addPass(new EffectPass(this.camera, exposureEffect, gradingEffect, toneMappingEffect));
     }
 
     // --- Подсветка блока под прицелом ---
@@ -600,6 +631,16 @@ export class Game {
     this.waterSurface.rebuild(this.waterColumnSampler);
   }
 
+  /** PMREM неба → scene.environment (dispose старого RT) */
+  private updateEnvironment(): void {
+    if (!this.pmrem || !this.pmremScene) return;
+    const rt = this.pmrem.fromScene(this.pmremScene, 0, 1, 1300);
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = 0.9;
+    this.envRT?.dispose();
+    this.envRT = rt;
+  }
+
   private updateRaycast(): void {
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
@@ -730,6 +771,12 @@ export class Game {
       applyTimeOfDay(this.lighting, tod);
       this.cascades.update(this.camera, tod.sunDir);
       this.skyDome.update(this.camera.position, this.elapsed);
+      this.envTimer += dt;
+      if (this.envTimer > 1.5 || this.envSunDir.angleTo(tod.sunDir) > 0.045 || this.envRT === null) {
+        this.envTimer = 0;
+        this.envSunDir.copy(tod.sunDir);
+        this.updateEnvironment();
+      }
       // Теневые карты появляются после первого теневого прохода — подхватываем
       const map0 = this.cascades.lights[0].shadow.map?.texture ?? null;
       if (map0 && this.lighting.uShadowMap0.value !== map0) this.lighting.uShadowMap0.value = map0;
@@ -835,6 +882,43 @@ export class Game {
     this.impacts.dispose();
     this.waterSurface.dispose();
     this.composer?.dispose();
+    this.pmremSky?.dispose();
+    this.envRT?.dispose();
+    this.pmrem?.dispose();
     this.renderer.dispose();
   }
+}
+
+
+/**
+ * Баланс белого из цветовой температуры (Tanner Helland, приближённо).
+ * Возвращает линейные множители RGB относительно нейтрального 6500 K:
+ * возвращает [r, g, b], нормализованные так, чтобы g ≈ 1.
+ */
+function whiteBalanceFromKelvin(kelvin: number): [number, number, number] {
+  const t = Math.min(40000, Math.max(1000, kelvin)) / 100;
+  const chan = (x: number) => Math.min(255, Math.max(0, x)) / 255;
+  let r: number, g: number, b: number;
+  if (t <= 66) r = 255;
+  else r = 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  if (t <= 66) g = 99.4708025861 * Math.log(t) - 161.1195681661;
+  else g = 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  if (t >= 66) b = 255;
+  else if (t <= 19) b = 0;
+  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  const ref = whiteBalanceRaw(6500);
+  return [chan(r) / ref[0], chan(g) / ref[1], chan(b) / ref[2]];
+}
+function whiteBalanceRaw(kelvin: number): [number, number, number] {
+  const t = Math.min(40000, Math.max(1000, kelvin)) / 100;
+  const chan = (x: number) => Math.min(255, Math.max(0, x)) / 255;
+  let r: number, g: number, b: number;
+  if (t <= 66) r = 255;
+  else r = 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  if (t <= 66) g = 99.4708025861 * Math.log(t) - 161.1195681661;
+  else g = 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  if (t >= 66) b = 255;
+  else if (t <= 19) b = 0;
+  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return [chan(r), chan(g), chan(b)];
 }
