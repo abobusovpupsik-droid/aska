@@ -25,14 +25,34 @@ import { computeTileRects, ATLAS_SIZE, TILE, GAP, TILE_ORDER, type TileName, typ
 
 type Painter = (px: (x: number, y: number, r: number, g: number, b: number) => void) => void;
 
+/**
+ * Мягкий «мраморный» шум: управление 4×4 опорными точками + бикубическая
+ * (smoothstep) интерполяция по тайлу — вместо белого шума, который и есть
+ * «шероховатость». Детерминировано по seed.
+ */
 function noisePainter(base: [number, number, number], spread: number, seed: number): Painter {
   const rand = mulberry32(seed);
-  const grid: number[] = [];
-  for (let i = 0; i < TILE * TILE; i++) grid.push((rand() * 2 - 1) * spread);
+  const G = 4;
+  const ctrl: number[] = [];
+  for (let i = 0; i < G * G; i++) ctrl.push((rand() * 2 - 1) * spread);
+  const at = (x: number, y: number): number => {
+    const fx = (x / (TILE - 1)) * (G - 1);
+    const fy = (y / (TILE - 1)) * (G - 1);
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const x1 = Math.min(G - 1, x0 + 1);
+    const y1 = Math.min(G - 1, y0 + 1);
+    let tx = fx - x0;
+    let ty = fy - y0;
+    tx = tx * tx * (3 - 2 * tx);
+    ty = ty * ty * (3 - 2 * ty);
+    const a = ctrl[y0 * G + x0], b = ctrl[y0 * G + x1], c = ctrl[y1 * G + x0], d = ctrl[y1 * G + x1];
+    return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+  };
   return (px) => {
     for (let y = 0; y < TILE; y++) {
       for (let x = 0; x < TILE; x++) {
-        const n = grid[y * TILE + x];
+        const n = at(x, y);
         px(
           x,
           y,
@@ -49,12 +69,12 @@ const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
 
 const PAINTERS: Record<TileName, Painter> = {
   // --- Шаг 4: приглушённая «уютная» палитра в духе C418 ---
-  grass_top: noisePainter([110, 132, 66], 22, 101),      // оливковая, не неоновая
-  dirt: noisePainter([101, 78, 55], 18, 102),            // тёплый коричневый, не красный
-  stone: noisePainter([124, 129, 136], 12, 103),         // холоднее и ровнее
-  sand: noisePainter([206, 197, 158], 12, 104),
+  grass_top: noisePainter([110, 132, 66], 16, 101),      // оливковая, не неоновая
+  dirt: noisePainter([101, 78, 55], 13, 102),            // тёплый коричневый, не красный
+  stone: noisePainter([124, 129, 136], 9, 103),         // холоднее и ровнее
+  sand: noisePainter([206, 197, 158], 9, 104),
   cobble: (px) => {
-    noisePainter([117, 119, 123], 14, 109)(px);
+    noisePainter([117, 119, 123], 10, 109)(px);
     const cells = [
       [0, 0, 7, 4], [8, 0, 15, 5], [0, 5, 5, 10], [6, 6, 12, 10], [13, 6, 15, 10], [0, 11, 7, 15], [8, 11, 15, 15],
     ];
@@ -65,10 +85,10 @@ const PAINTERS: Record<TileName, Painter> = {
         }
     }
   },
-  gravel: noisePainter([130, 125, 117], 24, 112),
+  gravel: noisePainter([130, 125, 117], 16, 112),
   water: (px) => {
     // Глубокая вода: тёмно-бирюзовая подложка + редкие светлые блики-гребёнки
-    noisePainter([36, 78, 112], 16, 121)(px);
+    noisePainter([36, 78, 112], 11, 121)(px);
     const rand = mulberry32(122);
     for (let i = 0; i < 6; i++) {
       const y = Math.floor(rand() * TILE);
@@ -97,7 +117,7 @@ const PAINTERS: Record<TileName, Painter> = {
   },
   grass_side: (px) => {
     // Земля + оливковая кромочная полоса сверху
-    noisePainter([101, 78, 55], 18, 105)(px);
+    noisePainter([101, 78, 55], 13, 105)(px);
     const rand = mulberry32(106);
     for (let x = 0; x < TILE; x++) {
       const depth = 2 + Math.floor(rand() * 2);
