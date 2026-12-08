@@ -60,8 +60,15 @@ export const LIGHTING = {
 
   // ---------- Туман по Koschmieder ----------
   fog: {
-    visibilityMeters: 400, // V: T(30м)=0.75, T(128м)=0.29, T(192м)=0.15 — едва заметная дымка
+    // V: T(30м)=0.86, T(128м)=0.51, T(300м)=0.21 — почти незаметна вблизи;
+    // дальние панорамы срезает Height Fog (см. ниже), а не «серая стена»
+    visibilityMeters: 750,
     caveFogColor: 0x0a0c12,// airlight под землёй (пещерная тьма)
+    // Height Fog: плотность падает с высотой по exp(-(y-baseY)/falloff);
+    // в низинах у воды — полный σ, на холмах (y≈40+) — в разы меньше
+    heightBaseY: 16,
+    heightFalloff: 24,
+    heightMinFactor: 0.15,
   },
 
   // ---------- Сутки ----------

@@ -118,6 +118,7 @@ uniform vec2 uShadowMapSize0; uniform vec2 uShadowMapSize1;
 uniform float uShadowSplit; uniform float uShadowsEnabled;
 uniform vec3 uSkyAmbient; uniform vec3 uGroundAmbient;
 uniform float uTurbidity; uniform float uSkyBrightness; uniform float uFogBeta;
+uniform float uFogBaseY; uniform float uFogHeight; uniform float uFogMin;
 uniform vec3 uNightFog; uniform vec3 uCaveFogColor;
 uniform float uShadowMaxDistance; uniform float uNormalBias;
 uniform vec3 uGlowPos0; uniform vec3 uGlowPos1;
@@ -261,8 +262,12 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   vec3 air = mix(uNightFog, dayAir, uDayFactor);
   // Подземка/пещера: физического неба нет — пещерная тьма
   air = mix(uCaveFogColor, air, smoothstep(0.02, 0.38, skyVis));
-  float transmit = exp(-uFogBeta * dist);
-  gl_FragColor.rgb = gl_FragColor.rgb * transmit + air * (1.0 - transmit);
+  // Height Fog: плотность падает с высотой фрагмента — в низинах у воды дымка,
+  // на холмах воздух прозрачен (серая стена уходит)
+  float heightFactor = clamp(exp(-(vWorldPos.y - uFogBaseY) / uFogHeight), uFogMin, 1.0);
+  float transmit = exp(-uFogBeta * dist * heightFactor);
+  vec3 airF = air * mix(0.25, 1.0, heightFactor);
+  gl_FragColor.rgb = gl_FragColor.rgb * transmit + airF * (1.0 - transmit);
 }`);
     };
   }

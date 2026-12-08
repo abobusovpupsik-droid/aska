@@ -28,6 +28,9 @@ export interface LightingUniforms {
   uSkyModel: { value: number };
   uHosek: { value: Float32Array };
   uFogBeta: { value: number };
+  uFogBaseY: { value: number };
+  uFogHeight: { value: number };
+  uFogMin: { value: number };
   uNightFog: { value: THREE.Color };
   uCaveFogColor: { value: THREE.Color };
   // Тени
@@ -76,6 +79,9 @@ export function createLightingUniforms(): LightingUniforms {
     uSkyModel: { value: cfg.sky.model === 'hosek' ? 0 : 1 },
     uHosek: { value: evaluateHosek(cfg.sky.turbidity, cfg.sky.groundAlbedo, Math.PI / 3).values },
     uFogBeta: { value: koschmiederBeta(cfg.fog.visibilityMeters) },
+    uFogBaseY: { value: cfg.fog.heightBaseY },
+    uFogHeight: { value: cfg.fog.heightFalloff },
+    uFogMin: { value: cfg.fog.heightMinFactor },
     uNightFog: { value: new THREE.Color(cfg.sky.nightHorizon) },
     uCaveFogColor: { value: new THREE.Color(cfg.fog.caveFogColor) },
     uShadowMap0: { value: null },
