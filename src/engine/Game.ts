@@ -68,6 +68,7 @@ export class Game {
   private fxaaPass: ShaderPass | null = null;
   private dayTime = 0.31; // утро — длинные тени (Подшаг А)
   private frozenTime: number | null = null;
+  private drainStreaming = false;
   private elapsed = 0;
   private readonly bgColor = new THREE.Color(LIGHTING.sky.nightHorizon);
 
@@ -115,6 +116,7 @@ export class Game {
     // --- Отладочные режимы ?shot=… и ?time=… (детерминированные скриншоты) ---
     const shot = params.get('shot');
     const timeParam = params.get('time');
+    this.drainStreaming = params.has('drain');
     if (timeParam !== null && Number.isFinite(Number(timeParam))) {
       this.frozenTime = ((Number(timeParam) % 1) + 1) % 1;
     } else if (shot === 'cave') {
@@ -492,7 +494,12 @@ export class Game {
 
       // Стриминг чанков вокруг игрока
       const p = this.camera.position;
-      this.chunkManager.update(p.x, p.y, p.z);
+      if (this.drainStreaming) {
+        // Отладочный режим ?drain — для headless-скриншотов: 20 итераций за кадр
+        for (let i = 0; i < 20; i++) this.chunkManager.update(p.x, p.y, p.z);
+      } else {
+        this.chunkManager.update(p.x, p.y, p.z);
+      }
 
       this.updateRaycast();
       this.updateBreaking(dt);

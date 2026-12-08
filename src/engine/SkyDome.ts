@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PREETHAM_GLSL } from './preetham.glsl';
+import { HOSEK_GLSL } from './hosekWilkie.glsl';
 import { LIGHTING } from './LightingConfig';
 
 /**
@@ -28,6 +29,8 @@ export class SkyDome {
     uMoonIntensity: { value: number };
     uDayFactor: { value: number };
     uNightFactor: { value: number };
+    uSkyModel: { value: number };
+    uHosek: { value: Float32Array };
   }) {
     this.uniforms = {
       uSunDir: lightingUniforms.uSunDir,
@@ -41,7 +44,8 @@ export class SkyDome {
       uTurbidity: { value: LIGHTING.sky.turbidity },
       uSkyBrightness: { value: LIGHTING.sky.skyBrightness },
       uSunDiskIntensity: { value: LIGHTING.sky.sunDiskIntensity },
-      uSunsetBoost: { value: LIGHTING.sky.sunsetBoost },
+      uSkyModel: lightingUniforms.uSkyModel,
+      uHosek: lightingUniforms.uHosek,
       uNightZenith: { value: new THREE.Color(LIGHTING.sky.nightZenith) },
       uNightHorizon: { value: new THREE.Color(LIGHTING.sky.nightHorizon) },
       uNightGround: { value: new THREE.Color(LIGHTING.sky.nightGround) },
@@ -73,12 +77,12 @@ export class SkyDome {
         uniform float uTurbidity;
         uniform float uSkyBrightness;
         uniform float uSunDiskIntensity;
-        uniform float uSunsetBoost;
         uniform vec3 uNightZenith;
         uniform vec3 uNightHorizon;
         uniform vec3 uNightGround;
 
         ${PREETHAM_GLSL}
+        ${HOSEK_GLSL}
 
         float hash13(vec3 p) {
           p = fract(p * 443.8975);
@@ -90,19 +94,14 @@ export class SkyDome {
           vec3 d = normalize(vDir);
           float h = d.y;
 
-          // ============ ДЕНЬ: Preetham ============
-          vec3 daySky = preethamSky(d, uSunDir, uTurbidity, uSkyBrightness);
-          // Аэрозольное окрашивание у кромки солнца на рассвете/закате
-          // (Rayleigh ∝ λ⁻⁴ + Mie-аэрозоль: короткие волны гасятся быстрее —
-          //  остаётся красно-оранжевая часть). Усилитель — из LightingConfig.
-          float lowSun = 1.0 - smoothstep(0.04, 0.42, uSunDir.y);
-          float sunward = pow(max(dot(d, uSunDir), 0.0), 2.0);
-          daySky *= mix(vec3(1.0), vec3(1.30, 0.60, 0.27), clamp(sunward * lowSun * uSunsetBoost, 0.0, 1.0));
+          // ============ ДЕНЬ: Hosek–Wilkie (или Preetham) ============
+          vec3 daySky = askaSky(d, uSunDir, uTurbidity, uSkyBrightness);
           // Ниже горизонта — быстро темнеем к земле
           daySky *= mix(0.16, 1.0, smoothstep(-0.38, 0.02, h));
 
-          // Солнце краснеет у горизонта (длиннее путь через атмосферу)
-          vec3 sunTint = mix(vec3(1.0), vec3(1.25, 0.38, 0.10), pow(lowSun, 1.6));
+          // Солнце краснеет у горизонта (Rayleigh ∝ λ⁻⁴: ~38 воздушных масс пути)
+          float lowSun = 1.0 - smoothstep(0.04, 0.42, uSunDir.y);
+          vec3 sunTint = mix(vec3(1.0), vec3(1.28, 0.32, 0.07), pow(lowSun, 1.3));
           // Солнечный диск + узкое внутреннее гало поверх Preetham
           float cosSun = dot(d, uSunDir);
           float sunDisk = smoothstep(0.99983, 0.99991, cosSun); // r ≈ 0.264°

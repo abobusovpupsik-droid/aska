@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PREETHAM_GLSL } from '../engine/preetham.glsl';
+import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
 import { Chunk } from './Chunk';
 import { arraysToGeometry, buildSliceArrays, type AtlasUvFn } from './Mesher';
@@ -101,7 +102,7 @@ uniform mat4 uShadowMatrix0; uniform mat4 uShadowMatrix1;
 uniform vec2 uShadowMapSize0; uniform vec2 uShadowMapSize1;
 uniform float uShadowSplit; uniform float uShadowsEnabled;
 uniform vec3 uSkyAmbient; uniform vec3 uGroundAmbient;
-uniform float uTurbidity; uniform float uSkyBrightness; uniform float uFogBeta; uniform float uSunsetBoost;
+uniform float uTurbidity; uniform float uSkyBrightness; uniform float uFogBeta;
 uniform vec3 uNightFog; uniform vec3 uCaveFogColor;
 uniform float uShadowMaxDistance; uniform float uNormalBias;
 uniform vec3 uGlowPos0; uniform vec3 uGlowPos1;
@@ -110,6 +111,7 @@ uniform vec3 uGlowColor; uniform float uGlowDistance; uniform float uBlockGlowIn
 uniform float uGlintEnabled; uniform float uGlintStrength; uniform float uGlintRoughness; uniform float uGlintF0;
 
 ${PREETHAM_GLSL}
+${HOSEK_GLSL}
 
 float askaIGN(vec2 p) {
   return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
@@ -171,7 +173,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     shadow = mix(1.0, shadow, fade);
   }
   // Небо (и его тень) не проникает под землю / в пещеру
-  directSun *= mix(0.12, 1.0, skyVis);
+  directSun *= mix(0.07, 1.0, skyVis);
   directMoon *= mix(0.55, 1.0, skyVis) * (0.45 + 0.55 * shadow); // лунный свет без своей карты теней
 
   // --- Непрямой свет: запечённый sky-румба + пепельно-тёплый Glowrock ---
@@ -219,7 +221,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       float G = gv * gl2;
       glintSpec = (D * F * G) / max(4.0 * ndv * ndl, 1e-4);
       glintSpec *= uSunColor * uSunIntensity * ndl * shadow
-                 * mix(0.12, 1.0, skyVis) * uGlintStrength;
+                 * mix(0.07, 1.0, skyVis) * uGlintStrength;
     }
   }
 
@@ -237,9 +239,9 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   // с хроматическим сдвигом аэрической перспективы:
   // днём — глубокий синий (Rayleigh), у солнца на закате — золото (Mie)
   float lowSun = 1.0 - smoothstep(0.04, 0.42, uSunDir.y);
-  float sunward = pow(max(dot(viewDir, uSunDir), 0.0), 3.0);
-  vec3 hazeTint = mix(vec3(0.80, 0.88, 1.16), vec3(1.30, 0.66, 0.26), clamp(sunward * lowSun * uSunsetBoost, 0.0, 1.0));
-  vec3 dayAir = preethamSky(viewDir, uSunDir, uTurbidity, uSkyBrightness) * hazeTint;
+  float sunward = pow(max(dot(viewDir, uSunDir), 0.0), 8.0);
+  vec3 hazeTint = mix(vec3(0.80, 0.88, 1.16), vec3(1.28, 0.66, 0.24), clamp(sunward * lowSun, 0.0, 1.0) * 0.85);
+  vec3 dayAir = askaSky(viewDir, uSunDir, uTurbidity, uSkyBrightness) * hazeTint;
   dayAir *= mix(0.25, 1.0, smoothstep(-0.5, 0.05, viewDir.y)); // ниже горизонта темнее
   vec3 air = mix(uNightFog, dayAir, uDayFactor);
   // Подземка/пещера: физического неба нет — пещерная тьма

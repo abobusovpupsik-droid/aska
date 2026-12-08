@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LIGHTING, koschmiederBeta } from './LightingConfig';
+import { evaluateHosek } from './hosekWilkie';
 
 /**
  * Общие uniform'ы освещения ASKA (Свет v2).
@@ -24,7 +25,8 @@ export interface LightingUniforms {
   // Атмосфера / Косchmieder
   uTurbidity: { value: number };
   uSkyBrightness: { value: number };
-  uSunsetBoost: { value: number };
+  uSkyModel: { value: number };
+  uHosek: { value: Float32Array };
   uFogBeta: { value: number };
   uNightFog: { value: THREE.Color };
   uCaveFogColor: { value: THREE.Color };
@@ -71,7 +73,8 @@ export function createLightingUniforms(): LightingUniforms {
     uDayFactor: { value: 1 },
     uTurbidity: { value: cfg.sky.turbidity },
     uSkyBrightness: { value: cfg.sky.skyBrightness },
-    uSunsetBoost: { value: cfg.sky.sunsetBoost },
+    uSkyModel: { value: cfg.sky.model === 'hosek' ? 0 : 1 },
+    uHosek: { value: evaluateHosek(cfg.sky.turbidity, cfg.sky.groundAlbedo, Math.PI / 3).values },
     uFogBeta: { value: koschmiederBeta(cfg.fog.visibilityMeters) },
     uNightFog: { value: new THREE.Color(cfg.sky.nightHorizon) },
     uCaveFogColor: { value: new THREE.Color(cfg.fog.caveFogColor) },
@@ -161,6 +164,13 @@ export function applyTimeOfDay(uniforms: LightingUniforms, tod: TimeOfDay): void
   const el = tod.sunElevation;
   const day = tod.dayFactor;
 
+  // Коэффициенты Hosek–Wilkie на CPU (квинтический Безье, ~100 flops)
+  const eta = Math.asin(THREE.MathUtils.clamp(el, 0, 1));
+  uniforms.uHosek.value.set(
+    evaluateHosek(LIGHTING.sky.turbidity, LIGHTING.sky.groundAlbedo, eta).values,
+  );
+  uniforms.uSkyModel.value = LIGHTING.sky.model === 'hosek' ? 0 : 1;
+
   // Сила заката — пик при |el| < 0.22; влияет только на цвет солнца и тёплый подогрев румбы
   const sunsetStrength = Math.max(0, 1 - Math.abs(el) / 0.24) * (el > -0.12 ? 1 : 0);
 
@@ -178,6 +188,8 @@ export function applyTimeOfDay(uniforms: LightingUniforms, tod: TimeOfDay): void
   skyAmb.lerp(SUNSET_WARM, sunsetStrength * 0.35);
   const groundAmb = GROUND_NIGHT.clone().lerp(GROUND_DAY, day);
   groundAmb.lerp(new THREE.Color(0x8a5c34), sunsetStrength * 0.4);
+  skyAmb.multiplyScalar(0.8);
+  groundAmb.multiplyScalar(0.8);
   uniforms.uSkyAmbient.value.copy(skyAmb);
   uniforms.uGroundAmbient.value.copy(groundAmb);
 

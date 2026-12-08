@@ -30,8 +30,8 @@ export const LIGHTING = {
   // ---------- Солнце / Луна ----------
   sun: {
     colorDay: 0xfff3de,   // высоко над горизонтом — почти белое
-    colorLow: 0xff9a3c,   // у горизонта — огненное
-    intensity: 3.2,       // прямой свет (линейный HDR)
+    colorLow: 0xff8a2a,   // у горизонта — огненное
+    intensity: 3.7,       // прямой свет (линейный HDR)
   },
   moon: {
     color: 0xb9c8ff,
@@ -40,17 +40,17 @@ export const LIGHTING = {
 
   // ---------- Тон-маппинг (ACES Filmic, через OutputPass) ----------
   tone: {
-    exposure: 1.0,
+    exposure: 0.85,
   },
 
-  // ---------- Небо по Preetham (1999) ----------
+  // ---------- Небо (Hosek–Wilkie 2012 по умолчанию; Preetham — переключатель) ----------
   sky: {
-    turbidity: 3.4,        // T ∈ [2, 6] — мутность; 2 = кристально, 6 = дымка
-    skyBrightness: 0.10,   // масштаб ккд/м² → linear HDR
+    model: 'hosek' as 'hosek' | 'preetham', // 'hosek' — физика измеренных небес; 'preetham' — классика 1999
+    turbidity: 3.0,        // T ∈ [1, 10] для Hosek (Preetham валиден лишь [2, 6])
+    groundAlbedo: 0.1,     // отражение земли (трава ≈ 0.09 по измерениям)
+    skyBrightness: 0.082,  // масштаб XYZ → linear HDR
     sunDiskIntensity: 6.5, // ядро солнца (ACES уведёт в белое)
-    sunsetBoost: 1.35,     // усиление аэрозольного окрашивания у кромки солнца (огненность заката)
-    thetaSMax: 1.50,       // кламп зенитного угла солнца (рад) — модель валидна до ~86°
-    // Ночная палитра (Preetham — модель ясного дня; ночь задаётся явно)
+    // Ночная палитра (модели неба — дневные; ночь задаётся явно)
     nightZenith: 0x050b1c,
     nightHorizon: 0x101a30,
     nightGround: 0x0b0e14,
@@ -58,7 +58,7 @@ export const LIGHTING = {
 
   // ---------- Туман по Koschmieder ----------
   fog: {
-    visibilityMeters: 145, // V: при 128 м дальности T(edge) ≈ 0.032 — горизонт скрыт полностью
+    visibilityMeters: 400, // V: T(30м)=0.75, T(128м)=0.29, T(192м)=0.15 — едва заметная дымка
     caveFogColor: 0x0a0c12,// airlight под землёй (пещерная тьма)
   },
 

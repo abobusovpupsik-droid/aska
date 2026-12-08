@@ -9,8 +9,10 @@ import type { GenerateResponse, WorkerEdit } from '../worker/terrain.worker';
  * готовых колонн по одной за кадр.
  */
 
-const MAX_INFLIGHT = 2;
-const MAX_APPLY_PER_FRAME = 1;
+const MAX_INFLIGHT = 4; // 16-поточный CPU; SwiftShader ест кадры, но воркерам нужно параллелиться
+// Применяем несколько готовых колонн за кадр: кадры медленные (SwiftShader),
+// а сама выгрузка — копеечная работа; иначе очередь radius=6 не дренится минутами.
+const MAX_APPLY_PER_FRAME = 6;
 
 interface PendingColumn {
   cx: number;
