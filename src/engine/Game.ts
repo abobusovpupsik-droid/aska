@@ -131,6 +131,8 @@ export class Game {
       this.frozenTime = 0.741; // солнце чуть выше горизонта — зарево
     } else if (shot === 'forest') {
       this.frozenTime = 0.31; // раннее утро, длинные тени
+    } else if (shot === 'gitest') {
+      this.frozenTime = 0.31; // утро — яркая трава, камень в тени → отскок GI читается
     }
     if (this.frozenTime !== null) this.dayTime = this.frozenTime;
 
@@ -158,6 +160,22 @@ export class Game {
       // Низкий ракурс на место падения выпавших предметов
       const gy = Math.floor(this.terrain.heightAt(16, 66));
       cameraPose = { pos: [16.5, gy + 4.6, 73.2], yaw: 0, pitch: -0.58 };
+    } else if (shot === 'gitest') {
+      // Каменная «полянка» 5×5 в траве на открытом месте — проверка отскока (зелёный → камень).
+      // Каждая колонка ставится на свою высоту рельефа (террасированный мир).
+      for (let x = 14; x <= 18; x++) {
+        for (let z = 72; z <= 76; z++) {
+          const cgy = Math.floor(this.terrain.heightAt(x, z));
+          this.world.editLog.set(`${x},${cgy},${z}`, BlockId.Stone);
+        }
+      }
+      let maxGy = 0;
+      for (let x = 14; x <= 18; x++) {
+        for (let z = 72; z <= 76; z++) {
+          maxGy = Math.max(maxGy, Math.floor(this.terrain.heightAt(x, z)));
+        }
+      }
+      cameraPose = { pos: [16.5, maxGy + 13, 74], yaw: 0, pitch: -1.15 };
     }
 
     // --- Scene / Camera ---

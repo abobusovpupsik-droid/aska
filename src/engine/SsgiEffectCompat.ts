@@ -29,7 +29,11 @@ export class SsgiEffectCompat extends SSGIEffect {
     this.setFragmentShader(
       this.getFragmentShader()
         .split('OptimizedCineonToneMapping').join('CineonToneMapping')
-        .replace(/\n[ \t]*#pragma tonemapping_pars_fragment[ \t]*\n/, '\n'),
+        .replace(/\n[ \t]*#pragma tonemapping_pars_fragment[ \t]*\n/, '\n')
+        // Экспозицией владеет ExposureEffect(0.85) в конце цепочки; без этого
+        // geometry-пиксели умножались бы на toneMappingExposure ещё и в compose
+        // (sky-пиксели — нет): двойной счёт экспозиции.
+        .replace('ssgiClr*=toneMappingExposure;', ''),
     );
     const denoiseMat = (this as any).svgf?.denoisePass?.fullscreenMaterial;
     if (denoiseMat?.fragmentShader?.includes('depthTexel.r > 0.9999')) {
