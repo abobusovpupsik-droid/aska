@@ -24,6 +24,9 @@ import {
 } from './lighting';
 import { SkyDome } from './SkyDome';
 import { LIGHTING } from './LightingConfig';
+import { WaterDynamics } from './WaterDynamics';
+import { WaterSurface } from './WaterSurface';
+import { WaterImpactSystem } from './WaterImpacts';
 import {
   EffectComposer, RenderPass, EffectPass, NormalPass,
   SSAOEffect, ToneMappingEffect, ToneMappingMode,
@@ -81,6 +84,16 @@ export class Game {
   /** ?bench=<scene>: накопление frame-times для scripts/bench.mjs */
   private benchTimes: number[] | null = null;
   private benchOrbit: { tx: number; ty: number; tz: number; radius: number; height: number; speed: number } | null = null;
+  /** Динамика воды (мелкая вода SWE) + живое зеркало + шина всплесков */
+  private water!: WaterDynamics;
+  private waterSurface!: WaterSurface;
+  private impacts!: WaterImpactSystem;
+  private waterBucketX = 1e9;
+  private waterBucketZ = 1e9;
+  private editBucket: Map<string, Array<{ y: number; id: number }>> | null = null;
+  private editBucketSize = -1;
+  /** Семплер колонок воды (передаётся в сим/зеркало) */
+  private readonly waterColumnSampler = (wx: number, wz: number) => this.getWaterColumn(wx, wz);
   private readonly bgColor = new THREE.Color(LIGHTING.sky.nightHorizon);
 
   constructor(container: HTMLElement) {
@@ -145,6 +158,8 @@ export class Game {
       this.frozenTime = 0.31; // утро — длинный свет, вода блестит
     } else if (shot === 'river' || shot === 'bay') {
       this.frozenTime = 0.31;
+    } else if (shot === 'sunsetoverlake') {
+      this.frozenTime = 0.705; // золотой час: солнце ~12° над горизонтом — зарево и дорожка отблеска
     } else if (shot === 'gitest') {
       this.frozenTime = 0.31; // утро — яркая трава, камень в тени → отскок GI читается
     }
@@ -173,6 +188,9 @@ export class Game {
     } else if (shot === 'river') {
       // Восточное море: с западного берега на горы напротив, река спускается к воде
       cameraPose = { pos: [133, 22.5, 4], yaw: -1.25, pitch: -0.17 };
+    } else if (shot === 'sunsetoverlake') {
+      // Восточный край озера, взгляд на запад: закатное солнце над водой и отблеск
+      cameraPose = { pos: [172, 21, -2.5], yaw: Math.PI / 2 + 0.10, pitch: -0.145 };
     } else if (shot === 'bay') {
       // Северо-западная бухта: река с гор впадает в большой водоём
       cameraPose = { pos: [-90, 25, -54], yaw: 0.43, pitch: -0.18 };
@@ -239,12 +257,36 @@ export class Game {
     if (cameraPose) {
       this.camera.position.set(...cameraPose.pos);
       this.camera.rotation.order = 'YXZ';
-      this.camera.rotation.set(cameraPose.pitch, cameraPose.yaw, 0);
+      const yawP = Number(params.get('yaw'));
+      const pitchP = Number(params.get('pitch'));
+      const yaw = params.has('yaw') && Number.isFinite(yawP) ? yawP : cameraPose.yaw;
+      const pitch = params.has('pitch') && Number.isFinite(pitchP) ? pitchP : cameraPose.pitch;
+      this.camera.rotation.set(pitch, yaw, 0);
     } else {
       // Старт: над миром на высоте ~50, смотрим вперёд-вниз на рельеф
       this.camera.position.set(16, 50, 76);
       this.camera.lookAt(16, 2, 8);
     }
+
+    // --- Динамика воды (SWE) + живое зеркало ---
+    this.water = new WaterDynamics(this.waterColumnSampler, this.camera.position.x, this.camera.position.z, 96);
+    this.waterSurface = new WaterSurface(this.water, this.lighting);
+    this.waterSurface.rebuild(this.waterColumnSampler);
+    this.scene.add(this.waterSurface.mesh);
+    this.impacts = new WaterImpactSystem(
+      (x, z) => {
+        const base = this.water.waterTopAt(x, z);
+        if (base === null) return null;
+        const eta = this.water.surfaceHeightAt(x, z) ?? 0;
+        return base + eta;
+      },
+      (x, z) => this.terrain.groundHeightAt(Math.floor(x), Math.floor(z)) + 1,
+    );
+    // Любой всплеск (T, позже стрелы/динамит) — один канал в SWE
+    this.impacts.onImpact = (ev) => {
+      this.water.applyImpulse(ev.x, ev.z, ev.energy, ev.radius);
+    };
+    this.scene.add(this.impacts.group);
 
     // --- Тени: three рендерит только карты глубины каскадов ---
     this.renderer.shadowMap.enabled = true;
@@ -393,6 +435,40 @@ export class Game {
         this.fpsEl.classList.toggle('hidden', !this.fpsVisible);
       }
     });
+    // Отладочный инструмент: T — сбросить сферу-импульс в первую водную колонку
+    // вдоль луча прицела (12–70 м) — падение, всплеск, расходящиеся кольца
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyT') return;
+      e.preventDefault();
+      const dir = new THREE.Vector3();
+      this.camera.getWorldDirection(dir);
+      const cam = this.camera.position;
+      let target: { x: number; z: number; sy: number; depth: number } | null = null;
+      for (let d = 12; d <= 70; d += 1) {
+        const px = cam.x + dir.x * d;
+        const pz = cam.z + dir.z * d;
+        const col = this.getWaterColumn(px, pz);
+        if (!col) continue;
+        const eta = this.water.surfaceHeightAt(px, pz) ?? 0;
+        const sy = col.top + 1 + eta;
+        if (sy >= cam.y + 1) continue; // луч ещё над водой, но выше камеры — пропускаем
+        if (!target || col.depth > target.depth) {
+          target = { x: px, z: pz, sy, depth: col.depth };
+        }
+      }
+      if (target) {
+        // Сфера над серединой воды: падение ~1.8 с — кольца успевают пойти
+        this.impacts.spawnSphere(
+          new THREE.Vector3(target.x, target.sy + 16, target.z),
+          new THREE.Vector3(dir.x * 2.2, 0, dir.z * 2.2),
+          'debug-sphere',
+        );
+      } else {
+        const pos = cam.clone().addScaledVector(dir, 13);
+        pos.y = Math.max(pos.y + 22, 30);
+        this.impacts.spawnSphere(pos, new THREE.Vector3(dir.x * 3, 0, dir.z * 3), 'debug-sphere');
+      }
+    });
     // Хэндл для scripts/bench.mjs: сброс и выгрузка накопленных frame-times
     (window as unknown as { __askaFpsReset?: () => void }).__askaFpsReset = () => {
       this.benchTimes = [];
@@ -462,6 +538,66 @@ export class Game {
       this.posEl.textContent =
         `x ${p.x.toFixed(0)} · y ${p.y.toFixed(0)} · z ${p.z.toFixed(0)}`;
     }
+  }
+
+  /** Правки игрока, сгруппированные по колонке x,z (перестраивается при изменении размера editLog) */
+  private getEditColumnBuckets(): Map<string, Array<{ y: number; id: number }>> {
+    if (this.editBucket && this.editBucketSize === this.world.editLog.size) return this.editBucket;
+    const map = new Map<string, Array<{ y: number; id: number }>>();
+    for (const [key, id] of this.world.editLog) {
+      const first = key.indexOf(',');
+      const last = key.lastIndexOf(',');
+      const x = Number(key.slice(0, first));
+      const y = Number(key.slice(first + 1, last));
+      const z = Number(key.slice(last + 1));
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+      const k = `${x},${z}`;
+      const arr = map.get(k);
+      if (arr) arr.push({ y, id });
+      else map.set(k, [{ y, id }]);
+    }
+    this.editBucket = map;
+    this.editBucketSize = this.world.editLog.size;
+    return map;
+  }
+
+  /** Колонка воды для динамики/зеркала: top (мировой Y верхнего водного блока) + глубина (м) */
+  private getWaterColumn(wx: number, wz: number): { top: number; depth: number } | null {
+    const fx = Math.floor(wx), fz = Math.floor(wz);
+    const base = this.terrain.waterLevelAt(fx, fz);
+    const ground = this.terrain.groundHeightAt(fx, fz); // floor
+    const bucket = this.getEditColumnBuckets().get(`${fx},${fz}`);
+    if (!bucket) {
+      if (base < 0) return null;
+      const depth = Math.max(0, base - ground);
+      return depth > 0 ? { top: base, depth: Math.min(depth, 16) } : null;
+    }
+    const editAt = (y: number): number | undefined => {
+      for (const e of bucket) if (e.y === y) return e.id;
+      return undefined;
+    };
+    const isWaterAt = (y: number): boolean => {
+      const e = editAt(y);
+      if (e !== undefined) return e === BlockId.Water;
+      return base >= 0 && y > ground && y <= base;
+    };
+    let top = -1;
+    for (let y = 64; y > ground; y--) {
+      if (isWaterAt(y)) { top = y; break; }
+    }
+    if (top < 0) return null;
+    let depth = 0;
+    for (let y = top; y > ground; y--) {
+      if (!isWaterAt(y)) break;
+      depth++;
+    }
+    return depth > 0 ? { top, depth: Math.min(depth, 16) } : null;
+  }
+
+  /** Пересобрать статику воды после правок игрока (ломание/установка блоков) */
+  private refreshWaterStatic(): void {
+    this.water.resample();
+    this.waterSurface.rebuild(this.waterColumnSampler);
   }
 
   private updateRaycast(): void {
@@ -544,6 +680,7 @@ export class Game {
         // Блок уничтожен → превращается в выпавший предмет
         this.world.setBlockWorld(hit.x, hit.y, hit.z, BlockId.Air);
         this.drops.spawn(id, hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, 1);
+        this.refreshWaterStatic();
         this.updateStats();
       }
       this.cancelBreak();
@@ -569,14 +706,17 @@ export class Game {
     }
     if (!this.inventoryScreen.consumeSelected(1)) return;
     this.world.setBlockWorld(px, py, pz, placedId);
+    this.refreshWaterStatic();
     this.updateStats();
   }
 
   start(): void {
     let statsTimer = 0;
-    const loop = () => {
-      this.rafId = requestAnimationFrame(loop);
-      const dt = Math.min(this.clock.getDelta(), 0.1);
+    const recordMode = new URLSearchParams(window.location.search).has('record');
+    // Тело кадра вынесено в tick — в режиме ?record=1 цикл rAF не запускается,
+    // а кадр выдаётся детерминированно через window.__askaRecordStep(dt)
+    // (scripts/record-water.mjs: фиксированный шаг симуляции + скриншоты).
+    const tick = (dt: number) => {
       this.frameTimes.push(dt);
       if (this.frameTimes.length > 240) this.frameTimes.shift();
       if (this.benchTimes) this.benchTimes.push(dt);
@@ -606,6 +746,21 @@ export class Game {
       }
 
       this.player.update(dt);
+
+      // --- Динамика воды: пересборка области у игрока + шаг SWE + зеркало + всплески ---
+      {
+        const pc = this.camera.position;
+        const bx = Math.floor(pc.x / 4), bz = Math.floor(pc.z / 4);
+        if (bx !== this.waterBucketX || bz !== this.waterBucketZ) {
+          this.waterBucketX = bx;
+          this.waterBucketZ = bz;
+          this.water.recenterTo(pc.x, pc.z);
+          this.waterSurface.rebuild(this.waterColumnSampler);
+        }
+        this.water.update(dt);
+        this.waterSurface.update(dt);
+        this.impacts.update(dt);
+      }
 
       // Стриминг чанков вокруг игрока
       const p = this.camera.position;
@@ -654,6 +809,17 @@ export class Game {
       if (this.composer) this.composer.render();
       else this.renderer.render(this.scene, this.camera);
     };
+
+    if (recordMode) {
+      (window as unknown as { __askaRecordStep?: (dt: number) => void }).__askaRecordStep = (dt: number) => tick(dt);
+      return; // кадр выдаёт только scripts/record-water.mjs — rAF не крутится
+    }
+
+    const loop = () => {
+      this.rafId = requestAnimationFrame(loop);
+      const dt = Math.min(this.clock.getDelta(), 0.1);
+      tick(dt);
+    };
     loop();
   }
 
@@ -666,6 +832,8 @@ export class Game {
     this.inventoryScreen.dispose();
     this.drops.dispose();
     this.crack.dispose();
+    this.impacts.dispose();
+    this.waterSurface.dispose();
     this.composer?.dispose();
     this.renderer.dispose();
   }
