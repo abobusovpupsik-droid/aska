@@ -10,6 +10,8 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
+    "postprocessing": "^6.39.6",
+    "realism-effects": "^1.1.2",
     "three": "^0.170.0"
   },
   "devDependencies": {

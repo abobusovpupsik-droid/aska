@@ -24,12 +24,14 @@ import {
 } from './lighting';
 import { SkyDome } from './SkyDome';
 import { LIGHTING } from './LightingConfig';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
+import {
+  EffectComposer, RenderPass, EffectPass, NormalPass,
+  SSAOEffect, ToneMappingEffect, ToneMappingMode, FXAAEffect,
+} from 'postprocessing';
+import { VelocityDepthNormalPass } from 'realism-effects';
+import { SsgiEffectCompat } from './SsgiEffectCompat';
+import type { SSGIEffect } from 'realism-effects';
+import { ExposureEffect } from './ExposureEffect';
 
 /**
  * Игровой цикл (Шаг 3):
@@ -64,8 +66,7 @@ export class Game {
   private cascades!: SunCascades;
   private skyDome!: SkyDome;
   private composer: EffectComposer | null = null;
-  private ssaoPass: SSAOPass | null = null;
-  private fxaaPass: ShaderPass | null = null;
+  private ssgiEffect: SSGIEffect | null = null;
   private dayTime = 0.31; // утро — длинные тени (Подшаг А)
   private frozenTime: number | null = null;
   private drainStreaming = false;
@@ -77,18 +78,23 @@ export class Game {
     runMesherTests();
     runTerrainTests();
 
+    // --- Параметры качества из URL (нужны до создания renderer) ---
+    const params0 = new URLSearchParams(window.location.search);
+    const lightMode0 = (params0.get('light') ?? 'high').toLowerCase();
+
     // --- Renderer ---
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    // ACES Filmic через OutputPass (r170: материалы при рендере в RT таинт-мэппинг не применяют)
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // ACES делает цепочка EffectComposer (ToneMappingEffect) — рендереру не тон-мепить;
+    // низкое качество (?light=low) — без композера: ACES на рендерере.
+    this.renderer.toneMapping = lightMode0 === 'high' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = LIGHTING.tone.exposure;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(this.renderer.domElement);
 
     // --- ASKA: освещение и параметры качества (Подшаг А) ---
-    const params = new URLSearchParams(window.location.search);
-    const lightMode = (params.get('light') ?? 'high').toLowerCase();
+    const params = params0;
+    const lightMode = lightMode0;
     this.lighting = createLightingUniforms();
     this.lighting.uShadowsEnabled.value = lightMode === 'low' ? 0 : 1;
     // Плейсхолдер 1×1, чтобы sampler2D не был null до первого теневого прохода
@@ -191,32 +197,42 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // --- SSAO на высоком качестве (половина разрешения + FXAA) ---
+    // --- Постобработка (high): линейный HDR → SSGI → SSAO → экспозиция/ACES/FXAA ---
+    // Рендерер не тон-мепит (NoToneMapping): ToneMappingEffect делает ACES в конце цепочки.
+    // Velocity/Normal проходы нужны SSGI (лучи + темпоральный репроекшн) и SSAO.
     if (lightMode === 'high') {
-      const size = this.renderer.getSize(new THREE.Vector2());
-      const pr = this.renderer.getPixelRatio();
-      const rt = new THREE.WebGLRenderTarget(
-        Math.floor(size.x * pr),
-        Math.floor(size.y * pr),
-        { type: THREE.HalfFloatType },
-      );
-      this.composer = new EffectComposer(this.renderer, rt);
+      this.composer = new EffectComposer(this.renderer, {
+        frameBufferType: THREE.HalfFloatType, // линейный HDR
+        multisampling: 0,                     // FXAA в конце цепочки
+      });
+      const velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
+      this.composer.addPass(velocityDepthNormalPass);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      const fullW = Math.floor(size.x * pr);
-      const fullH = Math.floor(size.y * pr);
-      this.ssaoPass = new SSAOPass(this.scene, this.camera, fullW, fullH, LIGHTING.ssao.kernelSize);
-      this.ssaoPass.kernelRadius = LIGHTING.ssao.radius;
-      this.ssaoPass.minDistance = LIGHTING.ssao.minDistance;
-      this.ssaoPass.maxDistance = LIGHTING.ssao.maxDistance;
-      this.ssaoPass.output = SSAOPass.OUTPUT.Default;
-      this.composer.addPass(this.ssaoPass);
-      this.composer.addPass(new OutputPass());
-      this.fxaaPass = new ShaderPass(FXAAShader);
-      this.fxaaPass.material.uniforms['resolution'].value.set(
-        1 / (size.x * pr),
-        1 / (size.y * pr),
-      );
-      this.composer.addPass(this.fxaaPass);
+
+      // SSGI (realism-effects поверх postprocessing): диффузный отскок, half-res + temporal SVGF
+      if (LIGHTING.ssgi.enabled) {
+        const { enabled: _enabled, ...ssgiOptions } = LIGHTING.ssgi;
+        this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass, ssgiOptions);
+        // realism-effects ожидает переключения isUsingRenderPass через свой rAF,
+        // но следующий update() отменяет его — useDirectLight никогда не выставляется,
+        // и SSGI выдаёт только GI (террейн чёрный). Выставляем define явно.
+        (this.ssgiEffect as any).updateUsingRenderPass?.();
+        this.composer.addPass(new EffectPass(this.camera, this.ssgiEffect));
+      }
+
+      // SSAO (postprocessing SSAOEffect): half-res + depth-aware upsample; нормали от NormalPass
+      const normalPass = new NormalPass(this.scene, this.camera, {
+        resolutionScale: LIGHTING.ssao.resolutionScale,
+      });
+      this.composer.addPass(normalPass);
+      const { resolutionScale: _rs, ...ssaoOptions } = LIGHTING.ssao;
+      const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
+      this.composer.addPass(new EffectPass(this.camera, ssaoEffect));
+
+      // Экспозиция (линейный HDR) → ACES Filmic → FXAA (LDR)
+      const exposureEffect = new ExposureEffect(LIGHTING.tone.exposure);
+      const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+      this.composer.addPass(new EffectPass(this.camera, exposureEffect, toneMappingEffect, new FXAAEffect()));
     }
 
     // --- Подсветка блока под прицелом ---
@@ -313,13 +329,7 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     if (this.composer) {
-      this.composer.setSize(w, h);
-      // SSAO остаётся на половинном разрешении
-      this.ssaoPass?.setSize(Math.floor(w / 2), Math.floor(h / 2));
-      if (this.fxaaPass) {
-        const pr = this.renderer.getPixelRatio();
-        this.fxaaPass.material.uniforms['resolution'].value.set(1 / (w * pr), 1 / (h * pr));
-      }
+      this.composer.setSize(w, h); // буферы композера — в device-пикселях автоматически
     }
   }
 
@@ -535,6 +545,7 @@ export class Game {
     this.inventoryScreen.dispose();
     this.drops.dispose();
     this.crack.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 }

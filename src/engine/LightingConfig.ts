@@ -20,7 +20,9 @@
  *   shadows.cascade0/1 .... размеры теневых карт каскадов (px)
  *   shadows.pcfSize ....... сторона ядра PCF (3 или 5)
  *   shadows.maxDistance ... дальше этого расстояния тени растворяются (м)
- *   ssao.* ................ полноэкранный SSAO: 32 ядра, полное разрешение
+ *   ssao.* ................ SSAO half-res (postprocessing), 32 taps, rings=7
+ *   ssgi.* ................ SSGI (realism-effects на postprocessing): steps/spp/denoise
+ *   ssr.enabled ........... только флаг (реализация — с водой, Подшаг Жидкости)
  *   glint.* ............... микро-блик Cook–Torrance (GGX) от солнца; glint.enabled=false выключает
  *   ambient.* ............. непрямой свет: дневная/ночная румба неба и земли
  *   glowrock.* ............ тёплый блочный свет от Glowrock
@@ -78,11 +80,49 @@ export const LIGHTING = {
   },
 
   // ---------- SSAO (полное разрешение) ----------
+  // ---------- SSAO (postprocessing SSAOEffect, half-res + depth-aware upsample) ----------
   ssao: {
-    kernelSize: 32,
-    radius: 5.0,
-    minDistance: 0.0075,
-    maxDistance: 0.11,
+    samples: 32,               // taps per pixel (rings=7; не кратно 7)
+    rings: 7,                  // спиральные кольца
+    radius: 0.15,              // радиус окклюзии (доля разрешения)
+    intensity: 1.0,
+    worldDistanceThreshold: 6, // AO затухает дальше 6 м — только контактные тени
+    worldDistanceFalloff: 2.0,
+    worldProximityThreshold: 0.45,
+    worldProximityFalloff: 0.22,
+    bias: 0.025,
+    luminanceInfluence: 0.6,
+    resolutionScale: 0.5,      // half-res → depth-aware upsample
+  },
+
+  // ---------- SSGI (realism-effects SSGIEffect): диффузный отскок света ----------
+  // Трава → зелёный отсвет на камнях, листва → тёплый подлесок.
+  ssgi: {
+    enabled: true,
+    resolutionScale: 0.5,      // half-res лучи → depth-aware upsample
+    steps: 20,                 // шаги луча
+    refineSteps: 5,            // уточняющие шаги у поверхности
+    spp: 1,                    // samples per pixel (temporal SVGF сглаживает)
+    distance: 10,              // дальность трассировки отскока (м)
+    thickness: 2.0,            // условная толщина поверхности (м)
+    maxRoughness: 1.0,
+    blend: 0.9,                // temporal blend SVGF
+    denoiseIterations: 1,
+    denoiseKernel: 2,
+    denoiseDiffuse: 10,
+    denoiseSpecular: 10,
+    depthPhi: 2,
+    normalPhi: 50,
+    roughnessPhi: 1,
+    // importanceSampling требует environment map (MIS для IBL): у нас его нет —
+    // с включённым флагом envMisDir=NaN → весь GI становится NaN (чёрный мир).
+    importanceSampling: false,
+    missedRays: false,
+  },
+
+  // ---------- SSR (ТОЛЬКО ФЛАГ; включать с водой, Подшаг Жидкости) ----------
+  ssr: {
+    enabled: false,
   },
 
   // ---------- Микро-блик Cook–Torrance (GGX) ----------
