@@ -50,41 +50,126 @@ varying float vDepth;
 varying float vEta;
 varying vec3 vWorldPos;
 
+const float PI = 3.14159265359;
+
+// ---------- Мелкая рябь: длинный свелл (синусы) + микрошум (value-noise, 2 октавы) ----------
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+vec2 rippleGrad(vec2 p, float t) {
+  vec2 g = vec2(0.0);
+
+  // Свелл — длинные несогласованные синусы (нет гребневой частотной сетки)
+  const vec2 dS1 = normalize(vec2(0.72, 0.69));
+  const vec2 dS2 = normalize(vec2(-0.84, 0.54));
+  float kS1 = 6.28318 / 2.3, kS2 = 6.28318 / 3.4;
+  g += dS1 * (0.045 * kS1 * cos(dot(dS1, p) * kS1 + t * 1.1));
+  g += dS2 * (0.030 * kS2 * cos(dot(dS2, p) * kS2 + t * 0.85));
+
+  // Микрошум — 2 октавы бегущего value-noise (конечные разности)
+  const float e = 0.09;
+  vec2 o1 = vec2(t * 0.055, t * 0.038);
+  vec2 uv1 = p * 0.55 + o1;
+  float h1 = vnoise(uv1);
+  g += vec2(vnoise(uv1 + vec2(e, 0.0)) - h1, vnoise(uv1 + vec2(0.0, e)) - h1) / e * 0.085;
+  vec2 o2 = vec2(-t * 0.11, t * 0.085);
+  vec2 uv2 = p * 2.3 + o2;
+  float h2 = vnoise(uv2);
+  g += vec2(vnoise(uv2 + vec2(e, 0.0)) - h2, vnoise(uv2 + vec2(0.0, e)) - h2) / e * 0.028;
+
+  return g;
+}
+
+// ---------- GGX (Cook-Torrance), изотропный ----------
+float ggxD(float ndh, float rough) {
+  float a = rough * rough;
+  float a2 = a * a;
+  float d = (ndh * ndh) * (a2 - 1.0) + 1.0;
+  return a2 / max(PI * d * d, 1e-5);
+}
+float smithG1(float ndv, float rough) {
+  float a = rough * rough;
+  float k = a * 0.5; // Schlick-GGX для прямого света
+  return ndv / (ndv * (1.0 - k) + k);
+}
+float fresnelSchlick(float ndv, float f0) {
+  return f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0);
+}
+
 void main() {
   if (vWet < 0.5) discard;
   float gAbs = length(vec2(vGradX, vGradZ));
-  // Нормаль сильно реагирует на градиент волны — блик и кольца читаются издалека
-  vec3 n = normalize(vec3(-vGradX * 6.5, 1.0, -vGradZ * 6.5));
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
+  float dist = length(vWorldPos - cameraPosition);
+
+  // ---------- Нормаль: SWE-градиент + рябь (LOD-fade по дистанции) ----------
+  vec2 ripple = rippleGrad(vWorldPos.xz, uTime);
+  float rippleFade = 1.0 - smoothstep(10.0, 46.0, dist);
+  ripple *= rippleFade;
+  vec3 n = normalize(vec3(-vGradX * 6.5 - ripple.x, 1.0, -vGradZ * 6.5 - ripple.y));
+
   float ndv = clamp(dot(n, viewDir), 0.0, 1.0);
-  float fresnel = pow(1.0 - ndv, 3.0) * 0.85 + 0.15;
+  float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+  fresnel = mix(0.06, 1.0, fresnel); // не даём полностью "сухой" воде даже в лоб
 
-  // База: глубже → темнее бирюза
-  vec3 deep = vec3(0.043, 0.155, 0.235);
-  vec3 shallow = vec3(0.13, 0.42, 0.52);
-  vec3 waterCol = mix(shallow, deep, clamp(vDepth / 4.0, 0.0, 1.0));
-  vec3 col = mix(waterCol, uSkyColor, fresnel * 0.72);
+  // ---------- Бир-Ламберт: поглощение по столбу воды ----------
+  float depth = clamp(vDepth, 0.0, 30.0);
+  // σ поглощения (R >> G > B): красное глохнет первым — остаётся бирюза/тил
+  vec3 sigma = vec3(0.42, 0.055, 0.032);
+  vec3 transmittance = exp(-sigma * depth);
+  // In-scatter (рассеянный свет внутри толщи) — мелкий бирюзовый → глубокий тил
+  vec3 inscatterShallow = vec3(0.068, 0.36, 0.40);
+  vec3 inscatterDeep = vec3(0.008, 0.075, 0.135);
+  float depthMix = 1.0 - exp(-depth * 0.52);
+  vec3 inscatter = mix(inscatterShallow, inscatterDeep, depthMix);
+  // "Дно" = условный мокрый песок, тонет по Бир-Ламберту; для чистой глубокой воды → in-scatter
+  vec3 bottomAlbedo = vec3(0.55, 0.52, 0.38);
+  vec3 bottomLight = vec3(1.0, 0.97, 0.9) * 1.1;
+  vec3 waterCol = bottomAlbedo * bottomLight * transmittance + inscatter * (1.0 - transmittance);
 
-  // Солнечный блик (Blinn-Phong по нормали волны)
+  // ---------- Отражение неба (пока аналитическое; Б-3.3e заменит на PMREM/SSR) ----------
+  vec3 skyRefl = uSkyColor;
+  // Отражаем мир: Френель управляет долей неба
+  vec3 col = mix(waterCol, skyRefl, clamp(fresnel * 0.85 + 0.08, 0.0, 1.0));
+
+  // ---------- Двойной GGX блик солнца: узкий "глиттер" + широкий "путь" ----------
   vec3 halfV = normalize(viewDir + uSunDir);
   float ndh = clamp(dot(n, halfV), 0.0, 1.0);
-  float spec = pow(ndh, 220.0) * 1.6 + pow(ndh, 36.0) * 0.22;
-  col += uSunColor * (spec * uSunIntensity);
+  float ndl = clamp(dot(n, uSunDir), 0.0, 1.0);
+  float F = fresnelSchlick(clamp(dot(halfV, viewDir), 0.0, 1.0), 0.02);
+  float G = smithG1(ndv, 0.11) * smithG1(ndl, 0.11);
+  // Лоба A — ослепительный глиттер (шерох. ~0.09)
+  float specA = ggxD(ndh, 0.09) * G * F / max(4.0 * ndv * ndl, 1e-3);
+  // Лоба B — широкая светящаяся дорожка (шерох. ~0.35)
+  float G2 = smithG1(ndv, 0.35) * smithG1(ndl, 0.35);
+  float specB = ggxD(ndh, 0.35) * G2 * F / max(4.0 * ndv * ndl, 1e-3);
+  specA = min(specA, 90.0);
+  specB = min(specB, 4.0);
+  vec3 sunSpec = uSunColor * uSunIntensity * (specA * 0.85 + specB * 1.15);
+  col += sunSpec;
 
-  // Мерцание искр на гребнях (детерминированный узор, бежит по времени)
+  // Мерцание искр на гребнях
   float spark = sin(vWorldPos.x * 12.9898 + vWorldPos.z * 78.233 + uTime * 2.1) * 43758.5453;
   spark = fract(spark);
   float crest = clamp(gAbs * 3.2, 0.0, 1.0);
-  col += vec3(0.9, 0.97, 1.0) * step(0.985 - crest * 0.06, spark) * (0.35 + crest);
+  col += vec3(0.9, 0.97, 1.0) * step(0.988 - crest * 0.05, spark) * (0.18 + crest * 0.5) * rippleFade;
 
-  // Пена: и по склонам (gAbs), и по энергетическому ядру (|η|) — кольцо читается целиком
+  // Пена (пока по градиенту; Б-3.3d заменит на адвектируемое пенное поле)
   float foamSlope = smoothstep(0.018, 0.055, gAbs);
   float foamCore = smoothstep(0.10, 0.26, abs(vEta));
   float foam = clamp(max(foamSlope, foamCore * 0.85), 0.0, 1.0);
-  col = mix(col, vec3(0.88, 0.94, 0.96), foam * 0.8);
+  col = mix(col, vec3(1.6, 1.7, 1.75), foam * 0.85);
 
   // Высотный туман — тот же закон, что у мира
-  float dist = length(vWorldPos - cameraPosition);
   float heightFactor = clamp(exp(-(vWorldPos.y - uFogBaseY) / uFogHeight), uFogMin, 1.0);
   float transmit = exp(-uFogBeta * dist * heightFactor);
   vec3 air = mix(uNightFog, uSkyColor, 1.0 - uNightFactor * 0.82);
