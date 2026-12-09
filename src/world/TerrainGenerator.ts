@@ -29,13 +29,19 @@ const DETAIL_AMP = 6;
 const RIVER_FREQ = 0.021;
 const RIVER_WARP_FREQ = 0.008;
 const RIVER_WARP_AMP = 26;
-const RIVER_HALF_WIDTH = 0.030;
+/** Полуширина русла в единицах ridge-шума. 0.030 давало русло шириной 1 колонку —
+ *  вода распадалась на одиночные квады-«ромбы» на склонах. */
+const RIVER_HALF_WIDTH = 0.055;
+/** Порог, с которого колонка считается водой. Ниже — только вырезанное дно без воды:
+ *  река остаётся непрерывной в центре русла, но не «протекает» тонкой плёнкой по склону. */
+const RIVER_WATER_CORE = 0.62;
+/** Полуразмер окна, по которому берётся уровень русла (низшая точка). 1 = 3×3. */
+const RIVER_LEVEL_WINDOW = 1;
 const RIVER_DEPTH = 2.2;
 /** Озёра: радиус кольцевой перетечки и максимальная глубина воды */
 const LAKE_RING_RADIUS = 30;
 const LAKE_MAX_DEPTH = 4;
 const LAKE_RING_SAMPLES = 24;
-
 const NEIGH8: ReadonlyArray<readonly [number, number]> = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
   [1, 1], [1, -1], [-1, 1], [-1, -1],
@@ -164,6 +170,27 @@ export class TerrainGenerator {
     });
   }
 
+  /** Уровень русла вокруг колонки: низшая высота дна в окне (2w+1)².
+   *
+   *  Уровень НЕ зависит от самой колонки — только от её окружения. Это ключевое
+   *  свойство: две соседние колонки видят почти одно и то же окно, поэтому получают
+   *  одинаковый уровень и вода образует связную полосу, а не набор одиночных квадов.
+   *  Плюс вода никогда не поднимается выше низшей точки — не «висит» в воздухе.
+   */
+  private riverLevelNear(wx: number, wz: number): number {
+    return this.cached('rl', wx, wz, () => {
+      const w = RIVER_LEVEL_WINDOW;
+      let min = Infinity;
+      for (let dx = -w; dx <= w; dx++) {
+        for (let dz = -w; dz <= w; dz++) {
+          const nh = this.heightAt(wx + dx, wz + dz);
+          if (nh < min) min = nh;
+        }
+      }
+      return min;
+    });
+  }
+
   /** Верхняя водная ячейка колонки (y), либо -1. Кэшируется */
   waterLevelAt(wx: number, wz: number): number {
     return this.cached('w', wx, wz, () => {
@@ -172,10 +199,12 @@ export class TerrainGenerator {
       const surf = this.groundHeightAt(wx, wz);
       let top = -1;
       const rf = this.riverFactor(wx, wz);
-      if (rf > 0.35) {
-        // Ровно один блок воды над вырезанным дном: дно гарантированно ниже
-        // нерезаных берегов (carve только понижает), вода не «висит» в воздухе.
-        const waterY = surf + 1;
+      if (rf > RIVER_WATER_CORE) {
+        // Вода только в ядре русла. Уровень — низшая точка окрестности (общий для
+        // соседей) ⇒ связная полоса воды, никогда не выше собственного водосбора.
+        // Раньше здесь было surf + 1 на колонку: на склоне это давало висячие
+        // ромбы воды над землёй — те самые «штрихи» на берегу.
+        const waterY = Math.min(surf, this.riverLevelNear(wx, wz));
         if (waterY > SEA_LEVEL) top = Math.max(top, waterY);
       }
       const lakeY = this.lakeLevelAt(wx, wz);

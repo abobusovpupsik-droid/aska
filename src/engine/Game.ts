@@ -72,6 +72,9 @@ export class Game {
   private skyDome!: SkyDome;
   /** PMREM неба (IBL для PBR + MIS в SSGI) */
   private pmrem: THREE.PMREMGenerator | null = null;
+  /** Препасс непрозрачной сцены для экранного преломления (half-res) */
+  private refractRT: THREE.WebGLRenderTarget | null = null;
+  private refractDepth: THREE.DepthTexture | null = null;
   private pmremScene: THREE.Scene | null = null;
   private pmremSky: SkyDome | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null;
@@ -285,6 +288,18 @@ export class Game {
     // --- Динамика воды (SWE) + живое зеркало ---
     this.water = new WaterDynamics(this.waterColumnSampler, this.camera.position.x, this.camera.position.z, 96);
     this.waterSurface = new WaterSurface(this.water, this.lighting);
+    const wd = new URLSearchParams(window.location.search).get('waterdebug');
+    if (wd !== null) {
+      (this.waterSurface.material.uniforms.uDebugMode as { value: number }).value = Number(wd) || 0;
+      const ws = this.waterSurface;
+      (window as unknown as { __askaWater: typeof ws }).__askaWater = ws;
+      (window as unknown as { __askaWorld: unknown }).__askaWorld = this.world;
+      // DBG: сцена/камера/рендерер для диагностики (только с ?waterdebug)
+      (window as unknown as { __askaDbg: unknown }).__askaDbg = {
+        scene: this.scene, camera: this.camera, renderer: (this as unknown as { renderer?: unknown }).renderer,
+        waterSurface: this.waterSurface, world: this.world,
+      };
+    }
     this.waterSurface.rebuild(this.waterColumnSampler);
     this.scene.add(this.waterSurface.mesh);
     this.impacts = new WaterImpactSystem(
@@ -631,6 +646,46 @@ export class Game {
     this.waterSurface.rebuild(this.waterColumnSampler);
   }
 
+  /** Половинное разрешение непрозрачной сцены → RT + depthTexture (для рефракции) */
+  private renderRefractionPrepass(): void {
+    const enabled = LIGHTING.water.refraction;
+    if (!enabled) {
+      this.waterSurface?.setRefractionSource(null, null, 1, 1, 0, 0, false);
+      return;
+    }
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const w = Math.max(2, Math.floor(size.x * (LIGHTING.water.refractionHalfRes ? 0.5 : 1)));
+    const h = Math.max(2, Math.floor(size.y * (LIGHTING.water.refractionHalfRes ? 0.5 : 1)));
+    if (!this.refractRT || this.refractRT.width !== w || this.refractRT.height !== h) {
+      this.refractRT?.dispose();
+      this.refractDepth?.dispose();
+      this.refractDepth = new THREE.DepthTexture(w, h);
+      this.refractRT = new THREE.WebGLRenderTarget(w, h, {
+        type: THREE.HalfFloatType,
+        depthTexture: this.refractDepth,
+        depthBuffer: true,
+      });
+    }
+    const waterMesh = this.waterSurface?.mesh;
+    if (waterMesh) waterMesh.visible = false;
+    this.world.setFluidVisible(false);
+    const prevRT = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.refractRT);
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(prevRT);
+    if (waterMesh) waterMesh.visible = true;
+    this.world.setFluidVisible(true);
+    this.waterSurface?.setRefractionSource(
+      this.refractRT.texture,
+      this.refractDepth,
+      size.x, size.y,
+      LIGHTING.water.refractScale,
+      LIGHTING.water.refractStrength,
+      true,
+    );
+  }
+
   /** PMREM неба → scene.environment (dispose старого RT) */
   private updateEnvironment(): void {
     if (!this.pmrem || !this.pmremScene) return;
@@ -853,6 +908,9 @@ export class Game {
         }
       }
 
+      // Препасс непрозрачной сцены → рефракция воды (default ON)
+      this.renderRefractionPrepass();
+
       if (this.composer) this.composer.render();
       else this.renderer.render(this.scene, this.camera);
     };
@@ -883,6 +941,8 @@ export class Game {
     this.waterSurface.dispose();
     this.composer?.dispose();
     this.pmremSky?.dispose();
+    this.refractRT?.dispose();
+    this.refractDepth?.dispose();
     this.envRT?.dispose();
     this.pmrem?.dispose();
     this.renderer.dispose();

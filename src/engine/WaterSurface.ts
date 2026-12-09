@@ -43,6 +43,15 @@ uniform float uFogBaseY;
 uniform float uFogHeight;
 uniform float uFogMin;
 uniform vec3 uNightFog;
+uniform sampler2D uRefractMap;
+uniform sampler2D uRefractDepth;
+uniform float uRefractEnabled;
+uniform vec2 uScreenSize;
+uniform float uRefractScale;
+uniform float uRefractStrength;
+uniform float uNear;
+uniform float uFar;
+uniform float uDebugMode;
 varying float vWet;
 varying float vGradX;
 varying float vGradZ;
@@ -78,13 +87,9 @@ vec2 rippleGrad(vec2 p, float t) {
   // Микрошум — 2 октавы бегущего value-noise (конечные разности)
   const float e = 0.09;
   vec2 o1 = vec2(t * 0.055, t * 0.038);
-  vec2 uv1 = p * 0.55 + o1;
+  vec2 uv1 = p * 0.42 + o1;
   float h1 = vnoise(uv1);
-  g += vec2(vnoise(uv1 + vec2(e, 0.0)) - h1, vnoise(uv1 + vec2(0.0, e)) - h1) / e * 0.085;
-  vec2 o2 = vec2(-t * 0.11, t * 0.085);
-  vec2 uv2 = p * 2.3 + o2;
-  float h2 = vnoise(uv2);
-  g += vec2(vnoise(uv2 + vec2(e, 0.0)) - h2, vnoise(uv2 + vec2(0.0, e)) - h2) / e * 0.028;
+  g += vec2(vnoise(uv1 + vec2(e, 0.0)) - h1, vnoise(uv1 + vec2(0.0, e)) - h1) / e * 0.095;
 
   return g;
 }
@@ -104,25 +109,46 @@ float smithG1(float ndv, float rough) {
 float fresnelSchlick(float ndv, float f0) {
   return f0 + (1.0 - f0) * pow(1.0 - ndv, 5.0);
 }
+// Сырая оконная глубина → линейное расстояние вдоль взгляда.
+// WebGL/three.js: z' = f/(f-n) − fn/((f-n)·d)  ⇒  d = (fn/(f-n)) / (f/(f-n) − z').
+// (near→0, far→1, монотонно; проверено численно: d=n→0, d=f→1)
+float eyeDist(float d, float nearP, float farP) {
+  float A = farP / (farP - nearP);
+  float B = (nearP * farP) / (farP - nearP);
+  return B / (A - d);
+}
 
 void main() {
   if (vWet < 0.5) discard;
   float gAbs = length(vec2(vGradX, vGradZ));
+  float debugMode = uDebugMode;
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
   float dist = length(vWorldPos - cameraPosition);
 
   // ---------- Нормаль: SWE-градиент + рябь (LOD-fade по дистанции) ----------
   vec2 ripple = rippleGrad(vWorldPos.xz, uTime);
-  float rippleFade = 1.0 - smoothstep(10.0, 46.0, dist);
+  float rippleFade = 1.0 - smoothstep(40.0, 110.0, dist);
   ripple *= rippleFade;
-  vec3 n = normalize(vec3(-vGradX * 6.5 - ripple.x, 1.0, -vGradZ * 6.5 - ripple.y));
+  // SWE-грани (1 м сетка) на дистанции дают регулярные блики — глушим их вдаль,
+  // рябь остаётся и продолжает «рвать» зеркало
+  float facetFade = 1.0 - smoothstep(10.0, 38.0, dist) * 0.94;
+  vec3 n = normalize(vec3(-vGradX * 5.5 * facetFade - ripple.x, 1.0, -vGradZ * 5.5 * facetFade - ripple.y));
 
   float ndv = clamp(dot(n, viewDir), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
   fresnel = mix(0.06, 1.0, fresnel); // не даём полностью "сухой" воде даже в лоб
 
   // ---------- Бир-Ламберт: поглощение по столбу воды ----------
+  // Глубина per-pixel из препасса (линейное расстояние по взгляду), иначе — из aDepth (усреднение по клетке → полосы)
   float depth = clamp(vDepth, 0.0, 30.0);
+  float fragDist = eyeDist(gl_FragCoord.z, uNear, uFar);
+  float sceneDepthRaw = 1.0;
+  vec2 refrUv = gl_FragCoord.xy / uScreenSize;
+  if (uRefractEnabled > 0.5) {
+    vec2 ruv = clamp(refrUv + n.xz * (uRefractScale / (1.0 + dist * 0.06)), vec2(0.001), vec2(0.999));
+    sceneDepthRaw = texture2D(uRefractDepth, ruv).x;
+    depth = clamp(eyeDist(sceneDepthRaw, uNear, uFar) - fragDist, 0.0, 30.0);
+  }
   // σ поглощения (R >> G > B): красное глохнет первым — остаётся бирюза/тил
   vec3 sigma = vec3(0.42, 0.055, 0.032);
   vec3 transmittance = exp(-sigma * depth);
@@ -139,7 +165,28 @@ void main() {
   // ---------- Отражение неба (пока аналитическое; Б-3.3e заменит на PMREM/SSR) ----------
   vec3 skyRefl = uSkyColor;
   // Отражаем мир: Френель управляет долей неба
-  vec3 col = mix(waterCol, skyRefl, clamp(fresnel * 0.85 + 0.08, 0.0, 1.0));
+  float reflWeight = clamp(fresnel * 0.85 + 0.08, 0.0, 1.0);
+
+  // ---------- Экранное преломление: искажаем UV, читаем непрозрачную сцену ----------
+  float refractValid = 0.0;
+  vec3 refractCol = waterCol;
+  if (uRefractEnabled > 0.5) {
+    // Сравниваем сырые оконные глубины (монотонны): сцена дальше фрагмента → можно брать
+    float fragDepth = gl_FragCoord.z;
+    if (sceneDepthRaw >= fragDepth - 1e-4) {
+      refractValid = 1.0;
+      vec2 ruv = clamp(refrUv + n.xz * (uRefractScale / (1.0 + dist * 0.06)), vec2(0.001), vec2(0.999));
+      refractCol = texture2D(uRefractMap, ruv).rgb;
+    }
+  }
+
+  // Цвет воды: Бир-Ламберт-толща + преломлённое дно, затем микс с отражением.
+  // Преломление видно только сквозь мелкую толщу (экспоненциальное затухание),
+  // преломлённый цвет тоже тянется по σ (красный гаснет первым) — физически честно.
+  vec3 refracted = refractCol * transmittance;
+  float refractWeight = refractValid * uRefractStrength * exp(-depth * 1.05);
+  vec3 waterBody = mix(waterCol, refracted, refractWeight);
+  vec3 col = mix(waterBody, skyRefl, reflWeight);
 
   // ---------- Двойной GGX блик солнца: узкий "глиттер" + широкий "путь" ----------
   vec3 halfV = normalize(viewDir + uSunDir);
@@ -164,9 +211,16 @@ void main() {
   col += vec3(0.9, 0.97, 1.0) * step(0.988 - crest * 0.05, spark) * (0.18 + crest * 0.5) * rippleFade;
 
   // Пена (пока по градиенту; Б-3.3d заменит на адвектируемое пенное поле)
+  // Прибойная полоса у отмели: vDepth < 0.7 м, фаза бежит по времени, кружево по шуму
+  float shoreBand = smoothstep(0.72, 0.10, depth);
+  float breaker = sin(uTime * 1.45 - depth * 8.2 + (vWorldPos.x + vWorldPos.z) * 0.045) * 0.5 + 0.5;
+  float lace = vnoise(vWorldPos.xz * 2.4 + vec2(uTime * 0.32, -uTime * 0.21));
+  lace = smoothstep(0.48, 0.75, lace);
+  float shoreFoam = shoreBand * clamp(breaker * 0.72 + lace * 0.72, 0.0, 1.0);
+
   float foamSlope = smoothstep(0.018, 0.055, gAbs);
   float foamCore = smoothstep(0.10, 0.26, abs(vEta));
-  float foam = clamp(max(foamSlope, foamCore * 0.85), 0.0, 1.0);
+  float foam = clamp(max(max(foamSlope, foamCore * 0.85), shoreFoam), 0.0, 1.0);
   col = mix(col, vec3(1.6, 1.7, 1.75), foam * 0.85);
 
   // Высотный туман — тот же закон, что у мира
@@ -175,7 +229,23 @@ void main() {
   vec3 air = mix(uNightFog, uSkyColor, 1.0 - uNightFactor * 0.82);
   col = col * transmit + air * mix(0.25, 1.0, heightFactor) * (1.0 - transmit);
 
-  gl_FragColor = vec4(col, 0.78);
+  if (debugMode > 0.5) {
+    vec3 dbg;
+    if (debugMode < 1.5) dbg = waterBody;             // 1: тело воды
+    else if (debugMode < 2.5) dbg = vec3(reflWeight); // 2: вес отражения
+    else if (debugMode < 3.5) dbg = vec3(refractWeight); // 3: вес рефракции
+    else if (debugMode < 4.5) dbg = vec3(depth / 4.0);   // 4: глубина столба
+    else if (debugMode < 5.5) dbg = transmittance;       // 5: трансмittance
+    else if (debugMode < 6.5) dbg = skyRefl;              // 6: небо
+    else if (debugMode < 7.5) dbg = vec3(eyeDist(sceneDepthRaw, uNear, uFar) / 30.0); // 7: линейная глубина сцены
+    else if (debugMode < 8.5) dbg = vec3(fragDist / 30.0);                             // 8: линейная глубина фрагмента
+    else if (debugMode < 9.5) dbg = vec3(sceneDepthRaw);                                // 9: сырая оконная глубина сцены
+    else if (debugMode < 10.5) dbg = vec3(1.0, 0.0, 1.0);                               // 10: контроль — сплошная маджента
+    gl_FragColor = vec4(dbg, 1.0);
+    return;
+  }
+  float alpha = 1.0;
+  gl_FragColor = vec4(col, alpha);
 }
 `;
 
@@ -190,7 +260,36 @@ export class WaterSurface {
   private aEta: Float32Array;
   private readonly baseY: Float32Array; // верхняя грань воды в каждой клетке
   private time = 0;
-  private material: THREE.ShaderMaterial;
+  readonly material: THREE.ShaderMaterial;
+  private static placeholder: THREE.DataTexture | null = null;
+
+  private static getPlaceholder(): THREE.DataTexture {
+    if (!WaterSurface.placeholder) {
+      const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+      tex.needsUpdate = true;
+      WaterSurface.placeholder = tex;
+    }
+    return WaterSurface.placeholder;
+  }
+
+  /** Привязать источник рефракции (Game вызывает после препасса; null — выкл.) */
+  setRefractionSource(
+    map: THREE.Texture | null,
+    depth: THREE.Texture | null,
+    screenW: number,
+    screenH: number,
+    scale: number,
+    strength: number,
+    enabled: boolean,
+  ): void {
+    const u = this.material.uniforms;
+    u.uRefractMap.value = map ?? WaterSurface.getPlaceholder();
+    u.uRefractDepth.value = depth ?? WaterSurface.getPlaceholder();
+    u.uScreenSize.value.set(screenW, screenH);
+    u.uRefractScale.value = scale;
+    u.uRefractStrength.value = strength;
+    u.uRefractEnabled.value = enabled ? 1.0 : 0.0;
+  }
 
   constructor(
     private readonly sim: WaterDynamics,
@@ -253,6 +352,16 @@ export class WaterSurface {
         uSkyColor: { value: new THREE.Color(0x8fb4d9) },
         uNightFog: { value: new THREE.Color(0x101a30) },
         uTime: { value: 0 },
+        uRefractMap: { value: WaterSurface.getPlaceholder() },
+        uRefractDepth: { value: WaterSurface.getPlaceholder() },
+        uRefractEnabled: { value: 0 },
+        uScreenSize: { value: new THREE.Vector2(1, 1) },
+        uRefractScale: { value: 0.045 },
+        uRefractStrength: { value: 0.85 },
+        // Камера near=0.1, far=1000 (Game.ts) — не меняются в рантайме
+        uNear: { value: 0.1 },
+        uFar: { value: 1000.0 },
+        uDebugMode: { value: 0.0 },
       },
     });
 

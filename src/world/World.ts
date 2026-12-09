@@ -47,6 +47,13 @@ export class World {
   private material: THREE.MeshStandardMaterial;
   /** Полупрозрачный материал воды (ocean/lakes/rivers). Отдельный проход после непрозрачного мира */
   private waterMaterial: THREE.MeshStandardMaterial;
+
+  /** Показать/скрыть ВСЮ воксельную воду (материал общий для всех fluid-мешей).
+   *  Используется препассом рефракции: воксельная вода не должна писаться
+   *  в цвет/глубину препасса — иначе она перекрывает дно и «красит» рефракцию. */
+  setFluidVisible(visible: boolean): void {
+    this.waterMaterial.visible = visible;
+  }
   /** Uniform'ы освещения — общие с Game (цикл суток, каскады, туман) */
   readonly lighting: LightingUniforms;
   private atlasUv: AtlasUvFn;
@@ -77,7 +84,6 @@ export class World {
       opacity: 0.82,
       roughness: 0.08,
       metalness: 0.0,
-      depthWrite: true,
     });
     this.waterMaterial.fog = false;
 

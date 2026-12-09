@@ -40,6 +40,14 @@ export const LIGHTING = {
     intensity: 0.42,
   },
 
+  // ---------- Вода ----------
+  water: {
+    refraction: true,       // экранное преломление дна (default ON — просьба пользователя)
+    refractScale: 0.045,    // сила искажения UV (×1/dist falloff в шейдере)
+    refractStrength: 0.85,  // доля сцены под водой в цвете (1 = полностью дно+небо вместо краски)
+    refractionHalfRes: true,// половинное разрешение препасса
+  },
+
   // ---------- Тон-маппинг (AGX, секция в Game.ts) ----------
   // Grading (белый баланс / vibrance / saturation / contrast / холодные тени) —
   // ColorGradingEffect до AGX (линейный HDR), конфигурация в Game.ts.
