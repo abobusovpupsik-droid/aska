@@ -33,6 +33,7 @@ import {
   SSAOEffect, ToneMappingEffect, ToneMappingMode,
 } from 'postprocessing';
 import { VelocityDepthNormalPass, TRAAEffect } from 'realism-effects';
+import { WindState, createWindUniforms } from './wind';
 import { SsgiEffectCompat } from './SsgiEffectCompat';
 import type { SSGIEffect } from 'realism-effects';
 import { ExposureEffect } from './ExposureEffect';
@@ -44,6 +45,53 @@ import { ColorGradingEffect } from './ColorGradingEffect';
  * - Бесконечный мир: Web Worker + очередьChunkManager (радиус рендера 4).
  * - Хотбар (1–9 / колесо мыши): ПКМ ставит выбранный блок.
  */
+/**
+ * CUTOUT В СЛУЖЕБНЫХ ПРОХОДАХ (Б-4) — обязательный патч.
+ *
+ * VelocityDepthNormalPass перерисовывает сцену своим материалом и копирует
+ * из оригинала только `side`/`flatShading`/`instancing` и т.п. Поля `map` и
+ * `alphaTest` он НЕ забирает. Значит листва попала бы в буфер глубины и
+ * нормалей сплошным кубом: SSGI решил бы, что там плотная геометрия, и
+ * выдал бы мусор в GI — ровно та чёрно-белая катастрофа, что была с флорой.
+ *
+ * Лечим адресно: после того как пасс разложил свои материалы, дописываем в
+ * них чтение альфы из атласа и discard. Тогда глубина и нормали совпадают с
+ * тем, что видно в основном проходе, и SSGI ведёт себя как до листвы.
+ */
+type PatchablePass = { setVelocityDepthNormalMaterialInScene: () => void };
+
+function patchCutoutIntoPass(pass: unknown): void {
+  const p = pass as PatchablePass;
+  const original = p.setVelocityDepthNormalMaterialInScene.bind(p);
+  p.setVelocityDepthNormalMaterialInScene = function patched(): void {
+    original();
+    const self = p as unknown as {
+      visibleMeshes: Array<{ material: THREE.Material & { uniforms?: Record<string, { value: unknown }>; fragmentShader?: string; needsUpdate?: boolean; userData: Record<string, unknown>; defines?: Record<string, unknown> } }>;
+      cachedMaterials: WeakMap<object, [THREE.Material, unknown]>;
+    };
+    for (const mesh of self.visibleMeshes) {
+      const pair = self.cachedMaterials.get(mesh as unknown as object);
+      const source = pair?.[0] as (THREE.Material & { alphaTest?: number; map?: THREE.Texture }) | undefined;
+      if (!source || !(source.alphaTest && source.alphaTest > 0) || !source.map) continue;
+      const m = mesh.material;
+      if (m.userData.askaCutout) continue; // патчим один раз на материал
+      m.userData.askaCutout = true;
+      m.uniforms = m.uniforms ?? {};
+      m.uniforms.uAlphaMap = { value: source.map };
+      m.defines = { ...(m.defines ?? {}), USE_UV: '' };
+      if (m.fragmentShader) {
+        m.fragmentShader =
+          'uniform sampler2D uAlphaMap;\n' +
+          m.fragmentShader.replace(
+            'void main() {',
+            'void main() {\n\tif (texture2D(uAlphaMap, vUv).a < 0.5) discard;',
+          );
+      }
+      m.needsUpdate = true;
+    }
+  };
+}
+
 export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -84,6 +132,8 @@ export class Game {
   private envSunDir = new THREE.Vector3(1e9, 0, 0);
   private composer: EffectComposer | null = null;
   private ssgiEffect: SSGIEffect | null = null;
+  /** Ветер: сила, направление, порывы. Общий для мира/флоры/облаков */
+  wind!: WindState;
   private dayTime = 0.31; // утро — длинные тени (Подшаг А)
   private frozenTime: number | null = null;
   private drainStreaming = false;
@@ -142,6 +192,9 @@ export class Game {
     // --- Атлас + мир ---
     this.atlas = new TextureAtlas();
     this.terrain = new TerrainGenerator(SEED);
+    // --- Ветер (Б-4): один набор униформ на мир, флору и облака ---
+    this.wind = new WindState(createWindUniforms());
+    this.wind.setWeather((params.get('weather') as 'calm' | 'breeze' | 'storm') ?? 'breeze');
     this.world = new World({
       atlasTexture: this.atlas.texture,
       atlasNormal: this.atlas.normalMap,
@@ -150,6 +203,11 @@ export class Game {
       fallback: (x, y, z) => this.terrain.blockAtWithTrees(x, y, z),
       seed: SEED,
       lightingUniforms: this.lighting,
+      windUniforms: this.wind.uniforms,
+      windEnabled: params.get('wind') !== '0',
+      biomeTint: params.get('tint') !== '0',
+      heightAt: (x, z) => this.terrain.groundHeightAt(x, z),
+      seaLevel: 14,
     });
     // --- Stylized PBR: рельеф и шероховатость из карт атласа ---
     // ?pbr=0 — аварийный выключатель (плоский шейдинг, как до Б-3.4)
@@ -286,12 +344,28 @@ export class Game {
     this.cascades.lights[0].intensity = 1.15;
     this.cascades.lights[1].intensity = 0.35;
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-    this.skyDome = new SkyDome(this.lighting);
+    this.skyDome = new SkyDome(this.lighting, this.wind.uniforms);
+    // ?clouds=off|low|high — качество облаков. В CI (SwiftShader) — low.
+    {
+      const cq = params.get('clouds') ?? 'high';
+      this.skyDome.setCloudQuality(cq === 'off' ? 0 : cq === 'low' ? 1 : 2);
+      // Быстрая подстройка формы облаков из URL — без пересборки
+      const f = this.skyDome.setCloudTuning;
+      f.call(this.skyDome, {
+        base: Number(params.get('cloudbase') ?? NaN),
+        top: Number(params.get('cloudtop') ?? NaN),
+        coverage: Number(params.get('cloudcover') ?? NaN),
+        density: Number(params.get('clouddensity') ?? NaN),
+        scale: Number(params.get('cloudscale') ?? NaN),
+      });
+    }
     this.scene.add(this.skyDome.mesh);
     // Env-карта неба (PMREM) — PBR-отражения + MIS для SSGI
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.pmremScene = new THREE.Scene();
+    // В env-карту облака не печём: это размыло бы отражения в кашу.
     this.pmremSky = new SkyDome(this.lighting);
+    this.pmremSky.setCloudQuality(0);
     this.pmremScene.add(this.pmremSky.mesh);
     this.updateEnvironment();
     this.lighting.uShadowMatrix0.value = this.cascades.lights[0].shadow.matrix;
@@ -362,6 +436,7 @@ export class Game {
         multisampling: 0,                     // TRAA в конце цепочки (субпиксельный джиттер)
       });
       const velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
+      patchCutoutIntoPass(velocityDepthNormalPass);
       this.composer.addPass(velocityDepthNormalPass);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
 
@@ -855,6 +930,8 @@ export class Game {
         this.dayTime = (this.dayTime + dt / DAY_SECONDS) % 1;
       }
       this.elapsed += dt;
+      // Ветер: продвигаем время порывов и плавно подтягиваем силу к погоде
+      this.wind.update(dt);
       const tod = computeTimeOfDay(this.dayTime);
       applyTimeOfDay(this.lighting, tod);
       this.cascades.update(this.camera, tod.sunDir);
@@ -946,6 +1023,11 @@ export class Game {
       // Препасс непрозрачной сцены → рефракция воды (default ON)
       this.renderRefractionPrepass();
 
+      // ДИАГНОСТИКА ?skymode=1 — гасим мир, чтобы увидеть только небо/облака.
+      if (new URLSearchParams(window.location.search).get('skymode') === '1') {
+        this.world.group.visible = false;
+        if (this.flora) this.flora.group.visible = false;
+      }
       if (this.composer) this.composer.render();
       else this.renderer.render(this.scene, this.camera);
     };

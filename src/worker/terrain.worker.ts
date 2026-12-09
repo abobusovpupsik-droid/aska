@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 import { TerrainGenerator } from '../world/TerrainGenerator';
 import { createPaddedVolume } from '../world/PaddedVolume';
-import { buildSliceArrays, buildFluidArrays } from '../world/Mesher';
+import { buildSliceArrays, buildFluidArrays, buildLeavesArrays, type CrownInfo } from '../world/Mesher';
+import { forEachTree } from '../world/trees';
 import { tileUv } from '../world/atlasLayout';
 
 /**
@@ -43,15 +44,40 @@ export interface ColumnChunk {
   uvs: Float32Array;
   /** Векторно (sky/15, block/15) на вершину */
   light: Float32Array;
+  /** 0..1 — вес ветра (высота вдоль растения) */
+  wind: Float32Array;
+  /** Объёмная нормаль листвы (от центра кроны) */
+  leafNormal: Float32Array;
+  /** 1 у листвы — включает транслюценцию */
+  flutter: Float32Array;
+  /** 1 у блоков, тинтуемых цветом биома */
+  tintable: Float32Array;
   indices: Uint16Array | Uint32Array;
   empty: boolean;
-  /** Жидкости (вода): отдельный полупрозрачный меш; null-полей нет (см. handleGenerate) */
+  /** Жидкости (вода): отдельный полупрозрачный меш */
   fluid: {
     positions: Float32Array;
     normals: Float32Array;
     colors: Float32Array;
     uvs: Float32Array;
     light: Float32Array;
+    wind: Float32Array;
+    leafNormal: Float32Array;
+    flutter: Float32Array;
+    tintable: Float32Array;
+    indices: Uint16Array | Uint32Array;
+  } | null;
+  /** Листва: cutout-меш со своим материалом */
+  leaves: {
+    positions: Float32Array;
+    normals: Float32Array;
+    colors: Float32Array;
+    uvs: Float32Array;
+    light: Float32Array;
+    wind: Float32Array;
+    leafNormal: Float32Array;
+    flutter: Float32Array;
+    tintable: Float32Array;
     indices: Uint16Array | Uint32Array;
   } | null;
 }
@@ -91,10 +117,32 @@ function handleGenerate(req: GenerateRequest): void {
   const transfer: ArrayBuffer[] = [];
   const chunks: ColumnChunk[] = [];
 
+  // Центры крон вокруг колонны — из них мешер берёт объёмные нормали листвы.
+  // Обход тот же, что при штамповке (forEachTree), поэтому центры совпадают
+  // с фактически поставленными блоками.
+  const crowns: CrownInfo[] = [];
+  const S = 32;
+  forEachTree(
+    cx * S, cz * S, cx * S + S, cz * S + S,
+    seed,
+    (x, z) => gen.groundHeightAt(x, z),
+    14, // SEA_LEVEL
+    (x, z) => gen.waterLevelAt(x, z),
+    (t) => {
+      crowns.push({
+        x: t.x, z: t.z,
+        crownOffX: t.crownOffX, crownOffZ: t.crownOffZ,
+        crownCenterY: t.crownCenterY, crownR: t.crownR,
+        leaves: t.leaves,
+      });
+    },
+  );
+
   for (const cy of [0, 1]) {
     const sliceVoxels = volume.sliceVoxels(cy);
-    const arrays = buildSliceArrays(volume, cy, tileUv);
+    const arrays = buildSliceArrays(volume, cy, tileUv, crowns);
     const fluid = buildFluidArrays(volume, cy, tileUv);
+    const leaves = buildLeavesArrays(volume, cy, tileUv, crowns);
 
     if (!arrays) {
       chunks.push({
@@ -105,9 +153,14 @@ function handleGenerate(req: GenerateRequest): void {
         colors: new Float32Array(0),
         uvs: new Float32Array(0),
         light: new Float32Array(0),
+        wind: new Float32Array(0),
+        leafNormal: new Float32Array(0),
+        flutter: new Float32Array(0),
+        tintable: new Float32Array(0),
         indices: new Uint16Array(0),
         empty: true,
         fluid,
+        leaves,
       });
       transfer.push(sliceVoxels.buffer as ArrayBuffer);
       if (fluid) {
@@ -117,6 +170,10 @@ function handleGenerate(req: GenerateRequest): void {
           fluid.colors.buffer as ArrayBuffer,
           fluid.uvs.buffer as ArrayBuffer,
           fluid.light.buffer as ArrayBuffer,
+          fluid.wind.buffer as ArrayBuffer,
+          fluid.leafNormal.buffer as ArrayBuffer,
+          fluid.flutter.buffer as ArrayBuffer,
+          fluid.tintable.buffer as ArrayBuffer,
           fluid.indices.buffer as ArrayBuffer,
         );
       }
@@ -131,9 +188,14 @@ function handleGenerate(req: GenerateRequest): void {
       colors: arrays.colors,
       uvs: arrays.uvs,
       light: arrays.light,
+      wind: arrays.wind,
+      leafNormal: arrays.leafNormal,
+      flutter: arrays.flutter,
+      tintable: arrays.tintable,
       indices: arrays.indices,
       empty: false,
       fluid,
+      leaves,
     });
     transfer.push(
       sliceVoxels.buffer as ArrayBuffer,
@@ -142,8 +204,26 @@ function handleGenerate(req: GenerateRequest): void {
       arrays.colors.buffer as ArrayBuffer,
       arrays.uvs.buffer as ArrayBuffer,
       arrays.light.buffer as ArrayBuffer,
+      arrays.wind.buffer as ArrayBuffer,
+      arrays.leafNormal.buffer as ArrayBuffer,
+      arrays.flutter.buffer as ArrayBuffer,
+      arrays.tintable.buffer as ArrayBuffer,
       arrays.indices.buffer as ArrayBuffer,
     );
+    if (leaves) {
+      transfer.push(
+        leaves.positions.buffer as ArrayBuffer,
+        leaves.normals.buffer as ArrayBuffer,
+        leaves.colors.buffer as ArrayBuffer,
+        leaves.uvs.buffer as ArrayBuffer,
+        leaves.light.buffer as ArrayBuffer,
+        leaves.wind.buffer as ArrayBuffer,
+        leaves.leafNormal.buffer as ArrayBuffer,
+        leaves.flutter.buffer as ArrayBuffer,
+        leaves.tintable.buffer as ArrayBuffer,
+        leaves.indices.buffer as ArrayBuffer,
+      );
+    }
     if (fluid) {
       transfer.push(
         fluid.positions.buffer as ArrayBuffer,
@@ -151,6 +231,10 @@ function handleGenerate(req: GenerateRequest): void {
         fluid.colors.buffer as ArrayBuffer,
         fluid.uvs.buffer as ArrayBuffer,
         fluid.light.buffer as ArrayBuffer,
+        fluid.wind.buffer as ArrayBuffer,
+        fluid.leafNormal.buffer as ArrayBuffer,
+        fluid.flutter.buffer as ArrayBuffer,
+        fluid.tintable.buffer as ArrayBuffer,
         fluid.indices.buffer as ArrayBuffer,
       );
     }

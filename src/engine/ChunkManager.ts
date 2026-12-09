@@ -186,9 +186,14 @@ export class ChunkManager {
               colors: chunk.colors,
               uvs: chunk.uvs,
               light: chunk.light,
+              wind: chunk.wind,
+              leafNormal: chunk.leafNormal,
+              flutter: chunk.flutter,
+              tintable: chunk.tintable,
               indices: chunk.indices,
             },
         chunk.fluid,
+        chunk.empty ? null : chunk.leaves,
       );
     }
   }

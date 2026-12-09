@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../utils/constants';
-import { BlockId, isOpaque, tileForFace } from './BlockRegistry';
+import {
+  BlockId,
+  isOpaque,
+  isCutout,
+  isLeaves,
+  tileForFace,
+  windWeight,
+  isTintable,
+} from './BlockRegistry';
 import type { TileName } from './atlasLayout';
 import type { VolumeLike } from './volume';
 import { volIndex, worldX, worldZ, worldY } from './volume';
@@ -134,7 +142,18 @@ const FACES: FaceDef[] = [
 
 const AO_TABLE = [0.42, 0.65, 0.85, 1.0] as const;
 
-export interface ChunkArrays {
+export interface ChunkArraysExtras {
+  /** 0..1 — высота точки вдоль растения (вес ветра) */
+  wind: Float32Array;
+  /** Объёмная нормаль листвы (от центра кроны) */
+  leafNormal: Float32Array;
+  /** 1 у листвы (нужно для транслюценции), 0 у прочего */
+  flutter: Float32Array;
+  /** 1 у блоков, тинтуемых цветом биома */
+  tintable: Float32Array;
+}
+
+export interface ChunkArrays extends ChunkArraysExtras {
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
@@ -142,6 +161,56 @@ export interface ChunkArrays {
   /** Пер-вершинно vec2: (sky/15, block/15) */
   light: Float32Array;
   indices: Uint16Array | Uint32Array;
+}
+
+/** Метаданные деревьев, нужные мешеру: центры крон для объёмных нормалей. */
+export interface CrownInfo {
+  /** Центр ствола (мировые) */
+  x: number;
+  z: number;
+  /** Уже с джиттером: смещение кроны от ствола */
+  crownOffX: number;
+  crownOffZ: number;
+  crownCenterY: number;
+  /** Радиус кроны — по нему нормализуется объёмная нормаль */
+  crownR: number;
+  /** Тип блока листвы этой породы */
+  leaves: number;
+}
+
+/**
+ * Ближайший центр кроны для вокселя листвы → объёмная нормаль.
+ *
+ * Зачем: если оставить нормаль грани, крона распадается на 6 плоскостей и
+ * читается как куб. Если поставить сферическую нормаль от центра кроны —
+ * крона превращается в гладкий бильярдный шар. Рабочее решение — смешать:
+ * 80 % объёмной + 20 % грани (см. uLeafNormalMix в World.ts).
+ */
+function leafNormalAt(
+  wx: number,
+  wy: number,
+  wz: number,
+  crowns: CrownInfo[] | undefined,
+): [number, number, number] {
+  if (!crowns || crowns.length === 0) return [0, 1, 0];
+  let best: CrownInfo | null = null;
+  let bestD = Infinity;
+  for (const c of crowns) {
+    const dx = wx - (c.x + c.crownOffX);
+    const dz = wz - (c.z + c.crownOffZ);
+    const d = dx * dx + dz * dz;
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  if (!best) return [0, 1, 0];
+  const nx = wx - (best.x + best.crownOffX);
+  const ny = (wy - best.crownCenterY) * 0.85;
+  const nz = wz - (best.z + best.crownOffZ);
+  const len = Math.hypot(nx, ny, nz);
+  if (len < 1e-4) return [0, 1, 0];
+  return [nx / len, ny / len, nz / len];
 }
 
 export type AtlasUvFn = (name: TileName) => { u0: number; v0: number; u1: number; v1: number };
@@ -170,6 +239,7 @@ export function buildSliceArrays(
   volume: VolumeLike,
   cy: number,
   atlasUv: AtlasUvFn,
+  crowns?: CrownInfo[],
 ): ChunkArrays | null {
   const P = volume.P;
   const gy0 = cy * CHUNK_SIZE + 1; // паддинг: срез cy=0 → gy 1..32
@@ -180,6 +250,10 @@ export function buildSliceArrays(
   const uvs: number[] = [];
   const light: number[] = [];
   const indices: number[] = [];
+  const wind: number[] = [];
+  const leafNormal: number[] = [];
+  const flutter: number[] = [];
+  const tintable: number[] = [];
 
   for (let y = 0; y < CHUNK_SIZE; y++) {
     const gy = gy0 + y;
@@ -189,6 +263,7 @@ export function buildSliceArrays(
         const px = x + 1;
         const id = volume.voxels[volIndex(volume, px, gy, pz)];
         if (id === BlockId.Air || id === BlockId.Water) continue; // вода — отдельным проходом (buildFluidArrays)
+        if (isCutout(id)) continue; // листва — отдельным проходом (buildLeavesArrays)
 
         const wx = worldX(volume, px);
         const wy = worldY(gy);
@@ -199,7 +274,9 @@ export function buildSliceArrays(
           const qx = px + dir[0];
           const qy = gy + dir[1];
           const qz = pz + dir[2];
-          // Face culling: непрозрачный сосед скрывает грань
+          // Face culling: непрозрачный сосед скрывает грань.
+          // ВАЖНО: cutout-сосед (листва) грань НЕ скрывает — иначе крона станет
+          // полой скорлупой. isOpaque() у листвы уже false, дополнить нечем.
           if (occluded(volume, qx, qy, qz) === 1) continue;
 
           const roleY = dir[1] as -1 | 0 | 1;
@@ -252,6 +329,10 @@ export function buildSliceArrays(
             const [lu, lv] = face.uvs[i];
             uvs.push(rect.u0 + (rect.u1 - rect.u0) * lu, rect.v0 + (rect.v1 - rect.v0) * lv);
             light.push(skyL[i] / 15, blockL[i] / 15);
+            wind.push(0);
+            leafNormal.push(0, 1, 0);
+            flutter.push(0);
+            tintable.push(isTintable(id) ? 1 : 0);
           }
 
           // Разворот квада, чтобы AO-градиент шёл вдоль «светлой» диагонали
@@ -276,6 +357,163 @@ export function buildSliceArrays(
     colors: new Float32Array(colors),
     uvs: new Float32Array(uvs),
     light: new Float32Array(light),
+    wind: new Float32Array(wind),
+    leafNormal: new Float32Array(leafNormal),
+    flutter: new Float32Array(flutter),
+    tintable: new Float32Array(tintable),
+    indices: new IndexArray(indices),
+  };
+}
+
+/**
+ * ПРОХОД ЛИСТВЫ (Б-4): cutout-геометрия отдельным массивом.
+ *
+ * Отличия от непрозрачного прохода:
+ *  - грань с соседом-cutout НЕ вырезается. Иначе крона — полая скорлупа, и
+ *    сквозь дырки видно не глубину чащи, а мир за деревом (просвет читается
+ *    как дыра в мир). Цена — примерно в 1.6 раза больше граней на крону.
+ *  - AO не считается: листва не должна затемнять соседей, иначе у липы
+ *    ствол покрывается чёрными пятнами. AO берётся только от непрозрачных.
+ *  - у каждой вершины есть ВЕС ВЕТРА (aWind): 0 у основания кроны, 1 у
+ *    макушки. Плюс объёмная нормаль от центра кроны и флаг «дрожи».
+ */
+export function buildLeavesArrays(
+  volume: VolumeLike,
+  cy: number,
+  atlasUv: AtlasUvFn,
+  crowns?: CrownInfo[],
+): ChunkArrays | null {
+  const P = volume.P;
+  const gy0 = cy * CHUNK_SIZE + 1;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const light: number[] = [];
+  const indices: number[] = [];
+  const wind: number[] = [];
+  const leafNormal: number[] = [];
+  const flutter: number[] = [];
+  const tintable: number[] = [];
+
+  for (let y = 0; y < CHUNK_SIZE; y++) {
+    const gy = gy0 + y;
+    for (let z = 0; z < CHUNK_SIZE; z++) {
+      const pz = z + 1;
+      for (let x = 0; x < CHUNK_SIZE; x++) {
+        const px = x + 1;
+        const id = volume.voxels[volIndex(volume, px, gy, pz)];
+        if (!isCutout(id)) continue;
+
+        const wx = worldX(volume, px);
+        const wy = worldY(gy);
+        const wz = worldZ(volume, pz);
+        const wn = leafNormalAt(wx, wy, wz, crowns);
+        const wWeight = windWeight(id);
+
+        for (const face of FACES) {
+          const dir = face.dir;
+          const qx = px + dir[0];
+          const qy = gy + dir[1];
+          const qz = pz + dir[2];
+
+          // Сосед-листва НЕ скрывает грань — крона остаётся объёмной.
+          const nId =
+            qx < 0 || qx >= P || qy < 0 || qy >= volume.H || qz < 0 || qz >= P
+              ? BlockId.Air
+              : volume.voxels[volIndex(volume, qx, qy, qz)];
+          if (nId === id) continue;       // та же листва — внутренняя грань не нужна
+          if (isOpaque(nId)) continue;    // за непрозрачным блоком не видно
+
+          const roleY = dir[1] as -1 | 0 | 1;
+          const tile = tileForFace(id, roleY === 0 ? null : roleY);
+          const rect = atlasUv(tile);
+
+          const nAxis = dir[0] !== 0 ? 0 : dir[1] !== 0 ? 1 : 2;
+          const axes = [0, 1, 2].filter((a) => a !== nAxis);
+
+          const skyL: number[] = [0, 0, 0, 0];
+          const blockL: number[] = [0, 0, 0, 0];
+          for (let i = 0; i < 4; i++) {
+            const corner = face.corners[i];
+            const offs = axes.map((a) => (corner[a] === 0 ? -1 : 1));
+            const s1: [number, number, number] = [0, 0, 0];
+            const s2: [number, number, number] = [0, 0, 0];
+            s1[axes[0]] = offs[0];
+            s2[axes[1]] = offs[1];
+            const d: [number, number, number] = [s1[0] + s2[0], s1[1] + s2[1], s1[2] + s2[2]];
+            skyL[i] = Math.max(
+              skyCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
+              skyCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
+              skyCell(volume, qx + d[0], qy + d[1], qz + d[2]),
+            );
+            blockL[i] = Math.max(
+              blockCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
+              blockCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
+              blockCell(volume, qx + d[0], qy + d[1], qz + d[2]),
+            );
+          }
+
+          // Вес ветра по высоте: центр кроны → 0.15, макушка → 1.0.
+          // Считаем от глобальной высоты: у высокого дерева качается только
+          // верх, у низкого — почти всё.
+          const relY = wy + 0.5;
+          let windH = 0.35;
+          if (crowns && crowns.length) {
+            let best: CrownInfo | null = null;
+            let bestD = Infinity;
+            for (const c of crowns) {
+              const dx = wx - (c.x + c.crownOffX);
+              const dz = wz - (c.z + c.crownOffZ);
+              const dd = dx * dx + dz * dz;
+              if (dd < bestD) { bestD = dd; best = c; }
+            }
+            if (best) {
+              // 0 у основания кроны, 1 на макушке
+              const bottom = best.crownCenterY - best.crownR;
+              const span = Math.max(1, best.crownR * 2);
+              windH = Math.max(0, Math.min(1, (relY - bottom) / span));
+            }
+          }
+
+          const ndx = positions.length / 3;
+          for (let i = 0; i < 4; i++) {
+            const corner = face.corners[i];
+            positions.push(wx + corner[0], wy + corner[1], wz + corner[2]);
+            normals.push(dir[0], dir[1], dir[2]);
+            // Листва не темнеет от AO — только направленное затенение грани.
+            const shade = face.shade * 0.94 + 0.06;
+            colors.push(shade, shade, shade);
+            const [lu, lv] = face.uvs[i];
+            uvs.push(rect.u0 + (rect.u1 - rect.u0) * lu, rect.v0 + (rect.v1 - rect.v0) * lv);
+            light.push(skyL[i] / 15, blockL[i] / 15);
+            wind.push(windH * wWeight);
+            leafNormal.push(wn[0], wn[1], wn[2]);
+            flutter.push(1);
+            tintable.push(isTintable(id) ? 1 : 0);
+          }
+          indices.push(ndx, ndx + 1, ndx + 2, ndx + 2, ndx + 1, ndx + 3);
+        }
+      }
+    }
+  }
+
+  if (indices.length === 0) return null;
+
+  const vertCount = positions.length / 3;
+  const IndexArray = vertCount > 65535 ? Uint32Array : Uint16Array;
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    colors: new Float32Array(colors),
+    uvs: new Float32Array(uvs),
+    light: new Float32Array(light),
+    wind: new Float32Array(wind),
+    leafNormal: new Float32Array(leafNormal),
+    flutter: new Float32Array(flutter),
+    tintable: new Float32Array(tintable),
     indices: new IndexArray(indices),
   };
 }
@@ -304,6 +542,10 @@ export function buildFluidArrays(
   const uvs: number[] = [];
   const light: number[] = [];
   const indices: number[] = [];
+  const wind: number[] = [];
+  const leafNormal: number[] = [];
+  const flutter: number[] = [];
+  const tintable: number[] = [];
 
   const waterRect = atlasUv('water');
 
@@ -370,6 +612,10 @@ export function buildFluidArrays(
               waterRect.v0 + (waterRect.v1 - waterRect.v0) * lv,
             );
             light.push(nLight[i] / 15, bLight[i] / 15);
+            wind.push(0);
+            leafNormal.push(0, 1, 0);
+            flutter.push(0);
+            tintable.push(0);
           }
           indices.push(ndx, ndx + 1, ndx + 2, ndx + 2, ndx + 1, ndx + 3);
         }
@@ -388,6 +634,10 @@ export function buildFluidArrays(
     colors: new Float32Array(colors),
     uvs: new Float32Array(uvs),
     light: new Float32Array(light),
+    wind: new Float32Array(wind),
+    leafNormal: new Float32Array(leafNormal),
+    flutter: new Float32Array(flutter),
+    tintable: new Float32Array(tintable),
     indices: new IndexArray(indices),
   };
 }
@@ -399,6 +649,10 @@ export function arraysToGeometry(arrays: ChunkArrays): THREE.BufferGeometry {
   geometry.setAttribute('color', new THREE.BufferAttribute(arrays.colors, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(arrays.uvs, 2));
   geometry.setAttribute('aLight', new THREE.BufferAttribute(arrays.light, 2));
+  geometry.setAttribute('aWind', new THREE.BufferAttribute(arrays.wind, 1));
+  geometry.setAttribute('aLeafNormal', new THREE.BufferAttribute(arrays.leafNormal, 3));
+  geometry.setAttribute('aFlutter', new THREE.BufferAttribute(arrays.flutter, 1));
+  geometry.setAttribute('aTintable', new THREE.BufferAttribute(arrays.tintable, 1));
   geometry.setIndex(new THREE.BufferAttribute(arrays.indices, 1));
   geometry.computeBoundingSphere();
   return geometry;

@@ -19,6 +19,19 @@ export const BlockId = {
   Glowrock: 11, // Светящийся камень — единственный источник света
   Water: 12,   // Вода: океаны/озёра/реки (Подшаг Б-3). Непрозрачна для света нет — sky проходит
   LeavesSakura: 13, // Розовая листва сакуры (Б-3.5)
+  // --- Б-4: кора и листва по породам ---
+  // Кора: Log остаётся «дубовым» для обратной совместимости хотбара и правок.
+  BarkMaple: 20,
+  BarkAsh: 21,
+  BarkBirch: 22,
+  BarkLinden: 23,
+  BarkPine: 24,
+  LeavesOak: 14,
+  LeavesMaple: 15,
+  LeavesAsh: 16,
+  LeavesBirch: 17,
+  LeavesLinden: 18,
+  LeavesPine: 19,
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -31,6 +44,15 @@ interface BlockDef {
   opaque: boolean;
   /** Яркость собственного света (0–15). Только Glowrock пока. */
   light: number;
+  /**
+   * Cutout-листва (Б-4): рисуется отдельным материалом с alphaTest.
+   * Не непрозрачна (иначе дырок нет), но и не блендинг (иначе сортировка).
+   */
+  cutout?: boolean;
+  /** Тинтуется цветом биома (трава, листва). Ground-тайлы уже grayscale. */
+  tintable?: boolean;
+  /** Свой GLSL-вес ветра: 1 — листва (качается), 0 — не качается */
+  wind?: number;
 }
 
 const T = (top: TileName, side: TileName, bottom?: TileName) => ({
@@ -41,19 +63,31 @@ const T = (top: TileName, side: TileName, bottom?: TileName) => ({
 
 const BLOCKS: Record<number, BlockDef> = {
   [BlockId.Air]: { name: 'Air', ruName: 'Воздух', tiles: T('dirt', 'dirt'), opaque: false, light: 0 },
-  [BlockId.Grass]: { name: 'Grass', ruName: 'Трава', tiles: T('grass_top', 'grass_side', 'dirt'), opaque: true, light: 0 },
+  [BlockId.Grass]: { name: 'Grass', ruName: 'Трава', tiles: T('grass_top', 'grass_side', 'dirt'), opaque: true, light: 0, tintable: true },
   [BlockId.Dirt]: { name: 'Dirt', ruName: 'Земля', tiles: T('dirt', 'dirt'), opaque: true, light: 0 },
   [BlockId.Stone]: { name: 'Stone', ruName: 'Камень', tiles: T('stone', 'stone'), opaque: true, light: 0 },
   [BlockId.Sand]: { name: 'Sand', ruName: 'Песок', tiles: T('sand', 'sand'), opaque: true, light: 0 },
   [BlockId.Log]: { name: 'Log', ruName: 'Брёвна', tiles: T('log_top', 'log_side'), opaque: true, light: 0 },
-  [BlockId.Leaves]: { name: 'Leaves', ruName: 'Листва', tiles: T('leaves', 'leaves'), opaque: true, light: 0 },
+  [BlockId.Leaves]: { name: 'Leaves', ruName: 'Листва', tiles: T('leaves_oak', 'leaves_oak'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.Planks]: { name: 'Planks', ruName: 'Доски', tiles: T('planks', 'planks'), opaque: true, light: 0 },
   [BlockId.Cobble]: { name: 'Cobblestone', ruName: 'Булыжник', tiles: T('cobble', 'cobble'), opaque: true, light: 0 },
   [BlockId.Brick]: { name: 'Brick', ruName: 'Кирпич', tiles: T('brick', 'brick'), opaque: true, light: 0 },
   [BlockId.Gravel]: { name: 'Gravel', ruName: 'Гравий', tiles: T('gravel', 'gravel'), opaque: true, light: 0 },
   [BlockId.Glowrock]: { name: 'Glowrock', ruName: 'Светящийся камень', tiles: T('glowrock', 'glowrock'), opaque: true, light: 15 },
   [BlockId.Water]: { name: 'Water', ruName: 'Вода', tiles: T('water', 'water'), opaque: false, light: 0 },
-  [BlockId.LeavesSakura]: { name: 'LeavesSakura', ruName: 'Листва сакуры', tiles: T('leaves_sakura', 'leaves_sakura'), opaque: false, light: 0 },
+  [BlockId.LeavesSakura]: { name: 'LeavesSakura', ruName: 'Листва сакуры', tiles: T('leaves_sakura', 'leaves_sakura'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  // --- Б-4 ---
+  [BlockId.BarkMaple]: { name: 'BarkMaple', ruName: 'Клён', tiles: T('log_top', 'bark_maple'), opaque: true, light: 0 },
+  [BlockId.BarkAsh]: { name: 'BarkAsh', ruName: 'Ясень', tiles: T('log_top', 'bark_ash'), opaque: true, light: 0 },
+  [BlockId.BarkBirch]: { name: 'BarkBirch', ruName: 'Берёза', tiles: T('log_top', 'bark_birch'), opaque: true, light: 0 },
+  [BlockId.BarkLinden]: { name: 'BarkLinden', ruName: 'Липа', tiles: T('log_top', 'bark_linden'), opaque: true, light: 0 },
+  [BlockId.BarkPine]: { name: 'BarkPine', ruName: 'Сосна', tiles: T('log_top', 'bark_pine'), opaque: true, light: 0 },
+  [BlockId.LeavesOak]: { name: 'LeavesOak', ruName: 'Листва дуба', tiles: T('leaves_oak', 'leaves_oak'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesMaple]: { name: 'LeavesMaple', ruName: 'Листва клёна', tiles: T('leaves_maple', 'leaves_maple'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesAsh]: { name: 'LeavesAsh', ruName: 'Листва ясеня', tiles: T('leaves_ash', 'leaves_ash'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesBirch]: { name: 'LeavesBirch', ruName: 'Листва берёзы', tiles: T('leaves_birch', 'leaves_birch'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesLinden]: { name: 'LeavesLinden', ruName: 'Листва липы', tiles: T('leaves_linden', 'leaves_linden'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesPine]: { name: 'LeavesPine', ruName: 'Хвоя сосны', tiles: T('leaves_pine', 'leaves_pine'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
 };
 
 export const MAX_BLOCK_ID = 250;
@@ -78,8 +112,46 @@ export function isOpaque(id: number): boolean {
   return getBlockDef(id).opaque;
 }
 
+const LEAF_IDS = new Set<number>([
+  BlockId.Leaves,
+  BlockId.LeavesSakura,
+  BlockId.LeavesOak,
+  BlockId.LeavesMaple,
+  BlockId.LeavesAsh,
+  BlockId.LeavesBirch,
+  BlockId.LeavesLinden,
+  BlockId.LeavesPine,
+]);
+
 export function isLeaves(id: number): boolean {
-  return id === BlockId.Leaves || id === BlockId.LeavesSakura;
+  return LEAF_IDS.has(id);
+}
+
+/** Блок — cutout (рисуется материалом листвы с alphaTest) */
+export function isCutout(id: number): boolean {
+  return getBlockDef(id).cutout === true;
+}
+
+/** Блок тинтуется цветом биома */
+export function isTintable(id: number): boolean {
+  return getBlockDef(id).tintable === true;
+}
+
+/** Блок качается на ветру (вес 0..1) */
+export function windWeight(id: number): number {
+  return getBlockDef(id).wind ?? 0;
+}
+
+/** Блок — ствол любой породы */
+export function isBark(id: number): boolean {
+  return (
+    id === BlockId.Log ||
+    id === BlockId.BarkMaple ||
+    id === BlockId.BarkAsh ||
+    id === BlockId.BarkBirch ||
+    id === BlockId.BarkLinden ||
+    id === BlockId.BarkPine
+  );
 }
 
 /** Собственная яркость света блока (seed для flood-fill) */

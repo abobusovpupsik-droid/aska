@@ -715,18 +715,310 @@ function water(): TileArt {
   return ctx.out();
 }
 
+
+// ---------------------------------------------------------------------------
+// Б-4: GRAYSCALE-ТРАВА И ЛИСТВА
+//
+// Зачем grayscale: цвет травы и листвы теперь даёт БИОМ (тинт в шейдере).
+// Один рукописный тайл = изумрудный луг / олива / песок / снег. Поэтому
+// рисунок хранит только СВЕТЛОТУ и рельеф, а не цвет.
+//
+// Приём тот же, что в цветных тайлах: кластеры → рампа → ручные штрихи.
+// Рампа серая с лёгким тёплым сдвигом в светах (5 %), чтобы тинт не выглядел
+// красителем поверх серого.
+// ---------------------------------------------------------------------------
+
+/** Серая рампа «сочная зелень»: 0.26..0.78 — тинт умножается, не выжигая. */
+const P_LUM_GRASS: Ramp = [
+  [66, 68, 62], [88, 91, 82], [110, 114, 102], [132, 137, 122], [156, 162, 144],
+];
+const P_LUM_LEAF: Ramp = [
+  [58, 60, 54], [78, 81, 72], [100, 104, 92], [124, 129, 114], [150, 156, 138],
+];
+
+/** ТРАВА СВЕРХУ (grayscale): та же рукописная структура, без цвета. */
+function grassTopLum(): TileArt {
+  const ctx = new Ctx(0.5);
+  const rnd = mulberry32(0x6A55);
+  const n1 = makeNoise(0x2233, 4);
+  const n2 = makeNoise(0x4455, 7);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      const v = n1(x, y) * 0.7 + n2(x, y) * 0.3;
+      const t = 0.40 + v * 0.34 + (x / T) * 0.04;
+      ctx.set(x, y, ramp(P_LUM_GRASS, t), 0.5 + (v - 0.5) * 0.08);
+    }
+  }
+  // кластеры травинок — только светлые кончики
+  for (let c = 0; c < 7; c++) {
+    const cx = Math.floor(rnd() * T);
+    const cy = Math.floor(rnd() * T);
+    const nBlades = 3 + Math.floor(rnd() * 4);
+    for (let i = 0; i < nBlades; i++) {
+      const x = (cx + Math.floor(rnd() * 7) - 3 + T) % T;
+      const y0 = (cy + Math.floor(rnd() * 7) - 3 + T) % T;
+      const len = 2 + Math.floor(rnd() * 2);
+      const yy = (y0 - (len - 1) + T) % T;
+      ctx.set(x, yy, ramp(P_LUM_GRASS, 0.92), 0.52);
+    }
+  }
+  return ctx.out();
+}
+
+/** ТРАВА СБОКУ (grayscale): земля остаётся цветной, зелёная бахрома — серая. */
+function grassSideLum(): TileArt {
+  const ctx = dirtCtx();
+  const rnd = mulberry32(0x5D33);
+  // МАСКА ТИНТА в альфа-канале: у непрозрачных блоков альфа не используется
+  // для прозрачности, поэтому она свободна. Тинт красит только те пиксели,
+  // где альфа = 255. Без этого биомный цвет залил бы и землю под травой.
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) ctx.rgba[(y * T + x) * 4 + 3] = 0;
+  }
+  const n = makeNoise(0x3C21, 5);
+  for (let x = 0; x < T; x++) {
+    const depth = 4 + Math.floor(n(x, 0) * 6);
+    for (let y = 0; y <= depth; y++) {
+      const t = 0.55 + (1 - y / Math.max(1, depth)) * 0.32 - rnd() * 0.12;
+      ctx.set(x, y, ramp(P_LUM_GRASS, t), 0.55);
+    }
+    // рваный свисающий зубец
+    if (rnd() > 0.55) ctx.set(x, depth + 1, ramp(P_LUM_GRASS, 0.5), 0.5);
+  }
+  return ctx.out();
+}
+
+/**
+ * ЛИСТВА CUTOUT (grayscale). Ключевые требования:
+ *  - АЛЬФА, а не тёмный пиксель: дырки обязаны быть прозрачными, иначе
+ *    крона не просвечивает и мы возвращаемся к кубу.
+ *  - Дырки КРУПНЫЕ (2×2 и больше): мелкая дыра в 1 px на дистанции кипит.
+ *  - Непрозрачно 75–85 %: крона читается массой, дырки — крапины, не решето.
+ */
+function leavesLum(seed: number): TileArt {
+  const ctx = new Ctx(0.5);
+  const rnd = mulberry32(seed);
+  const n = makeNoise(seed ^ 0x77, 7);
+
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      const v = n(x, y);
+      const t = 0.18 + Math.round(v * 4) / 4 * 0.74;
+      ctx.set(x, y, ramp(P_LUM_LEAF, t), 0.5 + (v - 0.5) * 0.12);
+    }
+  }
+
+  // Дырки: 4 круглых просвета радиусом 1.2..1.8 px → ~10 % площади.
+  // Тёмного ободка НЕТ: ободок вокруг дырки на дистанции читается как
+  // грязное пятно. Вместо него — светлый край листа (лист ловит свет).
+  // Мало дырок и НЕ по сетке: при 7 дырках в тайле повтор по блокам
+  // складывался в шахматный узор из тёмных квадратов — на дистанции крона
+  // читалась как сетка, а не как листва.
+  for (let i = 0; i < 4; i++) {
+    const px = (Math.floor(rnd() * T) + Math.floor(rnd() * 5)) % T;
+    const py = (Math.floor(rnd() * T) + Math.floor(rnd() * 5)) % T;
+    const r = 1.2 + rnd() * 0.6;
+    const ri = Math.ceil(r);
+    for (let dy = -ri; dy <= ri; dy++) {
+      for (let dx = -ri; dx <= ri; dx++) {
+        if (dx * dx + dy * dy > r * r) continue;
+        const x = (px + dx + T) % T;
+        const y = (py + dy + T) % T;
+        const o = (y * T + x) * 4;
+        ctx.rgba[o + 3] = 0; // прозрачно
+        ctx.height[y * T + x] = 0.05; // нормали: край дырки — провал
+      }
+    }
+    // светлый ободок по внешнему контуру дырки
+    for (let dy = -ri - 1; dy <= ri + 1; dy++) {
+      for (let dx = -ri - 1; dx <= ri + 1; dx++) {
+        const dd = dx * dx + dy * dy;
+        if (dd > (r + 1) * (r + 1) || dd <= r * r) continue;
+        const x = (px + dx + T) % T;
+        const y = (py + dy + T) % T;
+        ctx.set(x, y, ramp(P_LUM_LEAF, 0.98), 0.68);
+      }
+    }
+  }
+
+  // Ручные «листики»: короткие светлые штрихи по диагонали — фактура массы.
+  for (let i = 0; i < 26; i++) {
+    const x = Math.floor(rnd() * T);
+    const y = Math.floor(rnd() * T);
+    const t = 0.72 + rnd() * 0.26;
+    ctx.set(x, y, ramp(P_LUM_LEAF, t), 0.62);
+    if (rnd() > 0.45) ctx.set((x + 1) % T, y, ramp(P_LUM_LEAF, t * 0.9), 0.58);
+    if (rnd() > 0.6) ctx.set(x, (y + 1) % T, ramp(P_LUM_LEAF, t * 0.8), 0.56);
+  }
+  return ctx.out();
+}
+
+// ---------------------------------------------------------------------------
+// Б-4: КОРА ПО ПОРОДАМ
+// ---------------------------------------------------------------------------
+
+const P_OAK: Ramp = [[46, 33, 22], [64, 47, 32], [85, 64, 44], [107, 83, 58], [128, 102, 74]];
+const P_MAPLE: Ramp = [[52, 44, 36], [72, 62, 51], [93, 82, 68], [115, 103, 86], [137, 124, 105]];
+const P_ASH: Ramp = [[58, 56, 50], [79, 77, 69], [101, 99, 89], [124, 121, 110], [147, 144, 132]];
+const P_LINDEN: Ramp = [[44, 38, 30], [62, 54, 44], [82, 73, 60], [103, 92, 77], [124, 112, 95]];
+const P_PINE: Ramp = [[56, 34, 24], [78, 50, 34], [100, 68, 46], [122, 87, 60], [144, 107, 76]];
+
+/** Дуб: глубокие вертикальные борозды, грубая кора. */
+function barkOak(): TileArt {
+  const ctx = new Ctx(0.5);
+  const rnd = mulberry32(0x0A17);
+  const n = makeNoise(0x1A2B, 4);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      const v = n(x, y) * 0.6 + n(x * 2.2, y * 0.4) * 0.4;
+      ctx.set(x, y, ramp(P_OAK, 0.35 + v * 0.5), 0.45 + v * 0.3);
+    }
+  }
+  // борозды: ломаные вертикальные линии
+  for (let i = 0; i < 6; i++) {
+    let x = Math.floor(rnd() * T);
+    for (let y = 0; y < T; y++) {
+      ctx.set(x, y, ramp(P_OAK, 0.02), 0.12);
+      if (rnd() > 0.7) x = (x + (rnd() > 0.5 ? 1 : -1) + T) % T;
+    }
+  }
+  return ctx.out();
+}
+
+/** Клён: гладкая кора, редкие тонкие штрихи — почти «кожа». */
+function barkMaple(): TileArt {
+  const ctx = new Ctx(0.5);
+  const rnd = mulberry32(0x0B28);
+  const n = makeNoise(0x2B3C, 3);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      const v = n(x, y * 0.5) * 0.7 + 0.15;
+      ctx.set(x, y, ramp(P_MAPLE, v), 0.5 + v * 0.1);
+    }
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = Math.floor(rnd() * T);
+    const y = Math.floor(rnd() * T);
+    const len = 2 + Math.floor(rnd() * 4);
+    for (let k = 0; k < len; k++) ctx.set(x, (y + k) % T, ramp(P_MAPLE, 0.15), 0.35);
+  }
+  return ctx.out();
+}
+
+/** Ясень: ровные продольные волокна, светлая кора. */
+function barkAsh(): TileArt {
+  const ctx = new Ctx(0.5);
+  const n = makeNoise(0x3C4D, 6);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      // волокно: значение зависит в основном от X (вертикальные полосы)
+      const v = n(x * 3.1, y * 0.25) * 0.6 + 0.2;
+      ctx.set(x, y, ramp(P_ASH, v), 0.5 + v * 0.15);
+    }
+  }
+  return ctx.out();
+}
+
+/**
+ * Берёза: БЕЛАЯ кора с чёрными чёлками. Самый узнаваемый силуэт в лесу —
+ * на него и делаем ставку: белый ствол читается с любой дистанции.
+ */
+function barkBirch(): TileArt {
+  // База: светлая, почти белая, с холодком
+  const P_BIRCH: Ramp = [[176, 178, 172], [200, 202, 196], [218, 220, 214], [232, 234, 229], [243, 245, 240]];
+  const ctx = new Ctx(0.55);
+  const rnd = mulberry32(0x0C39);
+  const n = makeNoise(0x4D5E, 5);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      const v = n(x, y) * 0.5 + 0.35;
+      ctx.set(x, y, ramp(P_BIRCH, v), 0.55 + v * 0.1);
+    }
+  }
+  // Чёлки: короткие горизонтальные чёрные штрихи с рваным краем.
+  const P_DARK: Ramp = [[26, 24, 22], [40, 38, 35], [54, 51, 47]];
+  for (let i = 0; i < 16; i++) {
+    const x = Math.floor(rnd() * T);
+    const y = Math.floor(rnd() * T);
+    const len = 2 + Math.floor(rnd() * 5);
+    for (let k = 0; k < len; k++) {
+      const xx = (x + k) % T;
+      ctx.set(xx, y, ramp(P_DARK, rnd() * 0.6), 0.4);
+      if (rnd() > 0.6) ctx.set(xx, (y + 1) % T, ramp(P_DARK, rnd() * 0.5), 0.42);
+    }
+  }
+  // вертикальная «тень» — ствол не плоский
+  for (let y = 0; y < T; y++) {
+    const x = Math.floor(T * 0.68 + Math.sin(y * 0.3) * 1.5);
+    ctx.set(x, y, ramp(P_BIRCH, 0.25), 0.4);
+  }
+  return ctx.out();
+}
+
+/** Липа: мелкая сетчатая кора, мягкие тона. */
+function barkLinden(): TileArt {
+  const ctx = new Ctx(0.5);
+  const n = makeNoise(0x5E6F, 5);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      const v = n(x, y) * 0.45 + 0.25;
+      // редкие горизонтальные перетяжки
+      const band = Math.sin(y * 1.1) > 0.86 ? -0.2 : 0;
+      ctx.set(x, y, ramp(P_LINDEN, v + band), 0.5 + v * 0.2);
+    }
+  }
+  return ctx.out();
+}
+
+/** Сосна: пластины коры с тёмными разломами, тёплая красноватая. */
+function barkPine(): TileArt {
+  const ctx = new Ctx(0.5);
+  const rnd = mulberry32(0x0D4A);
+  const n = makeNoise(0x6F70, 4);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      // крупные пластины: value-noise с резким контрастом
+      const v = n(x, y * 0.6);
+      const plate = Math.abs(v - 0.5) * 2;
+      ctx.set(x, y, ramp(P_PINE, 0.15 + plate * 0.8), 0.3 + plate * 0.6);
+    }
+  }
+  // разломы между пластинами
+  for (let i = 0; i < 7; i++) {
+    let x = Math.floor(rnd() * T);
+    let y = Math.floor(rnd() * T);
+    for (let k = 0; k < 8; k++) {
+      ctx.set(x, y, ramp(P_PINE, 0.0), 0.1);
+      if (rnd() > 0.5) x = (x + 1) % T; else y = (y + 1) % T;
+    }
+  }
+  return ctx.out();
+}
+
 export const PAINTERS: Record<string, () => TileArt> = {
   stone,
   cobble,
   gravel,
   dirt,
-  grass_top: grassTop,
-  grass_side: grassSide,
+  grass_top: grassTopLum,
+  grass_side: grassSideLum,
   sand,
   planks,
   log_side: logSide,
   log_top: logTop,
-  leaves,
+  leaves: () => leavesLum(0x1EA5),
+  leaves_oak: () => leavesLum(0x1EA5),
+  leaves_maple: () => leavesLum(0x2EA5),
+  leaves_ash: () => leavesLum(0x3EA5),
+  leaves_birch: () => leavesLum(0x4EA5),
+  leaves_linden: () => leavesLum(0x5EA5),
+  leaves_pine: () => leavesLum(0x6EA5),
+  bark_oak: barkOak,
+  bark_maple: barkMaple,
+  bark_ash: barkAsh,
+  bark_birch: barkBirch,
+  bark_linden: barkLinden,
+  bark_pine: barkPine,
   brick,
   glowrock,
   water,
@@ -746,6 +1038,18 @@ export const NORMAL_STRENGTH: Record<string, number> = {
   log_side: 2.2,
   log_top: 1.1,
   leaves: 1.3,
+  leaves_oak: 1.1,
+  leaves_maple: 1.1,
+  leaves_ash: 1.1,
+  leaves_birch: 0.9,
+  leaves_linden: 1.2,
+  leaves_pine: 1.35,
+  bark_oak: 2.4,
+  bark_maple: 1.2,
+  bark_ash: 1.5,
+  bark_birch: 1.0,
+  bark_linden: 1.3,
+  bark_pine: 2.6,
   brick: 1.3,
   glowrock: 1.6,
   water: 0.2,
@@ -765,6 +1069,18 @@ export const ROUGHNESS: Record<string, { base: number; amp: number }> = {
   log_side: { base: 0.80, amp: 0.10 },
   log_top: { base: 0.78, amp: 0.08 },
   leaves: { base: 0.75, amp: 0.10 },
+  leaves_oak: { base: 0.78, amp: 0.10 },
+  leaves_maple: { base: 0.76, amp: 0.10 },
+  leaves_ash: { base: 0.74, amp: 0.10 },
+  leaves_birch: { base: 0.80, amp: 0.08 },
+  leaves_linden: { base: 0.77, amp: 0.09 },
+  leaves_pine: { base: 0.82, amp: 0.12 },
+  bark_oak: { base: 0.88, amp: 0.12 },
+  bark_maple: { base: 0.70, amp: 0.08 },
+  bark_ash: { base: 0.76, amp: 0.08 },
+  bark_birch: { base: 0.66, amp: 0.06 },
+  bark_linden: { base: 0.80, amp: 0.09 },
+  bark_pine: { base: 0.90, amp: 0.14 },
   brick: { base: 0.88, amp: 0.06 },
   glowrock: { base: 0.35, amp: 0.08 },
   water: { base: 0.06, amp: 0.0 },

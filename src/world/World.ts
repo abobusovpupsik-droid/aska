@@ -3,11 +3,21 @@ import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
 import { Chunk } from './Chunk';
-import { arraysToGeometry, buildSliceArrays, buildFluidArrays, type AtlasUvFn } from './Mesher';
+import { arraysToGeometry, buildSliceArrays, buildFluidArrays, buildLeavesArrays, type AtlasUvFn, type ChunkArrays, type CrownInfo } from './Mesher';
 import { BlockId } from './BlockRegistry';
 import type { WorkerEdit } from '../worker/terrain.worker';
 import { createPaddedVolume } from './PaddedVolume';
 import { createLightingUniforms, type LightingUniforms } from '../engine/lighting';
+import { createWindUniforms, WIND_GLSL, type WindUniforms } from '../engine/wind';
+import { forEachTree } from './trees';
+import { biomeTintGlsl } from './biomes';
+
+/**
+ * Мягкость нормалей листвы: доля нормали ГРАНИ в смешанной нормали.
+ * 0.2 = 80 % объёмной (крона светится как масса) + 20 % грани (силуэт
+ * не мылится). Та же цифра, что для флоры — одна ручка на всю зелень.
+ */
+const LEAF_NORMAL_MIX = { value: 0.2 };
 
 export interface WorldOptions {
   /** Атлас <CanvasTexture> для материала (albedo, sRGB) */
@@ -27,6 +37,16 @@ export interface WorldOptions {
   seed?: number;
   /** Общие uniform'ы освещения (солнце/луна/туман/тени) — создаёт Game */
   lightingUniforms?: LightingUniforms;
+  /** Общие uniform'ы ветра (трава/листва/облака) — создаёт Game */
+  windUniforms?: WindUniforms;
+  /** 0 — волосы листвы стоят (диагностика), 1 — качаются */
+  windEnabled?: boolean;
+  /** 0 — тинт биома выключен (диагностика), 1 — включён */
+  biomeTint?: boolean;
+  /** Высота грунта (для центров крон при ремешинге). По умолчанию — из fallback */
+  heightAt?: (x: number, z: number) => number;
+  /** Уровень моря — пляжный песок в тинте */
+  seaLevel?: number;
 }
 
 /**
@@ -59,6 +79,14 @@ export class World {
   readonly matDebug = { value: 0 };
   /** Полупрозрачный материал воды (ocean/lakes/rivers). Отдельный проход после непрозрачного мира */
   private waterMaterial: THREE.MeshStandardMaterial;
+  /** Второй материал: листва (cutout, DoubleSide) — отдельный проход после непрозрачного */
+  private leavesMaterial: THREE.MeshStandardMaterial;
+  /** Общие uniform'ы ветра */
+  readonly wind: WindUniforms;
+  readonly windEnabled = { value: 1 };
+  readonly tintEnabled = { value: 1 };
+  /** Уровень моря — нужен тинту, чтобы пляж был песком */
+  readonly seaLevelUniform = { value: 14 };
 
   /** Показать/скрыть ВСЮ воксельную воду (материал общий для всех fluid-мешей).
    *  Используется препассом рефракции: воксельная вода не должна писаться
@@ -71,6 +99,8 @@ export class World {
   private atlasUv: AtlasUvFn;
   private fallback: (wx: number, wy: number, wz: number) => number;
   private seed: number;
+  private heightAt: (x: number, z: number) => number;
+  private seaLevel: number;
 
   /** Лог правок игрока (мировые координаты) */
   readonly editLog = new Map<string, number>();
@@ -79,7 +109,21 @@ export class World {
     this.atlasUv = options.atlasUv;
     this.fallback = options.fallback;
     this.seed = options.seed ?? SEED;
+    // Высота грунта: нужна только для пересчёта центров крон при ремешинге.
+    // Если не передали — считаем рельеф по высоте первого непрозрачного блока.
+    this.heightAt =
+      options.heightAt ??
+      ((x, z) => {
+        for (let y = 60; y > -1; y--) {
+          if (this.fallback(x, y, z) !== 0) return y;
+        }
+        return 0;
+      });
+    this.seaLevel = options.seaLevel ?? 14;
     this.lighting = options.lightingUniforms ?? createLightingUniforms();
+    this.wind = options.windUniforms ?? createWindUniforms();
+    this.windEnabled.value = options.windEnabled === false ? 0 : 1;
+    this.tintEnabled.value = options.biomeTint === false ? 0 : 1;
     this.pbrNormal = options.atlasNormal ?? null;
     this.pbrRough = options.atlasRough ?? null;
     const L = this.lighting;
@@ -101,6 +145,34 @@ export class World {
     });
     this.waterMaterial.fog = false;
 
+    /**
+     * ЛИСТВА (Б-4): cutout, а не куб.
+     *
+     * alphaTest отбрасывает фрагменты с alpha < 0.5: листва становится
+     * «дырявой», сквозь неё видно небо. Прозрачный блендинг здесь был бы
+     * ошибкой — взаимное перекрытие листьев сортировалось бы случайно.
+     *
+     * depthWrite: true — в отличие от флоры! Здесь это корректно: листва
+     * непрозрачна после отсечения и пишет глубину. Проблема флоры была не в
+     * depthWrite как таковом, а в том, что SSGI восстанавливал геометрию из
+     * глубины без согласованных нормалей. Листва нормали ОБЯЗАНА писать
+     * (aLeafNormal) — иначе вернётся та же чёрная каша.
+     *
+     * DoubleSide обязателен: сквозь дырки видны изнанки листьев с обратной
+     * стороны кроны. Без него крона просвечивает насквозь до неба.
+     */
+    this.leavesMaterial = new THREE.MeshStandardMaterial({
+      map: options.atlasTexture,
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.0,
+      alphaTest: 0.5,
+      transparent: false,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+    });
+    this.leavesMaterial.fog = false;
+
     this.material.fog = false; // туман — аналитически в шейдере (см. ниже)
     // Инъекция гибридного освещения (ASKA, Подшаг А):
     //  прямой свет  = солнце/луна × N·L × теневой каскад × skyVis(запечён)
@@ -110,26 +182,78 @@ export class World {
     // Стандартный цикл света three не используется (lights_fragment_begin пуст),
     // иначе его PCF-вызовы от каскадных теневых карт тратили бы 18 текстурных
     // тапов на фрагмент впустую.
-    this.material.onBeforeCompile = (shader) => {
+    // Инжектор общий для непрозрачного мира и листвы: у листвы свой материал,
+    // но шейдер должен быть ТЕМ ЖЕ — иначе листва выпадет из общей атмосферы
+    // (туман, тинт, транслюценция) и будет читаться как наклейка.
+    const injectWorldShader = (
+      mat: THREE.MeshStandardMaterial,
+      opts: { leavesOnly: boolean },
+    ): void => {
+    mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, L);
       shader.uniforms.uNormalMap = { value: this.pbrNormal };
       shader.uniforms.uRoughMap = { value: this.pbrRough };
       shader.uniforms.uNormalStrength = this.normalStrength;
       shader.uniforms.uPbrEnabled = this.pbrMode;
       shader.uniforms.uMatDebug = this.matDebug;
+      Object.assign(shader.uniforms, this.wind);
+      shader.uniforms.uWindEnabled = this.windEnabled;
+      // У листвы материала своя копия униформы: 0.2 — мягкость, 0 — нет mix
+      shader.uniforms.uLeafNormalMix = opts.leavesOnly ? LEAF_NORMAL_MIX : { value: 0 };
+      shader.uniforms.uBiomeTintEnabled = this.tintEnabled;
+      shader.uniforms.uBiomeSeed = { value: this.seed };
+      shader.uniforms.uSeaLevel = this.seaLevelUniform;
+
 
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
 attribute vec2 aLight;
+attribute float aWind;      // 0..1 — высота точки вдоль растения
+attribute vec3 aLeafNormal; // объёмная нормаль листвы (от центра кроны)
+attribute float aFlutter;   // 1 у листвы, 0 у прочего
+attribute float aTintable;  // 1 — цвет берётся из биома
 varying vec2 vLight;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
-varying vec2 vTileUv;`)
+varying vec3 vLeafNormalW;
+varying float vWindH;
+varying float vFlutter;
+varying float vTintable;
+varying vec2 vTileUv;
+${WIND_GLSL}
+uniform float uWindEnabled;
+uniform float uLeafNormalMix;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 vLight = aLight;
+vTileUv = uv;
+vWindH = aWind;
+vFlutter = aFlutter;
+vTintable = aTintable;
+// --- ВЕТЕР (Б-4) ---
+// Смещение считается в МИРОВЫХ координатах и до всякой модели-матрицы:
+// поле порывов одно на всю сцену, поэтому луг ложится волной.
+vec3 windBase = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vec2 windOff = vec2(0.0);
+if (uWindEnabled > 0.5 && aWind > 0.001) {
+  windOff = askaWindBend(windBase, aWind, uGrassAmp, 1.0);
+  transformed.xz += windOff;
+  // компенсация длины дуги: кончик опускается, растение не растягивается
+  transformed.y += askaArcDrop(windOff, max(1.0, aWind * 6.0));
+}
 vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-vNormalW = normalize(mat3(modelMatrix) * objectNormal);
-vTileUv = uv;`);
+// Нормаль: у листвы смешиваем объёмную (от центра кроны) с гранью.
+// uLeafNormalMix = 0.2 — 80 % объёма + 20 % грани: крона светится как масса,
+// но силуэт не мылится. Та же цифра «мягкости», что у флоры.
+vec3 nLocal = objectNormal;
+if (uLeafNormalMix > 0.001) {
+  nLocal = normalize(mix(normalize(aLeafNormal), objectNormal, uLeafNormalMix));
+}
+vLeafNormalW = normalize(mat3(modelMatrix) * normalize(aLeafNormal + vec3(0.0, 1e-5, 0.0)));
+vec3 nW = normalize(mat3(modelMatrix) * nLocal);
+if (uWindEnabled > 0.5 && aWind > 0.001) {
+  nW = askaTiltNormal(nW, windOff, max(1.0, aWind * 6.0));
+}
+vNormalW = nW;`);
 
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
@@ -155,8 +279,15 @@ uniform vec3 uGlowPos0; uniform vec3 uGlowPos1;
 uniform float uGlowIntensity0; uniform float uGlowIntensity1;
 uniform vec3 uGlowColor; uniform float uGlowDistance; uniform float uBlockGlowIntensity;
 uniform float uGlintEnabled; uniform float uGlintStrength; uniform float uGlintRoughness; uniform float uGlintF0;
+uniform float uLeafNormalMix; uniform float uBiomeTintEnabled;
+uniform float uBiomeSeed; uniform float uSeaLevel;
+varying float vTintable;
+varying vec3 vLeafNormalW;
+varying float vWindH;
+varying float vFlutter;
 
 ${PREETHAM_GLSL}
+${biomeTintGlsl()}
 ${HOSEK_GLSL}
 
 float askaIGN(vec2 p) {
@@ -220,6 +351,25 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   vec3 albedo = diffuseColor.rgb;
   float skyVis = clamp(vLight.x * 1.18, 0.0, 1.0);
 
+  // --- БИОМНЫЙ ТИНТ (Б-4) ---
+  // Тайлы травы и листвы теперь grayscale: цвет даёт биом.
+  // Один и тот же рисунок = изумрудный луг / олива / песок / снег.
+  if (uBiomeTintEnabled > 0.5 && vTintable > 0.5) {
+    // Маска в альфе тайла: у травы-сбоку альфа=255 только на зелёной бахроме,
+    // чтобы тинт не покрасил землю под ней. У листвы альфа=255 везде, где
+    // пиксель не отброшен cutout'ом, — то есть ровно на листьях.
+    float tintMask = step(0.5, texture2D(map, vTileUv).a);
+    vec3 tint = askaBiomeTint(vWorldPos, uBiomeSeed, uSeaLevel);
+    albedo *= mix(vec3(1.0), tint, tintMask);
+  }
+
+  // --- ИЗНАНКА ЛИСТВЫ ---
+  // DoubleSide: у изнанки нормаль смотрит от камеры, и без разворота
+  // вся обратная сторона кроны чёрная. gl_FrontFacing — штатный способ.
+  if (!gl_FrontFacing) {
+    n = -n;
+  }
+
   // --- Прямой свет ---
   float ndlSun = max(dot(n, uSunDir), 0.0);
   float ndlMoon = max(dot(n, uMoonDir), 0.0);
@@ -237,6 +387,18 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     float fade = 1.0 - smoothstep(uShadowMaxDistance * 0.55, uShadowMaxDistance, viewDist);
     shadow = mix(1.0, shadow, fade);
   }
+  // --- ТРАНСЛЮЦЕНЦИЯ ЛИСТВЫ ---
+  // Свет, прошедший сквозь лист. Самый сильный признак «листва живая»:
+  // на закате крона светится насквозь. Одно dot — почти бесплатно.
+  if (vFlutter > 0.5) {
+    vec3 backLightDir = -normalize(vLeafNormalW);
+    float trans = pow(clamp(dot(-n, uSunDir), 0.0, 1.0), 1.5);
+    directSun += uSunColor * uSunIntensity * trans * 0.42 * mix(0.3, 1.0, skyVis)
+                 * (0.6 + 0.4 * shadow);
+    // и мягкое свечение от неба — плотная крона не бывает чёрной
+    directSun += uSkyAmbient * 0.16 * clamp(dot(backLightDir, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
+  }
+
   // Небо (и его тень) не проникает под землю / в пещеру
   directSun *= mix(0.07, 1.0, skyVis);
   directMoon *= mix(0.55, 1.0, skyVis) * (0.45 + 0.55 * shadow); // лунный свет без своей карты теней
@@ -359,6 +521,13 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   }
 }`);
     };
+    }; // конец injectWorldShader
+
+    injectWorldShader(this.material, { leavesOnly: false });
+    injectWorldShader(this.leavesMaterial, { leavesOnly: true });
+    // Разные программы — иначе three переиспользует один кэш по типу материала
+    this.material.customProgramCacheKey = () => 'aska-world';
+    this.leavesMaterial.customProgramCacheKey = () => 'aska-leaves';
   }
 
   getSeed(): number {
@@ -465,16 +634,14 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       colors: Float32Array;
       uvs: Float32Array;
       light: Float32Array;
+      wind: Float32Array;
+      leafNormal: Float32Array;
+      flutter: Float32Array;
+      tintable: Float32Array;
       indices: Uint16Array | Uint32Array;
     } | null,
-    fluid: {
-      positions: Float32Array;
-      normals: Float32Array;
-      colors: Float32Array;
-      uvs: Float32Array;
-      light: Float32Array;
-      indices: Uint16Array | Uint32Array;
-    } | null = null,
+    fluid: ChunkArrays | null = null,
+    leaves: ChunkArrays | null = null,
   ): void {
     const key = `${cx},${cy},${cz}`;
     this.removeChunk(cx, cy, cz);
@@ -491,9 +658,16 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
         colors: arrays.colors,
         uvs: arrays.uvs,
         light: arrays.light,
+        wind: arrays.wind,
+        leafNormal: arrays.leafNormal,
+        flutter: arrays.flutter,
+        tintable: arrays.tintable,
         indices: arrays.indices,
       });
       this.attachMesh(key, geometry);
+    }
+    if (leaves) {
+      this.attachLeavesMesh(key, arraysToGeometry(leaves));
     }
     if (fluid) {
       const fluidGeometry = arraysToGeometry(fluid);
@@ -521,12 +695,18 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     for (const cy of [0, 1]) {
       const target = this.getChunk(cx, cy, cz);
       if (!target) continue;
-      const arrays = buildSliceArrays(volume, cy, this.atlasUv);
+      const crowns = this.crownsFor(cx, cz);
+      const arrays = buildSliceArrays(volume, cy, this.atlasUv, crowns);
       const fluid = buildFluidArrays(volume, cy, this.atlasUv);
+      const leaves = buildLeavesArrays(volume, cy, this.atlasUv, crowns);
       this.detachMesh(target.key);
       this.detachMesh(target.key + '#fluid');
+      this.detachMesh(target.key + '#leaves');
       if (arrays) {
         this.attachMesh(target.key, arraysToGeometry(arrays));
+      }
+      if (leaves) {
+        this.attachLeavesMesh(target.key, arraysToGeometry(leaves));
       }
       if (fluid) {
         this.attachFluidMesh(target.key, arraysToGeometry(fluid));
@@ -543,6 +723,49 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       old.geometry.dispose();
       this.meshes.delete(key);
     }
+  }
+
+  /**
+   * Листва: свой материал (alphaTest + DoubleSide), свой порядок отрисовки.
+   * renderOrder 1 — после непрозрачного мира (0), но до воды (2).
+   */
+  private attachLeavesMesh(key: string, geometry: THREE.BufferGeometry): void {
+    const mesh = new THREE.Mesh(geometry, this.leavesMaterial);
+    mesh.renderOrder = 1;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+    this.meshes.set(key + '#leaves', mesh);
+  }
+
+  /** Затопленность колонки: для отсева деревьев в воде достаточно уровня моря */
+  private waterLevelAt(x: number, z: number): number {
+    void x;
+    void z;
+    return this.seaLevel;
+  }
+
+  /** Центры крон вокруг чанка — для объёмных нормалей листвы */
+  private crownsFor(cx: number, cz: number): CrownInfo[] {
+    const S = CHUNK_SIZE;
+    const out: CrownInfo[] = [];
+    forEachTree(
+      cx * S, cz * S, cx * S + S, cz * S + S,
+      this.seed,
+      (x, z) => this.heightAt(x, z),
+      this.seaLevel,
+      (x, z) => this.waterLevelAt(x, z),
+      (t) => {
+        out.push({
+          x: t.x, z: t.z,
+          crownOffX: t.crownOffX, crownOffZ: t.crownOffZ,
+          crownCenterY: t.crownCenterY, crownR: t.crownR,
+          leaves: t.leaves,
+        });
+      },
+    );
+    return out;
   }
 
   private attachFluidMesh(key: string, geometry: THREE.BufferGeometry): void {
@@ -566,6 +789,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     const key = `${cx},${cy},${cz}`;
     this.detachMesh(key);
     this.detachMesh(key + '#fluid');
+    this.detachMesh(key + '#leaves');
     this.chunks.delete(key);
     if (this.emittersByChunk.delete(key)) this.emittersDirty = true;
   }

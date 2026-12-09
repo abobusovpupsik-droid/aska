@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { PREETHAM_GLSL } from './preetham.glsl';
 import { HOSEK_GLSL } from './hosekWilkie.glsl';
 import { LIGHTING } from './LightingConfig';
+import { CLOUDS_GLSL } from './clouds.glsl';
+import type { WindUniforms } from './wind';
 
 /**
  * Небесный купол ASKA (Свет v2, Подшаг Б-2):
@@ -20,6 +22,7 @@ import { LIGHTING } from './LightingConfig';
 export class SkyDome {
   readonly mesh: THREE.Mesh;
   private uniforms: Record<string, THREE.IUniform>;
+  private windUniforms: WindUniforms | null;
 
   constructor(lightingUniforms: {
     uSunDir: { value: THREE.Vector3 };
@@ -31,7 +34,8 @@ export class SkyDome {
     uNightFactor: { value: number };
     uSkyModel: { value: number };
     uHosek: { value: Float32Array };
-  }) {
+    uSkyAmbient?: { value: THREE.Color };
+  }, wind?: WindUniforms) {
     this.uniforms = {
       uSunDir: lightingUniforms.uSunDir,
       uMoonDir: lightingUniforms.uMoonDir,
@@ -46,10 +50,27 @@ export class SkyDome {
       uSunDiskIntensity: { value: LIGHTING.sky.sunDiskIntensity },
       uSkyModel: lightingUniforms.uSkyModel,
       uHosek: lightingUniforms.uHosek,
+      uSunIntensity: { value: 1.0 },
       uNightZenith: { value: new THREE.Color(LIGHTING.sky.nightZenith) },
       uNightHorizon: { value: new THREE.Color(LIGHTING.sky.nightHorizon) },
       uNightGround: { value: new THREE.Color(LIGHTING.sky.nightGround) },
+      // --- Облака (Б-4) ---
+      uCloudsEnabled: { value: 1 },
+      uCloudCoverage: { value: 0.52 },
+      uCloudDensity: { value: 1.0 },
+      uCloudBase: { value: 420 },
+      uCloudTop: { value: 980 },
+      uCloudSpeed: { value: 0.9 },
+      uCloudWind: { value: new THREE.Vector2(0.82, 0.57) },
+      uCloudTime: { value: 0 },
+      uCloudSteps: { value: 10 },
+      uCloudErosion: { value: 0.55 },
+      uCloudScale: { value: 0.0016 },
+      uSkyAmbient: lightingUniforms.uSkyAmbient ?? { value: new THREE.Color(0.4, 0.55, 0.8) },
+      // Ветер общий с травой: облака дрейфуют в ту же сторону
+      ...(wind ? { uWindDir: wind.uWindDir, uWindStrength: wind.uWindStrength } : {}),
     };
+    this.windUniforms = wind ?? null;
 
     const material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -83,6 +104,9 @@ export class SkyDome {
 
         ${PREETHAM_GLSL}
         ${HOSEK_GLSL}
+        ${CLOUDS_GLSL}
+        uniform float uSunIntensity;
+        uniform vec3 uSkyAmbient;
 
         float hash13(vec3 p) {
           p = fract(p * 443.8975);
@@ -138,6 +162,23 @@ export class SkyDome {
           // ============ СМЕШЕНИЕ ДЕНЬ/НОЧЬ ============
           vec3 col = mix(nightSky, daySky, uDayFactor);
 
+          // ============ ОБЛАКА (Б-4) ============
+          // Марш по слою вдоль луча. Цвет берётся из того же дня/ночи, что и
+          // небо, поэтому на закате облака окрашиваются автоматически —
+          // отдельного «закатного режима» нет.
+          if (uCloudsEnabled > 0.5 && h > 0.015) {
+            vec3 ro = cameraPosition;
+            // Солнце и небо — те же, что рисуют атмосферу
+            vec3 sunCol = uSunColor * uSunIntensity * mix(0.15, 1.0, uDayFactor);
+            vec3 amb = mix(uNightHorizon.rgb * 0.4, uSkyAmbient.rgb * 0.85 + uSunColor.rgb * uSunIntensity * 0.06, uDayFactor);
+            float jitter = hash13(vec3(gl_FragCoord.xy, uTime));
+            vec4 cl = askaCloudMarch(ro, d, uSunDir, sunCol, amb, jitter);
+            // Дымка у горизонта: дальние облака сливаются с атмосферой,
+            // иначе силуэт слоя обрывается резкой линией.
+            float fade = smoothstep(0.02, 0.28, h);
+            col = mix(col, cl.rgb, cl.a * fade);
+          }
+
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -150,9 +191,42 @@ export class SkyDome {
   }
 
   /** Следование за камерой + мерцание звёзд */
+  /** Качество облаков: 0 — выкл, 1 — низкое (CI/слабая GPU), 2 — высокое */
+  setCloudQuality(level: number): void {
+    if (level <= 0) {
+      this.uniforms.uCloudsEnabled.value = 0;
+      return;
+    }
+    this.uniforms.uCloudsEnabled.value = 1;
+    this.uniforms.uCloudSteps.value = level >= 2 ? 14 : 6;
+    this.uniforms.uCloudErosion.value = level >= 2 ? 0.55 : 0.38;
+  }
+
+  /** Подстройка формы облаков (в том числе из URL для отладки) */
+  setCloudTuning(t: { base?: number; top?: number; coverage?: number; density?: number; scale?: number }): void {
+    if (Number.isFinite(t.base)) this.uniforms.uCloudBase.value = t.base;
+    if (Number.isFinite(t.top)) this.uniforms.uCloudTop.value = t.top;
+    if (Number.isFinite(t.coverage)) this.uniforms.uCloudCoverage.value = t.coverage;
+    if (Number.isFinite(t.density)) this.uniforms.uCloudDensity.value = t.density;
+    if (Number.isFinite(t.scale)) this.uniforms.uCloudScale.value = t.scale;
+  }
+
   update(cameraPosition: THREE.Vector3, time: number): void {
     this.mesh.position.copy(cameraPosition);
     this.uniforms.uTime.value = time;
+    // Облака дрейфуют тем быстрее, чем сильнее ветер — тот же WindState.
+    this.uniforms.uCloudTime.value = time;
+    if (this.windUniforms) {
+      const w = this.windUniforms.uWindStrength.value;
+      this.uniforms.uCloudSpeed.value = 0.35 + w * 0.75;
+      const d = this.windUniforms.uWindDir.value;
+      (this.uniforms.uCloudWind.value as THREE.Vector2).set(d.x, d.y);
+    }
+  }
+
+  /** Прямой свет солнца — для освещения облаков (меняется в цикле суток) */
+  setSunIntensity(v: number): void {
+    this.uniforms.uSunIntensity.value = v;
   }
 
   dispose(): void {

@@ -25,7 +25,20 @@ export type TileName =
   | 'gravel'
   | 'glowrock'
   | 'water'
-  | 'leaves_sakura';
+  | 'leaves_sakura'
+  // --- Б-4: кора по породам + листва по породам (cutout) ---
+  | 'bark_oak'
+  | 'bark_maple'
+  | 'bark_ash'
+  | 'bark_birch'
+  | 'bark_linden'
+  | 'bark_pine'
+  | 'leaves_oak'
+  | 'leaves_maple'
+  | 'leaves_ash'
+  | 'leaves_birch'
+  | 'leaves_linden'
+  | 'leaves_pine';
 
 export const TILE_ORDER: TileName[] = [
   'grass_top',
@@ -42,7 +55,10 @@ export const TILE_ORDER: TileName[] = [
   'gravel',
   'glowrock', // новый тайл ВСЕГДА добавляем в конец — UV ранее созданных не сдвигаются
   'water',    // (жидкости, Подшаг Б-3)
-  'leaves_sakura', // (сакура, Б-3.5) — всегда в конец
+  'leaves_sakura', // (сакура, Б-3.5)
+  // Б-4: сначала все коры, потом вся листва — так проще сверять глазами
+  'bark_oak', 'bark_maple', 'bark_ash', 'bark_birch', 'bark_linden', 'bark_pine',
+  'leaves_oak', 'leaves_maple', 'leaves_ash', 'leaves_birch', 'leaves_linden', 'leaves_pine',
 ];
 
 export interface TileRect {
