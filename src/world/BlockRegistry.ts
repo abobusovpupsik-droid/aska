@@ -18,6 +18,7 @@ export const BlockId = {
   Gravel: 10,
   Glowrock: 11, // Светящийся камень — единственный источник света
   Water: 12,   // Вода: океаны/озёра/реки (Подшаг Б-3). Непрозрачна для света нет — sky проходит
+  LeavesSakura: 13, // Розовая листва сакуры (Б-3.5)
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -52,6 +53,7 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.Gravel]: { name: 'Gravel', ruName: 'Гравий', tiles: T('gravel', 'gravel'), opaque: true, light: 0 },
   [BlockId.Glowrock]: { name: 'Glowrock', ruName: 'Светящийся камень', tiles: T('glowrock', 'glowrock'), opaque: true, light: 15 },
   [BlockId.Water]: { name: 'Water', ruName: 'Вода', tiles: T('water', 'water'), opaque: false, light: 0 },
+  [BlockId.LeavesSakura]: { name: 'LeavesSakura', ruName: 'Листва сакуры', tiles: T('leaves_sakura', 'leaves_sakura'), opaque: false, light: 0 },
 };
 
 export const MAX_BLOCK_ID = 250;
@@ -77,7 +79,7 @@ export function isOpaque(id: number): boolean {
 }
 
 export function isLeaves(id: number): boolean {
-  return id === BlockId.Leaves;
+  return id === BlockId.Leaves || id === BlockId.LeavesSakura;
 }
 
 /** Собственная яркость света блока (seed для flood-fill) */

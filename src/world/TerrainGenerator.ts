@@ -1,5 +1,6 @@
 import { Simplex, hash2D } from './noise';
 import { BlockId } from './BlockRegistry';
+import { stampTrees } from './trees';
 import { CHUNK_SIZE, WORLD_HEIGHT } from '../utils/constants';
 
 /**
@@ -238,53 +239,46 @@ export class TerrainGenerator {
   }
 
   /** Является ли колонка стволом дерева (детерминированно по хешу) */
-  private treeAt(wx: number, wz: number): { baseY: number; isTrunk: boolean } | null {
-    // Редкая плотность: ~4% колонок
-    // Редкая плотность: ~0.8% колонок
-    const r = hash2D(wx, wz, this.seed ^ 0x9e3779b9);
-    if (r > 0.008) return null;
-    const h = this.groundHeightAt(wx, wz); // вырезанное русло — земля может быть ниже
-    if (h <= SEA_LEVEL + 2) return null; // не на пляже
-    if (this.waterLevelAt(wx, wz) >= h) return null; // колонка затоплена — дерева нет
-    return { baseY: h + 1, isTrunk: true };
-  }
-
-  /** Полный блок с учётом деревьев вокруг (крона мешает? нет — деревья не пересекаются по плотности хеша относительно редкие; проверяем 3×3 соседние колонки на кроны) */
+  /**
+   * Блок рельефа БЕЗ деревьев и без растительности.
+   *
+   * Раньше здесь на каждый воксель сканировалось 5×5 колонок соседей (поиск кроны):
+   * ~820k операций на чанк. Теперь деревья штампуются отдельным проходом
+   * (см. trees.ts → stampTrees), поэтому этот метод стал дешёвым и линейным.
+   *
+   * Имя сохранено: blockAt используется как fallback и при ремешинге на границах.
+   * Для полного мира (с деревьями) используйте blockAtWithTrees.
+   */
   blockAt(wx: number, wy: number, wz: number): number {
-    // 1) Свой ствол
-    const t = this.treeAt(wx, wz);
-    if (t && wy >= t.baseY && wy < t.baseY + 4) return BlockId.Log;
-
-    // 2) Крона: проверяем стволы в радиусе 2
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dz = -2; dz <= 2; dz++) {
-        if (dx === 0 && dz === 0) continue;
-        const tx = wx + dx;
-        const tz = wz + dz;
-        const tr = hash2D(tx, tz, this.seed ^ 0x9e3779b9);
-        if (tr > 0.008) continue;
-        const th = this.groundHeightAt(tx, tz);
-        if (th <= SEA_LEVEL + 2) continue;
-        if (this.waterLevelAt(tx, tz) >= th) continue; // затопленный ствол — кроны нет
-        const baseY = th + 1;
-        const crownCenterY = baseY + 4;
-        const dy = wy - crownCenterY;
-        if (Math.abs(dy) <= 1) {
-          const adx = Math.abs(dx);
-          const adz = Math.abs(dz);
-          // Углы кроны скругляем
-          if (adx === 2 && adz === 2) continue;
-          if (wy >= crownCenterY - 1 && wy <= crownCenterY && adx <= 2 && adz <= 2)
-            return BlockId.Leaves;
-        }
-        if (dy === 2 && dx === 0 && dz === 0) return BlockId.Leaves;
-      }
-    }
-
     return this.baseBlockAt(wx, wy, wz);
   }
 
-  /** Заполняет воксельный массив чанка (локальные 0..SIZE-1). Правки editLog применяются в вызывающем коде. */
+  /**
+   * Полный блок мира: рельеф + деревья. Дороже, поэтому используется ТОЛЬКО там,
+   * где нужна честная выборка одиночного блока (ремешинг границ), а не при
+   * пакетной генерации чанка.
+   */
+  blockAtWithTrees(wx: number, wy: number, wz: number): number {
+    const base = this.baseBlockAt(wx, wy, wz);
+    if (base !== BlockId.Air) return base;
+    // Быстрая отсечка: деревья есть только выше пляжа
+    const h = this.heightAt(wx, wz);
+    if (h <= SEA_LEVEL + 2) return base;
+    let result: number = BlockId.Air;
+    stampTrees(
+      wx, wz, wx + 1, wz + 1,
+      this.seed,
+      (x, z) => this.groundHeightAt(x, z),
+      SEA_LEVEL,
+      (x, z) => this.waterLevelAt(x, z),
+      (bx, by, bz, id) => {
+        if (bx === wx && by === wy && bz === wz) result = id;
+      },
+    );
+    return result === BlockId.Air ? base : result;
+  }
+
+  /** Заполняет воксельный массив чанка (локальные 0..SIZE-1): рельеф + деревья. */
   fillChunk(
     cx: number,
     cy: number,
@@ -295,6 +289,7 @@ export class TerrainGenerator {
     const originX = cx * SIZE;
     const originY = cy * CHUNK_SIZE;
     const originZ = cz * SIZE;
+    // 1) Рельеф — линейный проход, без деревьев
     for (let y = 0; y < CHUNK_SIZE; y++) {
       for (let z = 0; z < SIZE; z++) {
         for (let x = 0; x < SIZE; x++) {
@@ -302,10 +297,27 @@ export class TerrainGenerator {
           const wy = originY + y;
           const wz = originZ + z;
           out[x + SIZE * z + SIZE * SIZE * y] =
-            wy < WORLD_HEIGHT ? this.blockAt(wx, wy, wz) : BlockId.Air;
+            wy < WORLD_HEIGHT ? this.baseBlockAt(wx, wy, wz) : BlockId.Air;
         }
       }
     }
+    // 2) Деревья — отдельный проход, только те, что пересекают этот срез
+    stampTrees(
+      originX, originZ, originX + SIZE, originZ + SIZE,
+      this.seed,
+      (x, z) => this.groundHeightAt(x, z),
+      SEA_LEVEL,
+      (x, z) => this.waterLevelAt(x, z),
+      (wx, wy, wz, id) => {
+        const x = wx - originX;
+        const y = wy - originY;
+        const z = wz - originZ;
+        if (x < 0 || y < 0 || z < 0 || x >= SIZE || y >= CHUNK_SIZE || z >= SIZE) return;
+        // деревья не затирают рельеф, только воздух
+        const idx = x + SIZE * z + SIZE * SIZE * y;
+        if (out[idx] === BlockId.Air) out[idx] = id;
+      },
+    );
     return out;
   }
 }

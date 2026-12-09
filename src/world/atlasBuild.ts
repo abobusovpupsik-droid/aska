@@ -194,14 +194,24 @@ export function buildAtlases(): AtlasPixels {
     blit(rough, rTile, ox, oy, true);
   }
 
-  // Отмечаем занятые пиксели: тайл + его edge-replicate в зазор
+  // Отмечаем ТОЛЬКО реально записанные пиксели: сам тайл и его edge-replicate.
+  //
+  // Ловушка, стоившая полдня отладки: раньше здесь красился весь квадрат
+  // [ox-GAP, ox+TILE+GAP), включая УГЛЫ. Но blit пишет только «плюс» —
+  // верх/низ по ширине тайла и лево/право по его высоте, — углы остаются
+  // маджентой-маркером. fillEmpty видит их как «занятые» и разносит мадженту
+  // по всему пустому фону атласа: вертикальные полосы во всю высоту, которые
+  // визуально попадают в область тайлов. Отсюда и «звёздочки» на газоне.
   for (const name of TILE_ORDER) {
     const { ox, oy } = offs.get(name)!;
-    for (let y = oy - GAP + 1; y < oy + TILE + GAP - 1; y++) {
-      for (let x = ox - GAP + 1; x < ox + TILE + GAP - 1; x++) {
-        if (x < 0 || y < 0 || x >= ATLAS_SIZE || y >= ATLAS_SIZE) continue;
-        used[y * ATLAS_SIZE + x] = 1;
-      }
+    const mark = (x: number, y: number): void => {
+      if (x < 0 || y < 0 || x >= ATLAS_SIZE || y >= ATLAS_SIZE) return;
+      used[y * ATLAS_SIZE + x] = 1;
+    };
+    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) mark(ox + x, oy + y);
+    for (let g = 1; g < GAP; g++) {
+      for (let x = 0; x < TILE; x++) { mark(ox + x, oy - g); mark(ox + x, oy + TILE - 1 + g); }
+      for (let y = 0; y < TILE; y++) { mark(ox - g, oy + y); mark(ox + TILE - 1 + g, oy + y); }
     }
   }
   // Убираем пустой фон: мипы не должны подмешивать «ничего» в тайлы

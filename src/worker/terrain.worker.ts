@@ -82,7 +82,7 @@ function handleGenerate(req: GenerateRequest): void {
 
   // Колонна 34×66 с flood-fill светом (см. PaddedVolume.ts)
   const volume = createPaddedVolume({
-    fallback: (x, y, z) => gen.blockAt(x, y, z),
+    fallback: (x, y, z) => gen.blockAtWithTrees(x, y, z),
     edits,
     cx,
     cz,

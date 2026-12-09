@@ -145,7 +145,7 @@ export class Game {
       atlasNormal: this.atlas.normalMap,
       atlasRough: this.atlas.roughMap,
       atlasUv: tileUv,
-      fallback: (x, y, z) => this.terrain.blockAt(x, y, z),
+      fallback: (x, y, z) => this.terrain.blockAtWithTrees(x, y, z),
       seed: SEED,
       lightingUniforms: this.lighting,
     });
@@ -155,6 +155,8 @@ export class Game {
       const pbrParam = new URLSearchParams(window.location.search).get('pbr');
       const mode = pbrParam === null ? 2 : Math.max(0, Math.min(2, Number(pbrParam) || 0));
       this.world.pbrMode.value = mode;
+      const md = Number(params.get('matdebug'));
+      this.world.matDebug.value = Number.isFinite(md) ? md : 0;
       this.world.normalStrength.value = mode > 0 ? 1.0 : 0.0;
     }
 
@@ -204,9 +206,11 @@ export class Game {
       // Обзор с высоты на запад: закат над миром, без вмешательства крон
       cameraPose = { pos: [16, 50, 76], yaw: Math.PI / 2, pitch: -0.02 };
     } else if (shot === 'forest') {
-      // Низкий ракурс в листве — длинные утренние тени
+      // Низкий ракурс «в лесу»: камера на уровне глаз (1.7), а не на 8.5.
+      // Прежние 8.5 ставили камеру ВЫШЕ крон кустарника, и вниз открывалась
+      // не земля, а сплошная крыша листвы — она и читалась как «газон в звёздочках».
       const gy = Math.floor(this.terrain.heightAt(16, 62));
-      cameraPose = { pos: [16, gy + 8.5, 62], yaw: 0, pitch: -0.38 };
+      cameraPose = { pos: [16, gy + 1.7, 62], yaw: 0, pitch: -0.06 };
     } else if (shot === 'river') {
       // Восточное море: с западного берега на горы напротив, река спускается к воде
       cameraPose = { pos: [133, 22.5, 4], yaw: -1.25, pitch: -0.17 };

@@ -42,10 +42,14 @@ export class TextureAtlas {
     const toTex = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
       const t = new THREE.CanvasTexture(canvas);
       t.flipY = false; // v=0 — верх canvas (v0 рисуем как top)
-      t.magFilter = THREE.NearestFilter;              // вблизи — пиксель-арт
-      t.minFilter = THREE.LinearMipmapLinearFilter;   // вдали — без крапа
-      t.generateMipmaps = true;
-      t.anisotropy = 8;                               // косые поверхности (склоны)
+      // Мипы здесь — зло: атлас 512px, тайл 32px. На дистанции тайл попадает в мип,
+      // где он усреднён в одно пятно, и на газоне проступают «кляксы» от рисунка
+      // травы. Пиксель-арт принципиально живёт без мипов: хрустящий тексель везде.
+      // Дальний план гасит Height Fog, а не мыло.
+      t.magFilter = THREE.NearestFilter;
+      t.minFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      t.anisotropy = 1;
       t.wrapS = THREE.ClampToEdgeWrapping;
       t.wrapT = THREE.ClampToEdgeWrapping;
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;

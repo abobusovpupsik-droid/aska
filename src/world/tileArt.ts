@@ -133,6 +133,8 @@ const P_PLANK: Ramp = [[92, 65, 38], [116, 83, 50], [139, 102, 64], [159, 120, 7
 const P_LOG: Ramp = [[60, 41, 26], [80, 55, 34], [100, 71, 44], [120, 87, 56], [139, 104, 70]];
 const P_LOGTOP: Ramp = [[106, 77, 48], [128, 95, 60], [146, 111, 72], [162, 127, 86], [177, 143, 102]];
 const P_LEAVES: Ramp = [[28, 59, 26], [43, 83, 34], [61, 109, 44], [80, 135, 56], [102, 161, 72]];
+/** Сакура: розовая листва — тёплая, не кислотная */
+const P_SAKURA: Ramp = [[132, 78, 92], [168, 104, 118], [201, 136, 148], [226, 168, 176], [245, 205, 210]];
 const P_BRICK: Ramp = [[134, 56, 42], [156, 70, 52], [174, 86, 64], [190, 104, 80], [205, 124, 98]];
 const P_MORTAR: Ramp = [[132, 126, 114], [146, 140, 127], [158, 152, 138]];
 const P_GLOW: Ramp = [[68, 52, 36], [102, 76, 46], [141, 102, 60], [188, 144, 82], [238, 198, 118], [255, 236, 172]];
@@ -322,14 +324,10 @@ function grassTop(): TileArt {
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
       const v = n1(x, y) * 0.7 + n2(x, y) * 0.3;
-      // 3 выраженные ступени: тёмная дернина / основной ковёр / освещённая трава
-      let t: number;
-      if (v < 0.4) t = 0.22;
-      else if (v < 0.62) t = 0.45;
-      else t = 0.7;
-      // ровный, слегка желтоватый «наклон» — трава не бывает идеально плоской
-      t += (x / T) * 0.05;
-      ctx.set(x, y, ramp(P_GRASS, t), 0.5 + (v - 0.5) * 0.1);
+      // Мягкий диапазон вместо трёх жёстких ступеней: ступени на дистанции
+      // читались как тёмные «галочки» на газоне. Трава — приоритет мягкости.
+      const t = 0.40 + v * 0.34 + (x / T) * 0.04;
+      ctx.set(x, y, ramp(P_GRASS, t), 0.5 + (v - 0.5) * 0.08);
     }
   }
 
@@ -344,9 +342,9 @@ function grassTop(): TileArt {
       const len = 2 + Math.floor(rnd() * 2);
       for (let k = 0; k < len; k++) {
         const yy = (y0 - k + T) % T;
-        // кончик светлый, основание в тон ковра (мягкость — приоритет)
-        const t = k === len - 1 ? 0.95 : 0.62;
-        ctx.set(x, yy, ramp(P_GRASS, t), 0.52);
+        // только СВЕТЛЫЕ кончики: тёмные основания читались как крап
+        if (k !== len - 1) continue;
+        ctx.set(x, yy, ramp(P_GRASS, 0.92), 0.52);
       }
     }
   }
@@ -594,6 +592,39 @@ function leaves(): TileArt {
   return ctx.out();
 }
 
+/** ЛИСТВА САКУРЫ: та же структура, что у листвы, но розовая палитра. */
+function leavesSakura(): TileArt {
+  const ctx = new Ctx(0.5);
+  const rnd = mulberry32(0x5A4B);
+  const n = makeNoise(0x33BB, 6);
+  for (let y = 0; y < T; y++) {
+    for (let x = 0; x < T; x++) {
+      const v = n(x, y);
+      const t = 0.2 + Math.round(v * 4) / 4 * 0.72;
+      ctx.set(x, y, ramp(P_SAKURA, t), 0.5 + (v - 0.5) * 0.3);
+    }
+  }
+  // просветы с рваным краем — как у обычной листвы, но светлее ободок
+  for (let i = 0; i < 8; i++) {
+    const px = Math.floor(rnd() * T), py = Math.floor(rnd() * T);
+    const r = 1 + Math.floor(rnd() * 2);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r * r) continue;
+        ctx.set((px + dx + T) % T, (py + dy + T) % T, ramp(P_SAKURA, 0.0), 0.16);
+      }
+    }
+    for (let dy = -r - 1; dy <= r + 1; dy++) {
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        const dd = dx * dx + dy * dy;
+        if (dd > (r + 1) * (r + 1) || dd <= r * r) continue;
+        ctx.set((px + dx + T) % T, (py + dy + T) % T, ramp(P_SAKURA, 0.98), 0.62);
+      }
+    }
+  }
+  return ctx.out();
+}
+
 /** КИРПИЧ: 2×4 кладка со сдвигом, выгоревшие кирпичи, неровный шов. */
 function brick(): TileArt {
   const ctx = new Ctx(0.6);
@@ -699,6 +730,7 @@ export const PAINTERS: Record<string, () => TileArt> = {
   brick,
   glowrock,
   water,
+  leaves_sakura: leavesSakura,
 };
 
 /** Сила рельефа для normal-map, по материалу. Трава почти плоская (мягкость), камень рельефный. */
@@ -717,6 +749,7 @@ export const NORMAL_STRENGTH: Record<string, number> = {
   brick: 1.3,
   glowrock: 1.6,
   water: 0.2,
+  leaves_sakura: 1.3,
 };
 
 /** Базовая шероховатость по материалу + модуляция от высоты. */
@@ -735,4 +768,5 @@ export const ROUGHNESS: Record<string, { base: number; amp: number }> = {
   brick: { base: 0.88, amp: 0.06 },
   glowrock: { base: 0.35, amp: 0.08 },
   water: { base: 0.06, amp: 0.0 },
+  leaves_sakura: { base: 0.75, amp: 0.10 },
 };

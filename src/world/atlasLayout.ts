@@ -24,7 +24,8 @@ export type TileName =
   | 'brick'
   | 'gravel'
   | 'glowrock'
-  | 'water';
+  | 'water'
+  | 'leaves_sakura';
 
 export const TILE_ORDER: TileName[] = [
   'grass_top',
@@ -41,6 +42,7 @@ export const TILE_ORDER: TileName[] = [
   'gravel',
   'glowrock', // новый тайл ВСЕГДА добавляем в конец — UV ранее созданных не сдвигаются
   'water',    // (жидкости, Подшаг Б-3)
+  'leaves_sakura', // (сакура, Б-3.5) — всегда в конец
 ];
 
 export interface TileRect {

@@ -56,6 +56,7 @@ export class World {
   readonly normalStrength = { value: 1.0 };
   /** 0 — плоский шейдинг, 1 — только нормали, 2 — нормали + roughness из карт */
   readonly pbrMode = { value: 0 };
+  readonly matDebug = { value: 0 };
   /** Полупрозрачный материал воды (ocean/lakes/rivers). Отдельный проход после непрозрачного мира */
   private waterMaterial: THREE.MeshStandardMaterial;
 
@@ -115,6 +116,7 @@ export class World {
       shader.uniforms.uRoughMap = { value: this.pbrRough };
       shader.uniforms.uNormalStrength = this.normalStrength;
       shader.uniforms.uPbrEnabled = this.pbrMode;
+      shader.uniforms.uMatDebug = this.matDebug;
 
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
@@ -136,7 +138,7 @@ varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec2 vTileUv;
 uniform sampler2D uNormalMap; uniform sampler2D uRoughMap;
-uniform float uNormalStrength; uniform float uPbrEnabled;
+uniform float uNormalStrength; uniform float uPbrEnabled; uniform float uMatDebug;
 uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunIntensity;
 uniform vec3 uMoonDir; uniform vec3 uMoonColor; uniform float uMoonIntensity;
 uniform float uNightFactor; uniform float uDayFactor;
@@ -316,7 +318,45 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   float heightFactor = clamp(exp(-(vWorldPos.y - uFogBaseY) / uFogHeight), uFogMin, 1.0);
   float transmit = exp(-uFogBeta * dist * heightFactor);
   vec3 airF = air * mix(0.25, 1.0, heightFactor);
-  gl_FragColor.rgb = gl_FragColor.rgb * transmit + airF * (1.0 - transmit);
+  if (uMatDebug > 0.5) {
+    // === ПРИБОР ?matdebug ===
+    // Ставим ТОЛЬКО здесь: всё, что выше, three перезаписывает в
+    // <opaque_fragment>. Это последняя точка, где цвет ещё наш.
+    //  1 — чистое альбедо (что реально лежит в атласе, без света/тумана)
+    //  2 — карта тайлов (какой тайл даёт пятно)
+    if (uMatDebug < 1.5) {
+      // 1 — альбедо × вершинный цвет (как в игре, но без света)
+      gl_FragColor = vec4(diffuseColor.rgb, 1.0);
+    } else if (uMatDebug < 2.5) {
+      // 3 — ТОЛЬКО текстура, без вершинных цветов/AO
+      gl_FragColor = vec4(texture2D(map, vTileUv).rgb, 1.0);
+    } else if (uMatDebug < 3.5) {
+      // 4 — UV как цвет: R = u*255, G = v*255. Читается прямо с картинки.
+      gl_FragColor = vec4(vTileUv, 0.0, 1.0);
+    } else {
+      vec2 tp = vTileUv * 512.0 / 36.0;
+      float id = floor(tp.x) + floor(tp.y) * floor(512.0 / 36.0);
+      vec3 dbg;
+      if (id < 0.5)       dbg = vec3(1.0, 1.0, 1.0);    // 0 grass_top — БЕЛЫЙ
+      else if (id < 1.5)  dbg = vec3(0.4, 1.0, 0.2);    // 1 grass_side
+      else if (id < 2.5)  dbg = vec3(0.6, 0.30, 0.05);  // 2 dirt
+      else if (id < 3.5)  dbg = vec3(0.5, 0.5, 0.5);    // 3 stone
+      else if (id < 4.5)  dbg = vec3(1.0, 0.95, 0.5);   // 4 sand
+      else if (id < 5.5)  dbg = vec3(0.9, 0.6, 0.2);    // 5 planks
+      else if (id < 6.5)  dbg = vec3(0.35, 0.18, 0.05); // 6 log_side
+      else if (id < 7.5)  dbg = vec3(0.55, 0.35, 0.12); // 7 log_top
+      else if (id < 8.5)  dbg = vec3(0.0, 0.6, 0.0);    // 8 leaves
+      else if (id < 9.5)  dbg = vec3(0.45, 0.45, 0.55); // 9 cobble
+      else if (id < 10.5) dbg = vec3(0.8, 0.2, 0.2);    // 10 brick
+      else if (id < 11.5) dbg = vec3(0.6, 0.55, 0.35);  // 11 gravel
+      else if (id < 12.5) dbg = vec3(1.0, 0.3, 1.0);    // 12 glowrock
+      else if (id < 13.5) dbg = vec3(0.0, 0.4, 1.0);    // 13 water
+      else                dbg = vec3(1.0, 0.4, 0.8);    // 14 sakura
+      gl_FragColor = vec4(dbg, 1.0);
+    }
+  } else {
+    gl_FragColor.rgb = gl_FragColor.rgb * transmit + airF * (1.0 - transmit);
+  }
 }`);
     };
   }
