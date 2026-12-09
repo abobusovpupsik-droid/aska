@@ -1,12 +1,13 @@
 /**
  * Чистая арифметика расположения тайлов в атласе.
- * Используется и main thread (TextureAtlas), и Web Worker (UV без DOM).
+ * Используется и main thread (TextureAtlas), и Web Worker (UV без DOM),
+ * и Node-утилита генерации превью (scripts/gen-atlas-preview.mjs).
  */
 
-export const TILE = 16;
-export const GAP = 2;
+export const TILE = 32;
+export const GAP = 4; // мипы усредняют пиксели — зазор должен быть шире, иначе тайлы «перетекают»
 export const ATLAS_SIZE = 512;
-export const INSET_PX = 0.5;
+export const INSET_PX = 0.75;
 export const INSET_UV = INSET_PX / ATLAS_SIZE;
 
 export type TileName =

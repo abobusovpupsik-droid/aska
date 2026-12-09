@@ -142,11 +142,22 @@ export class Game {
     this.terrain = new TerrainGenerator(SEED);
     this.world = new World({
       atlasTexture: this.atlas.texture,
+      atlasNormal: this.atlas.normalMap,
+      atlasRough: this.atlas.roughMap,
       atlasUv: tileUv,
       fallback: (x, y, z) => this.terrain.blockAt(x, y, z),
       seed: SEED,
       lightingUniforms: this.lighting,
     });
+    // --- Stylized PBR: рельеф и шероховатость из карт атласа ---
+    // ?pbr=0 — аварийный выключатель (плоский шейдинг, как до Б-3.4)
+    {
+      const pbrParam = new URLSearchParams(window.location.search).get('pbr');
+      const mode = pbrParam === null ? 2 : Math.max(0, Math.min(2, Number(pbrParam) || 0));
+      this.world.pbrMode.value = mode;
+      this.world.normalStrength.value = mode > 0 ? 1.0 : 0.0;
+    }
+
     // Отладочный параметр ?radius=N — уменьшить радиус рендера (для smoke/weak GPU)
     const radiusParam = Number(params.get('radius'));
     const renderRadius = Number.isFinite(radiusParam) && radiusParam > 0 ? radiusParam : RENDER_RADIUS;
@@ -225,6 +236,13 @@ export class Game {
         }
       }
       cameraPose = { pos: [16.5, maxGy + 13, 74], yaw: 0, pitch: -1.15 };
+    }
+
+    // --- Отладочная камера вблизи ?closeup=1: смотрим на блоки у ног (оценка текстур/PBR) ---
+    if (new URLSearchParams(window.location.search).has('closeup')) {
+      const gx = 16, gz = 66;
+      const gy = Math.floor(this.terrain.heightAt(gx, gz));
+      cameraPose = { pos: [gx + 0.5, gy + 2.05, gz + 2.6], yaw: 0, pitch: -0.42 };
     }
 
     // --- Бенчмарк-орбита ?bench=<scene>: камера летит по кругу (20 с на круг) ---

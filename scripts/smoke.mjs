@@ -73,11 +73,13 @@ async function waitForStreaming(page, timeoutMs = 60000) {
 }
 
 async function shot(page, path) {
+  // Таймауты щедрые: в headless-swiftshader кадр 960×540 с мипами и PBR
+  // может считаться десятки секунд — это ограничение CPU-рендера, не игры.
   try {
-    await page.screenshot({ path, timeout: 60000 });
+    await page.screenshot({ path, timeout: 180000 });
   } catch (err) {
     console.warn(`[SMOKE] screenshot retry: ${path} (${String(err.message).split('\n')[0]})`);
-    await page.screenshot({ path, timeout: 90000 });
+    await page.screenshot({ path, timeout: 300000 });
   }
 }
 

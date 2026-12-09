@@ -10,8 +10,12 @@ import { createPaddedVolume } from './PaddedVolume';
 import { createLightingUniforms, type LightingUniforms } from '../engine/lighting';
 
 export interface WorldOptions {
-  /** Атлас <CanvasTexture> для материала */
+  /** Атлас <CanvasTexture> для материала (albedo, sRGB) */
   atlasTexture: THREE.Texture;
+  /** Атлас нормалей (tangent-space, линейный). null/undefined — рельеф выключен */
+  atlasNormal?: THREE.Texture | null;
+  /** Атлас roughness (в G-канале, линейный). null/undefined — плоская шероховатость */
+  atlasRough?: THREE.Texture | null;
   /** Чистая функция UV тайла (без DOM) — для синхронного ремешинга */
   atlasUv: AtlasUvFn;
   /**
@@ -45,6 +49,13 @@ export class World {
   readonly group = new THREE.Group();
 
   private material: THREE.MeshStandardMaterial;
+  /** Карты рельефа (stylized PBR). undefined — фича выключена (?pbr=0) */
+  private readonly pbrNormal: THREE.Texture | null;
+  private readonly pbrRough: THREE.Texture | null;
+  /** Сила рельефа: 0 полностью гасит нормали (аварийный выключатель) */
+  readonly normalStrength = { value: 1.0 };
+  /** 0 — плоский шейдинг, 1 — только нормали, 2 — нормали + roughness из карт */
+  readonly pbrMode = { value: 0 };
   /** Полупрозрачный материал воды (ocean/lakes/rivers). Отдельный проход после непрозрачного мира */
   private waterMaterial: THREE.MeshStandardMaterial;
 
@@ -68,6 +79,8 @@ export class World {
     this.fallback = options.fallback;
     this.seed = options.seed ?? SEED;
     this.lighting = options.lightingUniforms ?? createLightingUniforms();
+    this.pbrNormal = options.atlasNormal ?? null;
+    this.pbrRough = options.atlasRough ?? null;
     const L = this.lighting;
     this.material = new THREE.MeshStandardMaterial({
       map: options.atlasTexture,
@@ -98,23 +111,32 @@ export class World {
     // тапов на фрагмент впустую.
     this.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, L);
+      shader.uniforms.uNormalMap = { value: this.pbrNormal };
+      shader.uniforms.uRoughMap = { value: this.pbrRough };
+      shader.uniforms.uNormalStrength = this.normalStrength;
+      shader.uniforms.uPbrEnabled = this.pbrMode;
 
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
 attribute vec2 aLight;
 varying vec2 vLight;
 varying vec3 vWorldPos;
-varying vec3 vNormalW;`)
+varying vec3 vNormalW;
+varying vec2 vTileUv;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 vLight = aLight;
 vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-vNormalW = normalize(mat3(modelMatrix) * objectNormal);`);
+vNormalW = normalize(mat3(modelMatrix) * objectNormal);
+vTileUv = uv;`);
 
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec2 vLight;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
+varying vec2 vTileUv;
+uniform sampler2D uNormalMap; uniform sampler2D uRoughMap;
+uniform float uNormalStrength; uniform float uPbrEnabled;
 uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunIntensity;
 uniform vec3 uMoonDir; uniform vec3 uMoonColor; uniform float uMoonIntensity;
 uniform float uNightFactor; uniform float uDayFactor;
@@ -173,7 +195,26 @@ vec3 geometryNormal = normal;
 vec3 geometryViewDir = normalize( vViewPosition );`)
         .replace('#include <lights_fragment_maps>', '// ASKA: lightmap/envmap не используются')
         .replace('#include <lights_fragment_end>', `{
-  vec3 n = normalize(vNormalW);
+  vec3 nBase = normalize(vNormalW);
+  vec3 n = nBase;
+  // --- Рельеф из normal-map (stylized PBR) ---
+  // У воксельного меша нет tangent-атрибута (и не нужен): грани axis-aligned,
+  // поэтому базис строится в шейдере. +1 fetch, ~10 ALU.
+  float rough = 1.0;
+  if (uPbrEnabled > 0.5) {
+    if (uPbrEnabled > 1.5) {
+      // roughMap: three-совместимое чтение — шероховатость в .g
+      rough = texture2D(uRoughMap, vTileUv).g;
+    }
+    if (uPbrEnabled > 0.5 && uNormalStrength > 0.001 && uNormalStrength < 1.5) {
+      vec3 T = abs(nBase.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), nBase));
+      vec3 B = cross(nBase, T);
+      // tangent-space normal: xy в [-1,1], z = «наружу»
+      vec3 nTex = texture2D(uNormalMap, vTileUv).xyz * 2.0 - 1.0;
+      nTex.xy *= uNormalStrength;
+      n = normalize(T * nTex.x + B * nTex.y + nBase * nTex.z);
+    }
+  }
   vec3 albedo = diffuseColor.rgb;
   float skyVis = clamp(vLight.x * 1.18, 0.0, 1.0);
 
@@ -231,7 +272,9 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       float ndv = clamp(dot(n, Vv), 1e-4, 1.0);
       float ndh = clamp(dot(n, H), 0.0, 1.0);
       float vdh = clamp(dot(Vv, H), 0.0, 1.0);
-      float a = uGlintRoughness * uGlintRoughness;
+      // Шероховатость: из roughMap (stylized PBR), иначе глобальная
+      float roughClamped = clamp(rough, 0.04, 1.0);
+      float a = (uPbrEnabled > 0.5 ? roughClamped * roughClamped : uGlintRoughness * uGlintRoughness);
       float a2 = a * a;
       float dd = ndh * ndh * (a2 - 1.0) + 1.0;
       float D = a2 / max(PREETHAM_PI * dd * dd, 1e-6);
