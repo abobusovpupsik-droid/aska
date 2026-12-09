@@ -337,7 +337,7 @@ Flood-fill — это BFS (очередь). При установке/удале
 **Проверено (SwiftShader, radius=2):** лес утром с длинными тенями, закат с HG-заревом, пещера — Glowrock физически освещает стены (decay=2). Smoke: 0 фатальных ошибок, чанки ≥1, все самотесты PASS.
 **НЕ проверено:** FPS на реальном железе (RX 9070 XT) — sandbox целевой GPU не имеет; измерение обязательно у пользователя. Компромиссы «под UHD 730» отменены 2026-12-07 — повышение каскадов/разрешений/ядер SSAO запланировано в Свете v2.
 
-*Скриншоты: screenshots/step5-light-forest.png, step5-light-sunset.png, step5-light-cave.png — npm run smoke.*
+*Скриншоты: `npm run smoke` → `screenshots/smoke-*.png` (пути не коммитятся: см. .gitignore).*
 
 
 ## 11. Подшаг Б-1 «Инвентарь и добыча» — РЕАЛИЗОВАНО (ASKA, ash & spark)
@@ -351,10 +351,10 @@ Flood-fill — это BFS (очередь). При установке/удале
 - **Удалён** `src/engine/Hotbar.ts` (источник бесконечных блоков). ID предмета == ID блока (1:1), инструменты/крафт/прочность — строго Подшаг В.
 - **Файлы:** `src/game/items.ts` (каталог + жёсткость), `src/game/Inventory.ts` (модель), `src/game/InventoryScreen.ts` (UI: хотбар + экран E), `src/engine/CrackOverlay.ts`, `src/engine/DropEntity.ts`, `src/engine/Game.ts` (wiring, ?shot=stock|drops), `index.html` (CSS/HUD), `scripts/shot-b1.mjs` (4 скриншота).
 
-**Проверено:** smoke PASS (0 фатальных, чанки ≥1, самотесты PASS); скриншоты `screenshots/b1-empty-hotbar.png` (пустой хотбар), `b1-drops.png` (выпавшие предметы на рельефе), `b1-stock-hotbar.png` (стаки и счётчики), `b1-inventory-screen.png` (экран E).
+**Проверено:** smoke PASS (0 фатальных, чанки ≥1, самотесты PASS); скриншоты — `node scripts/shot-b1.mjs` (генерируются локально, в репозиторий не коммитятся).
 **НЕ проверено:** реальное поведение break/place/pickup в живой сессии (headless SwiftShader, pointer lock недоступен) — логика покрыта моделью Inventory, физика DropEntity требует проверки руками у пользователя.
 
-*Скриншоты: screenshots/b1-*.png — node scripts/shot-b1.mjs; npm run smoke.*
+*Скриншоты: `node scripts/shot-b1.mjs`; `npm run smoke`.*
 
 ## 12. Подшаг Б-2.1 «Ретушь после Б-2» — РЕАЛИЗОВАНО (ASKA, ash & spark)
 
@@ -374,7 +374,7 @@ Flood-fill — это BFS (очередь). При установке/удале
 
 **Проверено (SwiftShader):** `npm run build` ✓; smoke PASS (0 фатальных); скриншоты: `sunset-hosek.png` (огненный закат, глубокие тени, небо горит), `vista-radius6.png` (radius=6, край мира в едва заметной дымке). Очередь догружается полностью (`в очереди: 0`) до снимка. FPS на RX 9070 XT **не измерен** — SwiftShader нерепрезентативен; измерение у пользователя обязательно.
 
-*Скриншоты: screenshots/sunset-hosek.png, vista-radius6.png — node scripts/shot-b21.mjs.*
+*Скриншоты: `node scripts/shot-b21.mjs`.*
 
 ## 13. Подшаг Б-2.2 «SSGI» — РЕАЛИЗОВАНО (ASKA, ash & spark)
 
@@ -393,11 +393,11 @@ Screen Space Global Illumination (отражённый небом/поверхн
 - **`scene.environment` не задан** → `USE_ENVMAP` в SSGI не активен: отскок берётся только с экранной геометрии/эмиссии; IBL-вклада нет (визуально не критично в дневном лесу; пригодится вместе с окруженим в Подшаге В/Ж). **`blend=0.9` (temporal SVGF)** требует ~N кадров на схождение — на статике мерцания нет.
 - **Измеренный отскок GI** (SwiftShader, `?shot=gitest`, утреннее солнце t=0.31, камень 5×5 в траве, камера сверху; разница пикселей ON−OFF в среднем по региону): камень (+3.7 R, **+4.8 G**, +4.0 B) — зелёная составляющая доминирует; кромка камня (+3.2 R, +3.4 G, +0.9 B); трава в тени (+2.1 R, **+3.7 G**, +0.7 B); листва справа (+3.5 R, +5.0 G, +2.5 B). То есть отскок именно зелёно-доминирующий, как и должен быть от травы. Величина скромная (единицы уровней после ACES) — физическая величина непрямого света.
 - **Качество GI (по решению пользователя)**: spp 1→**2**, distance 10→**12 м**, denoiseIterations 1→**2**, denoiseKernel 2→**3**. Шумов меньше, лума отскока чуть выше (+0.3…1.3 G в среднем); на величину отскока влияет в основном физическая яркость травы, а не число samples — spp гасит дисперсию, не поднимает mean. Цена — больше ALU в SSGI-проходе; FPS на RX 9070 XT не измерен (SwiftShader нерепрезентативен).
-- Файлы: `src/engine/SsgiEffectCompat.ts`, `src/engine/ExposureEffect.ts`, `src/types/realism-effects.d.ts` (ручные типы), `src/engine/Game.ts`, `src/engine/LightingConfig.ts`, `index.html` (HUD), `scripts/shot-b22.mjs`, `screenshots/forest-ssgi.png`, `screenshots/sunset-ssgi.png`, `screenshots/gi-bounce.png`.
+- Файлы: `src/engine/SsgiEffectCompat.ts`, `src/engine/ExposureEffect.ts`, `src/types/realism-effects.d.ts` (ручные типы), `src/engine/Game.ts`, `src/engine/LightingConfig.ts`, `index.html` (HUD), `scripts/shot-b22.mjs`.
 
 **Проверено (SwiftShader):** `npx tsc --noEmit` ✓; `npm run build` ✓; `npm run smoke` **PASS** (0 фатальных, чанки ≥1, самотесты PASS). Скриншоты radius=6 с полной очередью (`в очереди: 0`): `forest-ssgi.png` (утро, 283 чанка, 1 165 494 треугольников), `sunset-ssgi.png` (закат, 281 чанк, 1 158 896 треугольников) — террейн виден полностью, чёрных областей нет, ошибки консоли: none. FPS на RX 9070 XT **не измерен** — SwiftShader нерепрезентативен; измерение у пользователя обязательно.
 
-*Скриншоты: screenshots/forest-ssgi.png, screenshots/sunset-ssgi.png — node scripts/shot-b22.mjs.*
+*Скриншоты: `node scripts/shot-b22.mjs`.*
 
 ## 14. Подшаг Б-3.0 «HUD-FPS + TRAA» и Б-3.1 «Вода в генерации» — РЕАЛИЗОВАНО (ASKA, ash & spark)
 
@@ -406,12 +406,12 @@ Screen Space Global Illumination (отражённый небом/поверхн
 ### Б-3.0 — HUD-FPS и TRAA
 
 - **HUD сведён к двум бейджам слева вверху**: зелёный FPS-бейдж (2 Гц, скользящее окно 240 кадров, «1% low» = среднее худшего 1% кадра; `?fps=0` выключает, `F3` сворачивает/показывает) и белый readout позиции `x · y · z`. Удалены: заголовок «ASKA — ash & spark», подзаголовок «Подшаг Б-3.0…», строка «Чанков/в очереди/Треугольников/ЛКМ…» и подсказка управления. Техническая строка сохранена в скрытом (`display:none`) `#stats` — её парсят smoke/bench. Хотбар (1–9) сохранён. Файлы: `index.html`, `src/engine/Game.ts`.
-- **Бенчмарк `?bench=<forest|sunset|cave>`**: замороженное время + авто-орбита камеры (20 с на круг) + `scripts/bench.mjs` (build → preview → drain → FPS/1% low → `screenshots/bench-*.png`; гейт ≥60 fps @ high на RX 9070 XT). Хэндлы `__askaFpsReset` / `__askaFpsSnapshot` на window.
+- **Бенчмарк `?bench=<forest|sunset|cave>`**: замороженное время + авто-орбита камеры (20 с на круг) + `scripts/bench.mjs` (build → preview → drain → FPS/1% low → `screenshots/bench-*.png` (локально); гейт ≥60 fps @ high на RX 9070 XT). Хэндлы `__askaFpsReset` / `__askaFpsSnapshot` на window.
 - **TRAA (realism-effects `TRAAEffect`) вместо FXAAEffect**, в HDR-цепочке ПОСЛЕ SSAO и ДО Exposure/ACES (джиттер разрешается в линейном HDR — subpixel AA без мыла spatial-фильтра). FXAA удалён из цепочки (он дублировал TRAA и мылил лесенки). Composer multisampling остаётся 0.
 - **Корневая причина полного чёрного экрана (TAA)** — неграмотная связка realism-effects@1.1.2 ↔ three r170: библиотека создаёт рендер-цели через deprecated-класс `WebGLMultipleRenderTargets` (r162+). three r170 для целей с `count==1` идёт по одно-аттачментному пути и берёт `renderTarget.texture` как `Texture`, а deprecated-класс переопределяет `texture`-геттер как **массив текстур** → texImage2D с «изображением»-массивом → FBO `INCOMPLETE_ATTACHMENT` (36054) → каждый draw `TemporalReprojectPass`/`CopyPass` возвращал `GL_INVALID_FRAMEBUFFER_OPERATION` (1286) → буфер накопления никогда не писался (оставался чёрным, blend 0.9 его и выдавал). Лесенки/яркость «покупали» чёрным кадром. Диагностика по шагам: константный красный reproject всё равно чёрный → бисект пассов → трейс GL-вызовов (1286 каждый кадр) → `checkFramebufferStatus` в `setRenderTarget` (36054 всегда для 1-аттачментных MRT) → класс-виновник + чтение `setupRenderTarget` в three.
 - **Фикс (долговечный): `patches/realism-effects+1.1.2.patch` + `postinstall: patch-package`** — все 7 использований deprecated-класса заменены на `WebGLRenderTarget(..., { count })`, доступы к текстурам-массивам переведены на `.textures[...]` (incl. `gBuffersRenderTarget`). Никаких ручных правок node_modules. После фикса: все FBO complete (36053), 0 GL-ошибок на всех пассах, TRAA сошёлся (скриншоты ниже).
 - **Ручные правки совместимости (как и раньше)** остаются в `src/engine/SsgiEffectCompat.ts` + `src/types/realism-effects.d.ts` (ручные типы, `TRAAEffect` добавлен).
-- **Скриншоты:** `screenshots/traa-forest.png`, `screenshots/traa-sunset.png` (radius=6, полный дренаж очереди, консоль чистая), `screenshots/step5-light-*.png` (перерисованы `npm run smoke` — PASS).
+- **Скриншоты:** генерируются `node scripts/shot-b30.mjs` и `npm run smoke` (radius=6, полный дренаж очереди, консоль чистая).
 
 ### Б-3.1 — Вода в генерации
 
@@ -421,8 +421,8 @@ Screen Space Global Illumination (отражённый небом/поверхн
 - **Фикс конфлюентности на террасах:** спуск раньше останавливался на первом плато (nh == ch) → «дно» считалось по-разному для колонок одного бассейна → уровни воды гуляли 14–22 в одной бухте (рваный «мутный» вид). Теперь: множество посещённых клеток + выбор самого низкого **непосещённого** соседа с лексикографическим tie-break (высота → x → z), 64 шага → колонки одного бассейна сходятся в одну канаву → единая зеркальная поверхность. Проверено выборкой `waterLevelAt` по бухте (кластеры 14 и 15, плоские) и снимком `bay-vista.png`.
 - **2D-кэш колонок** (`Map`, лимит 400 000, ключ `ns|wx,wz`) для `baseHeightFloat`/`riverFactor`/`groundHeightFloat`/`lakeLevelAt`/`waterLevelAt` — иначе вода пересчитывалась бы на каждую воздушную ячейку.
 - **Честные оговорки:** вода — статичная (без течения/тиков); озёра мелкие по дизайну (≤4 + перетечка кольцом), на ступенчатом рельефе береговая линия рваная (каскад луж на одной высоте); алгоритм бассейнов — эвристика (не priority-flood); на экстремальных плато возможна фрагментация. Если вид не устроит — нужен отдельный рефакторинг генерации. Реки в горах несут воду по одному блоку русла — «горные ручьи», не полноводные реки.
-- **Скриншоты:** `screenshots/river-vista.png` (восточное море: пляж, отблеск солнца на воде), `screenshots/bay-vista.png` (террасная бухта, плоские пулы на одном уровне).
+- **Скриншоты:** `?shot=river` (восточное море: пляж, отблеск солнца на воде) и `?shot=bay` (террасная бухта, плоские пулы на одном уровне).
 
 **Проверено (SwiftShader):** `npx tsc --noEmit` ✓; `npm run build` ✓; `npm run smoke` **PASS** (0 фатальных, чанки ≥1, самотесты: terrain/mesher/AO/light — PASS). GL-трейс кадра: 0 ошибок на всех пассах, все FBO complete; TRAA сошёлся (blend 0.9). **НЕ проверено:** FPS на RX 9070 XT — SwiftShader нерепрезентативен; `npm run bench` у пользователя обязателен. Приёмка — у пользователя.
 
-*Скриншоты: screenshots/traa-forest.png, screenshots/traa-sunset.png — node scripts/shot-b30.mjs; screenshots/river-vista.png, screenshots/bay-vista.png — ?shot=river/?shot=bay, radius=4, дренаж очереди.*
+*Скриншоты: `node scripts/shot-b30.mjs`; `?shot=river` / `?shot=bay`, radius=4, дренаж очереди.*
