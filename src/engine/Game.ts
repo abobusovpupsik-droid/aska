@@ -10,6 +10,7 @@ import { runTerrainTests } from '../world/terrainValidation';
 import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
 import { BlockId } from '../world/BlockRegistry';
 import { ChunkManager } from './ChunkManager';
+import { FloraLayer } from '../world/FloraLayer';
 import { InventoryScreen } from '../game/InventoryScreen';
 import { hardnessOf } from '../game/items';
 import { DropManager } from './DropEntity';
@@ -50,6 +51,7 @@ export class Game {
   private atlas: TextureAtlas;
   private world: World;
   private chunkManager: ChunkManager;
+  private flora: FloraLayer | null = null;
   private terrain: TerrainGenerator;
   private player: PlayerController;
   private inventoryScreen: InventoryScreen;
@@ -164,6 +166,14 @@ export class Game {
     const radiusParam = Number(params.get('radius'));
     const renderRadius = Number.isFinite(radiusParam) && radiusParam > 0 ? radiusParam : RENDER_RADIUS;
     this.chunkManager = new ChunkManager(this.world, SEED, renderRadius);
+    // --- Подлесок (трава, цветы, кусты, грибы) ---
+    // ?flora=0 — выключатель: нужен и для отладки, и для дешёвых прогонов
+    // (без флоры кадр считается в разы быстрее на SwiftShader).
+    if (params.get('flora') !== '0') {
+      this.flora = new FloraLayer(this.lighting, this.terrain, SEED);
+      this.chunkManager.flora = this.flora;
+      this.scene.add(this.flora.group);
+    }
     this.scene.add(this.world.group);
 
     // --- Отладочные режимы ?shot=… и ?time=… (детерминированные скриншоты) ---
@@ -210,7 +220,7 @@ export class Game {
       // Прежние 8.5 ставили камеру ВЫШЕ крон кустарника, и вниз открывалась
       // не земля, а сплошная крыша листвы — она и читалась как «газон в звёздочках».
       const gy = Math.floor(this.terrain.heightAt(16, 62));
-      cameraPose = { pos: [16, gy + 1.7, 62], yaw: 0, pitch: -0.06 };
+      cameraPose = { pos: [-24, gy + 1.7, 52], yaw: 0, pitch: -0.05 };
     } else if (shot === 'river') {
       // Восточное море: с западного берега на горы напротив, река спускается к воде
       cameraPose = { pos: [133, 22.5, 4], yaw: -1.25, pitch: -0.17 };
@@ -356,6 +366,7 @@ export class Game {
       this.composer.addPass(new RenderPass(this.scene, this.camera));
 
       // SSGI (realism-effects поверх postprocessing): диффузный отскок, half-res + temporal SVGF
+      // ?ssgi=0 — диагностический выключатель (и запасной путь на слабом GPU)
       if (LIGHTING.ssgi.enabled) {
         const { enabled: _enabled, ...ssgiOptions } = LIGHTING.ssgi;
         this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass, ssgiOptions);
@@ -891,8 +902,10 @@ export class Game {
       if (this.drainStreaming) {
         // Отладочный режим ?drain — для headless-скриншотов: 20 итераций за кадр
         for (let i = 0; i < 20; i++) this.chunkManager.update(p.x, p.y, p.z);
+        this.chunkManager.flushLod();
       } else {
         this.chunkManager.update(p.x, p.y, p.z);
+        this.chunkManager.flushLod();
       }
 
       this.updateRaycast();

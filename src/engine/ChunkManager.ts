@@ -1,6 +1,7 @@
 import { CHUNK_SIZE, RENDER_RADIUS } from '../utils/constants';
 import { World } from '../world/World';
 import type { GenerateResponse, WorkerEdit } from '../worker/terrain.worker';
+import type { FloraLayer } from '../world/FloraLayer';
 
 /**
  * ChunkManager — стриминг мира КОЛОННАМИ (Шаг 4).
@@ -30,6 +31,12 @@ export class ChunkManager {
   private inflight = new Set<string>();
   private completed: GenerateResponse[] = [];
   private requested = new Set<string>();
+  /** Подлесок. Необязателен: без него мир работает как раньше (голая земля). */
+  flora: FloraLayer | null = null;
+  /** Центр LOD флоры в чанках — обновляется вместе со стримингом */
+  private lodCx = 0;
+  private lodCz = 0;
+  private lodDirty = false;
 
   constructor(world: World, seed: number, radius: number = RENDER_RADIUS) {
     this.world = world;
@@ -55,6 +62,15 @@ export class ChunkManager {
     const pcx = Math.floor(playerX / CHUNK_SIZE);
     const pcz = Math.floor(playerZ / CHUNK_SIZE);
 
+    // Центр LOD флоры меняется только при переходе в соседний чанк —
+    // пересборка всех InstancedMesh стоит миллисекунды, дёргать её каждый
+    // кадр нельзя.
+    if (pcx !== this.lodCx || pcz !== this.lodCz) {
+      this.lodCx = pcx;
+      this.lodCz = pcz;
+      this.lodDirty = true;
+    }
+
     // Отбрасываем дальние pending-запросы
     const before = this.pending.length;
     this.pending = this.pending.filter(
@@ -78,6 +94,7 @@ export class ChunkManager {
       const dz = cz - pcz;
       if (Math.max(Math.abs(dx), Math.abs(dz)) > this.radius) {
         this.world.removeColumn(cx, cz);
+        this.flora?.removeChunk(cx, cz);
         this.requested.delete(key);
       }
     }
@@ -117,6 +134,17 @@ export class ChunkManager {
     }
   }
 
+  /**
+   * Применить накопленный сдвиг LOD. Вызывается из update после стриминга:
+   * пересборка InstancedMesh — не мгновенная, делаем её не чаще перехода
+   * в новый чанк, а не каждый кадр.
+   */
+  flushLod(): void {
+    if (!this.lodDirty || !this.flora) return;
+    this.lodDirty = false;
+    this.flora.setLodCenter(this.lodCx, this.lodCz);
+  }
+
   get queueSize(): number {
     return this.pending.length + this.inflight.size;
   }
@@ -140,6 +168,10 @@ export class ChunkManager {
   }
 
   private applyColumn(res: GenerateResponse): void {
+    // Подлесок ставится один раз на КОЛОНКУ (32×32 в плане), а не на каждый
+    // вертикальный срез: трава растёт на поверхности, ей всё равно, сколько
+    // чанков по высоте.
+    this.flora?.addChunk(res.cx, res.cz, this.lodCx, this.lodCz);
     for (const chunk of res.chunks) {
       this.world.addGeneratedChunk(
         res.cx,

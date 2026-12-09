@@ -55,7 +55,7 @@ function groveDensity(wx: number, wz: number, seed: number): number {
 }
 
 /** Влажность: второй медленный слой, определяет тип леса в местности */
-function moistureAt(wx: number, wz: number, seed: number): number {
+export function moistureAt(wx: number, wz: number, seed: number): number {
   const f = 0.014;
   const n =
     Math.sin(wx * f + wz * f * 0.6 + seed * 0.0009) * 0.6 +
