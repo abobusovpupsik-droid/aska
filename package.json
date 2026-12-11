@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
+    "film": "node scripts/record-film3.mjs capture && node scripts/record-film3.mjs encode",
     "bench": "npm run build && node scripts/bench.mjs",
     "postinstall": "patch-package"
   },

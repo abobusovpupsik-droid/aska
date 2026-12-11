@@ -136,6 +136,20 @@ export class Game {
   wind!: WindState;
   private dayTime = 0.31; // утро — длинные тени (Подшаг А)
   private frozenTime: number | null = null;
+  /** ?cinematic=1 — камера едет по таймлайну из четырёх сцен (для финального ролика) */
+  private cinematic: { startDayTime: number[]; shotStart: number[] } | null = null;
+  private cinematicClock = 0;
+  private cinematicImpulseDone = false;
+  private cinematicScene = -1;
+  /** Отладка раскадровки: ?cam=x,y,z,yaw,pitch — жёстко ставит камеру после кинематики */
+  private debugCamPose: [number, number, number, number, number] | null = null;
+  /** Ожидание стриминга не должно двигать кинематический таймлайн (см. __askaPump) */
+  private cinematicPaused = false;
+  /** Пропуск отрисовки: нужен только для прокачки стриминга без рендера */
+  private skipRender = false;
+  /** Отладка: не гонять таймлайн сцен, только поза камеры и время суток */
+  private debugFree = false;
+  private debugTod = 0.34;
   private drainStreaming = false;
   private elapsed = 0;
   /** FPS HUD (?fps=0 выключает; F3 сворачивает) */
@@ -240,6 +254,24 @@ export class Game {
     const shot = params.get('shot') ?? (benchScene === 'forest' || benchScene === 'sunset' || benchScene === 'cave' ? benchScene : null);
     const timeParam = params.get('time');
     this.drainStreaming = params.has('drain');
+    if (params.get('cinematic') === '1') {
+      // Время суток по сценам: день → день → закат → закат
+      this.cinematic = {
+        startDayTime: [0.32, 0.60, 0.735, 0.745],
+        shotStart: [0, 4, 7, 11],
+      };
+      this.dayTime = this.cinematic.startDayTime[0];
+      this.frozenTime = this.dayTime;
+      // ?framestart=N — начать таймлайн с кадра N. Нужно батчевой записи:
+      // программный рендер не тянет 900 кадров за один заход, ролик снимается
+      // по сценам, а стык батчей совпадает с естественной сменой сцены.
+      const fs0 = Number(params.get('framestart') ?? 0);
+      if (Number.isFinite(fs0) && fs0 > 0) this.cinematicClock = fs0 / 60;
+      const cp = (params.get('cam') ?? '').split(',').map(Number);
+      if (cp.length === 5 && cp.every((v) => Number.isFinite(v))) {
+        this.debugCamPose = [cp[0], cp[1], cp[2], cp[3], cp[4]];
+      }
+    }
     if (timeParam !== null && Number.isFinite(Number(timeParam))) {
       this.frozenTime = ((Number(timeParam) % 1) + 1) % 1;
     } else if (shot === 'cave') {
@@ -420,6 +452,12 @@ export class Game {
     // Любой всплеск (T, позже стрелы/динамит) — один канал в SWE
     this.impacts.onImpact = (ev) => {
       this.water.applyImpulse(ev.x, ev.z, ev.energy, ev.radius);
+      // Пена кругов: запоминаем точку удара и запускаем «возраст» с нуля.
+      // Дальше круги расходятся в шейдере от этого центра.
+      const u = this.waterSurface.material.uniforms;
+      (u.uImpulseCenter.value as THREE.Vector2).set(ev.x, ev.z);
+      u.uImpulseAge.value = 0;
+      u.uImpulseStrength.value = Math.min(1.0, 0.5 + ev.energy * 0.45);
     };
     this.scene.add(this.impacts.group);
 
@@ -795,11 +833,122 @@ export class Game {
   }
 
   /** PMREM неба → scene.environment (dispose старого RT) */
+  /**
+   * Таймлайн финального ролика (15 с, 4 сцены).
+   * Камера задаётся в мировых координатах и едет по кривым; высота берётся
+   * над РЕАЛЬНЫМ грунтом, поэтому пролёт не врезается в холм.
+   *
+   * Сцены:
+   *   0–4   пролёт над лесом (видны породы, трава, облака)
+   *   4–7   спуск к воде (пена у берега, преломление, дно)
+   *   7–11  закат над водой (SSR/PMREM отражают небо и деревья)
+   *   11–15 бросок импульса T, расходящиеся круги с пеной
+   */
+  private applyCinematic(t: number): void {
+    const c = this.cinematic;
+    if (!c) return;
+    if (this.debugFree) {
+      this.frozenTime = this.debugTod;
+      this.dayTime = this.debugTod;
+      return;
+    }
+    let scene = 0;
+    for (let i = 0; i < c.shotStart.length; i++) if (t >= c.shotStart[i]) scene = i;
+
+    // При смене сцены вода переезжает к новой камере (SWE-сетка вокруг игрока)
+    if (scene !== this.cinematicScene) {
+      this.cinematicScene = scene;
+      const cx = scene >= 2 ? -88 : -43;
+      const cz = scene >= 2 ? -60 : 120;
+      this.water.recenterTo(cx, cz);
+      this.waterSurface.rebuild(this.waterColumnSampler);
+      this.cinematicImpulseDone = false;
+    }
+
+    // Время суток переключается на границе сцен (не «плывёт» внутри сцены)
+    this.dayTime = c.startDayTime[scene];
+    this.frozenTime = this.dayTime;
+
+    const g = (x: number, z: number): number => this.terrain.groundHeightAt(x, z);
+    const ease = (u: number): number => u * u * (3 - 2 * u);
+
+    let px = 0, py = 0, pz = 0, yaw = 0, pitch = 0;
+
+    // Курс на точку (three: вперёд = -Z, поворот YXZ)
+    const yawTo = (fx: number, fz: number, tx: number, tz: number): number =>
+      Math.atan2(-(tx - fx), -(tz - fz));
+
+    // РАСКАДРОВКА ПО КАРТЕ МИРА (замер scripts/_cols.mjs):
+    //   лес с кронами до y≈50 — x,z ∈ [−100,−60] × [60,90]
+    //   пруд с водой на y≈15 — центр (−72, 110)
+    //   открытый берег — x ∈ [−48,−32], z ∈ [100,124]
+    if (scene === 0) {
+      // 0–4 с: пролёт над лесом, выше крон, курс на пруд
+      const u = ease(Math.min(1, t / 4));
+      px = -84 + u * 12;
+      pz = 70 + u * 26;
+      py = 40 - u * 5;
+      yaw = yawTo(px, pz, px + 10, pz + 26) + 0.06 * u;
+      pitch = -0.34 + u * 0.06; // смотрим вниз на кроны
+    } else if (scene === 1) {
+      // 4–7 с: спуск к пруду, взгляд на берег и воду
+      const u = ease(Math.min(1, (t - 4) / 3));
+      px = -80 + u * 8;
+      pz = 92 + u * 14;
+      py = 33 - u * 14;
+      yaw = yawTo(px, pz, -72, 110);
+      pitch = -0.30 - u * 0.10;
+    } else if (scene === 2) {
+      // 7–11 с: закат, низко над водой, взгляд на запад вдоль пруда
+      const u = ease(Math.min(1, (t - 7) / 4));
+      px = -60 - u * 4;
+      pz = 110 + u * 2;
+      py = 18.6 + u * 0.8;
+      yaw = Math.PI / 2 + 0.06 * u;
+      pitch = -0.13 - u * 0.03;
+    } else {
+      // 11–15 с: импульс падает в центр пруда — расходящиеся круги и пена
+      const u = ease(Math.min(1, (t - 11) / 4));
+      px = -64 - u * 2;
+      pz = 114 - u * 1.5;
+      py = 18.2 + u * 0.6;
+      yaw = yawTo(px, pz, -74, 108);
+      pitch = -0.30 - u * 0.04;
+
+      if (!this.cinematicImpulseDone) {
+        this.cinematicImpulseDone = true;
+        // Бьём строго по оси взгляда в 10 м перед камерой: иначе круги
+        // расходятся за краем кадра и всплеск не читается
+        this.throwImpulseAt(px - Math.sin(yaw) * 10, pz - Math.cos(yaw) * 10);
+      }
+    }
+
+    this.camera.position.set(px, py, pz);
+    this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  }
+
+  /** Бросок импульса в воду: сфера падает и рождает всплеск + круги пены */
+  private throwImpulseAt(x: number, z: number): void {
+    // SWE-сетка покрывает окно вокруг камеры; если точка вне него — уровень
+    // воды берём у генератора (иначе бросок молча не происходит)
+    const wl = this.terrain.waterLevelAt(x, z);
+    const top = this.water.waterTopAt(x, z) ?? (wl > 0 ? wl + 1 : null);
+    if (top === null) return;
+    this.impacts.spawnSphere(
+      new THREE.Vector3(x, top + 6, z),
+      new THREE.Vector3(0, -9, 0),
+      'debug-sphere',
+    );
+  }
+
   private updateEnvironment(): void {
     if (!this.pmrem || !this.pmremScene) return;
     const rt = this.pmrem.fromScene(this.pmremScene, 0, 1, 1300);
     this.scene.environment = rt.texture;
     this.scene.environmentIntensity = 0.9;
+    // Вода отражает ТУ ЖЕ карту: небо в отражении объёмное (градиент к зениту),
+    // а не плоская заливка uSkyColor.
+    this.waterSurface?.setEnvironment(rt.texture);
     this.envRT?.dispose();
     this.envRT = rt;
   }
@@ -916,7 +1065,12 @@ export class Game {
 
   start(): void {
     let statsTimer = 0;
-    const recordMode = new URLSearchParams(window.location.search).has('record');
+    const params0 = new URLSearchParams(window.location.search);
+    const recordMode = params0.has('record');
+    // ?record=1&drain: у батчевой записи ролика нет ни одного «живого» кадра —
+    // первый render() создаёт теневые карты, SSGI-историю и PMREM, а без
+    // прогревочных прогонов кадр выходит пустым. Даём камере N кадров до съёмки.
+    const recordWarmup = recordMode && params0.has('warmup') ? Number(params0.get('warmup')) || 12 : 0;
     // Тело кадра вынесено в tick — в режиме ?record=1 цикл rAF не запускается,
     // а кадр выдаётся детерминированно через window.__askaRecordStep(dt)
     // (scripts/record-water.mjs: фиксированный шаг симуляции + скриншоты).
@@ -925,6 +1079,17 @@ export class Game {
       if (this.frameTimes.length > 240) this.frameTimes.shift();
       if (this.benchTimes) this.benchTimes.push(dt);
 
+      // --- КИНЕМАТИК: камера по таймлайну (финальный ролик) ---
+      if (this.cinematic) {
+        if (!this.cinematicPaused) this.cinematicClock += dt;
+        this.applyCinematic(this.cinematicClock);
+      }
+      if (this.debugCamPose) {
+        const [x, y, z, yaw, pitch] = this.debugCamPose;
+        this.camera.position.set(x, y, z);
+        this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      }
+
       // --- ASKA: сутки, небо, тени, свечение ---
       if (this.frozenTime === null) {
         this.dayTime = (this.dayTime + dt / DAY_SECONDS) % 1;
@@ -932,6 +1097,16 @@ export class Game {
       this.elapsed += dt;
       // Ветер: продвигаем время порывов и плавно подтягиваем силу к погоде
       this.wind.update(dt);
+      // Круги от всплеска: фронт расходится, пена гаснет
+      {
+        const u = this.waterSurface.material.uniforms;
+        const age = u.uImpulseAge.value as number;
+        if (age < 900) {
+          u.uImpulseAge.value = age + dt;
+          u.uImpulseStrength.value = Math.max(0, (u.uImpulseStrength.value as number) - dt * 0.07);
+          if (u.uImpulseStrength.value <= 0) u.uImpulseAge.value = 999;
+        }
+      }
       const tod = computeTimeOfDay(this.dayTime);
       applyTimeOfDay(this.lighting, tod);
       this.cascades.update(this.camera, tod.sunDir);
@@ -970,7 +1145,7 @@ export class Game {
           this.waterSurface.rebuild(this.waterColumnSampler);
         }
         this.water.update(dt);
-        this.waterSurface.update(dt);
+        this.waterSurface.update(dt, this.camera);
         this.impacts.update(dt);
       }
 
@@ -1028,12 +1203,236 @@ export class Game {
         this.world.group.visible = false;
         if (this.flora) this.flora.group.visible = false;
       }
+      if (this.skipRender) return; // прокачка стриминга без отрисовки
       if (this.composer) this.composer.render();
       else this.renderer.render(this.scene, this.camera);
     };
 
     if (recordMode) {
-      (window as unknown as { __askaRecordStep?: (dt: number) => void }).__askaRecordStep = (dt: number) => tick(dt);
+      // Прогрев: продвигаем таймлайн назад на recordWarmup кадров, прокручиваем
+      // их без съёмки и возвращаем таймлайн туда, где стоит камера. Иначе
+      // смена сцены (переезд воды, стриминг чанков) попадает в первый кадр.
+      const clock0 = this.cinematicClock;
+      if (this.cinematic && recordWarmup > 0) this.cinematicClock = Math.max(0, clock0 - recordWarmup / 60);
+      this.cinematicPaused = true;
+      for (let i = 0; i < recordWarmup; i++) tick(1 / 60);
+      this.cinematicPaused = false;
+      this.cinematicClock = clock0;
+      if (this.cinematic) this.cinematicImpulseDone = true;
+      const recWin = window as unknown as {
+        __askaRecordStep?: (dt: number) => void;
+        __askaPose?: (x: number, y: number, z: number, yaw: number, pitch: number) => void;
+        __askaProbeFn?: () => unknown;
+        __askaScan?: (step: number, half: number) => unknown;
+      };
+      recWin.__askaRecordStep = (dt: number) => tick(dt);
+      // Для отладки: перемотка в момент всплеска и рендер кадра
+      (window as unknown as { __askaSplashShot?: (afterS: number) => string }).__askaSplashShot = (
+        afterS: number,
+      ) => {
+        this.cinematicClock = 11.4;
+        this.cinematicScene = -1;
+        this.cinematicImpulseDone = false;
+        this.cinematicPaused = true;
+        tick(1 / 30); // здесь срабатывает бросок
+        for (let i = 0; i < Math.round(afterS * 30); i++) {
+          this.skipRender = true;
+          tick(1 / 30);
+        }
+        this.skipRender = false;
+        tick(1 / 30);
+        this.cinematicPaused = false;
+        return (document.querySelector('canvas') as HTMLCanvasElement).toDataURL('image/jpeg', 0.9);
+      };
+      (window as unknown as { __askaFoamDebug?: (v: number) => void }).__askaFoamDebug = (v: number) => {
+        (this.waterSurface.material.uniforms.uFoamAmount as { value: number }).value = v;
+      };
+      (window as unknown as { __askaSplashState?: () => unknown }).__askaSplashState = () => {
+        const u = this.waterSurface.material.uniforms;
+        return {
+          age: u.uImpulseAge.value,
+          strength: u.uImpulseStrength.value,
+          center: [u.uImpulseCenter.value.x, u.uImpulseCenter.value.y],
+          done: this.cinematicImpulseDone,
+          t: this.cinematicClock,
+          cam: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+        };
+      };
+      // Прогрев всей траектории ролика: стриминг чанков и вода прогреваются
+      // один раз ДО съёмки, иначе генерация чанков на ходу стоит десятки
+      // секунд на кадр (замерено: 55 с против 3 с на прогретом мире).
+      (window as unknown as { __askaWarmPath?: (fromS: number, toS: number, dt: number) => number }).__askaWarmPath =
+        (fromS: number, toS: number, dt: number) => {
+          const n = Math.round((toS - fromS) / dt);
+          this.cinematicPaused = true;
+          for (let i = 0; i <= n; i++) {
+            // Сцену меняем только на её границе: пересборка воды на каждом
+            // шаге съедает память и время впустую (проверено — OOM)
+            const tt = fromS + i * dt;
+            const sc = tt >= 11 ? 3 : tt >= 7 ? 2 : tt >= 4 ? 1 : 0;
+            if (sc !== this.cinematicScene) this.cinematicScene = -1;
+            this.cinematicClock = tt;
+            this.cinematicImpulseDone = true;
+            this.skipRender = true;
+            tick(dt);
+          }
+          this.skipRender = false;
+          this.cinematicPaused = false;
+          return n;
+        };
+      // Раздельный замер: тик без отрисовки / только отрисовка
+      (window as unknown as { __askaSimOnly?: (dt: number) => void }).__askaSimOnly = (dt: number) => {
+        this.skipRender = true; tick(dt); this.skipRender = false;
+      };
+      (window as unknown as { __askaRenderOnly?: () => void }).__askaRenderOnly = () => {
+        if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
+      };
+      // Отладка раскадровки: поставить камеру и отрисовать один кадр
+      const probe = window as unknown as { __askaProbe?: () => unknown };
+      void probe;
+      recWin.__askaProbeFn = () => {
+        const bbox = (o: THREE.Object3D | null): number[] | null => {
+          if (!o) return null;
+          const b = new THREE.Box3().setFromObject(o);
+          return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
+        };
+        return {
+          // Истинная поза камеры, которой рендерится кадр (может отличаться от
+          // this.camera, если controls.object — другой объект)
+          controlsPos: [this.player.controls.object.position.x, this.player.controls.object.position.y, this.player.controls.object.position.z],
+          sceneCam: (() => { const c = this.composer ? (this.composer as unknown as { renderer: unknown }) : null; void c; return null; })(),
+          cinematicClock: this.cinematicClock,
+          hasCinematic: !!this.cinematic,
+          paused: (this as unknown as { cinematicPaused?: boolean }).cinematicPaused ?? null,
+          groundAt: [[0, 0], [-30, 70], [-44, 96], [-20, 64], [-10, 50], [-9, 42]].map(
+            ([x, z]) => [x, z, this.terrain.groundHeightAt(x, z)],
+          ),
+          waterAt: [[-30, 70], [-10, 50], [-9, 42]].map(([x, z]) => [x, z, this.water.waterTopAt(x, z)]),
+          worldBox: bbox(this.world.group),
+          floraBox: bbox(this.flora ? this.flora.group : null),
+          dayTime: this.dayTime,
+          cam: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+          chunks: this.chunkManager ? (this.chunkManager as unknown as { loadedCount?: number }).loadedCount ?? null : null,
+        };
+      };
+      // Крупнейший водоём в окне вокруг точки: центр, уровень, площадь
+      (window as unknown as { __askaPond?: (cx: number, cz: number, r: number) => unknown }).__askaPond = (
+        cx: number, cz: number, r: number,
+      ) => {
+        const cells: number[][] = [];
+        for (let x = cx - r; x <= cx + r; x += 3) {
+          for (let z = cz - r; z <= cz + r; z += 3) {
+            const wl = this.terrain.waterLevelAt(x, z);
+            if (wl > 0) cells.push([x, z, wl]);
+          }
+        }
+        let best = { n: 0, x: 0, z: 0, y: 0 };
+        for (const c of cells) {
+          let n = 0, sy = 0;
+          for (const d of cells) if (Math.abs(d[0] - c[0]) <= 10 && Math.abs(d[1] - c[1]) <= 10) { n++; sy += d[2]; }
+          if (n > best.n) best = { n, x: c[0], z: c[1], y: Math.round(sy / n) };
+        }
+        return { cells: cells.length, best, around: cells.slice(0, 12) };
+      };
+      // Карта колонок: земля, вода, верхний непустой блок (крона) — чтобы
+      // построить траекторию камеры по свободному воздуху, а не сквозь лес
+      (window as unknown as { __askaCols?: (x0: number, x1: number, z0: number, z1: number, step: number) => unknown }).__askaCols =
+        (x0: number, x1: number, z0: number, z1: number, step: number) => {
+          const out: number[][] = [];
+          for (let x = x0; x <= x1; x += step) {
+            for (let z = z0; z <= z1; z += step) {
+              let top = 0;
+              for (let y = 60; y >= 1; y--) {
+                if (this.world.getBlockWorld(x, y, z) !== BlockId.Air) { top = y; break; }
+              }
+              out.push([x, z, this.terrain.groundHeightAt(x, z), this.terrain.waterLevelAt(x, z), top]);
+            }
+          }
+          return out;
+        };
+      // Поиск воды по ГЕНЕРАТОРУ (не по SWE-сетке у камеры): где вообще есть вода
+      (window as unknown as { __askaWaterScan?: () => unknown }).__askaWaterScan = () => {
+        const cells: number[][] = [];
+        for (let x = -132; x <= -28; x += 4) {
+          for (let z = -132; z <= -28; z += 4) {
+            const wl = this.terrain.waterLevelAt(x, z);
+            if (wl > 0) cells.push([x, z, wl, this.terrain.groundHeightAt(x, z)]);
+          }
+        }
+        // Плотность воды в окне 16×16 — центры водоёмов
+        const best: number[][] = [];
+        for (let x = -128; x <= -32; x += 8) {
+          for (let z = -128; z <= -32; z += 8) {
+            let n = 0, sy = 0;
+            for (const c of cells) if (Math.abs(c[0] - x) <= 8 && Math.abs(c[1] - z) <= 8) { n++; sy += c[2]; }
+            if (n > 20) best.push([x, z, n, Math.round(sy / n)]);
+          }
+        }
+        best.sort((a, b) => b[2] - a[2]);
+        return { total: cells.length, lakes: best.slice(0, 8), sample: cells.slice(0, 20) };
+      };
+      // Поиск берега/леса для раскадровки
+      recWin.__askaScan = (step: number, half: number) => {
+        const shores: number[][] = [];
+        const trees: number[][] = [];
+        for (let sx = -half; sx <= half; sx += step) {
+          for (let sz = -half; sz <= half; sz += step) {
+            const g = this.terrain.groundHeightAt(sx, sz);
+            const w = this.water.waterTopAt(sx, sz);
+            if (w !== null && g - w >= 0 && g - w <= 2) shores.push([sx, sz, g, w]);
+            if (g > 16 && g < 26 && w === null) trees.push([sx, sz, g]);
+          }
+        }
+        return { ns: shores.length, nt: trees.length, shores: shores.slice(0, 60), trees: trees.slice(0, 40) };
+      };
+      recWin.__askaPose = (x, y, z, yaw, pitch) => {
+        if (this.cinematic) this.cinematicClock = -1e6; // кинематик не перетирает позу
+        this.camera.position.set(x, y, z);
+        this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
+      };
+      // Отладка раскадровки: поставить камеру из консоли, без перезагрузки мира
+      // Прокачка мира без движения кинематики: ожидание стриминга чанков
+      // __askaPump(dt, n) — n тиков без движения таймлайна; render=false гонит
+      // только стриминг чанков (в 100 раз дешевле полного кадра)
+      (window as unknown as { __askaPump?: (dt: number, n?: number, render?: boolean) => void }).__askaPump = (
+        dt: number,
+        n = 1,
+        render = true,
+      ) => {
+        this.cinematicPaused = true;
+        for (let i = 0; i < n; i++) {
+          this.skipRender = !render || i < n - 1;
+          tick(dt);
+        }
+        this.skipRender = false;
+        this.cinematicPaused = false;
+      };
+      // Перемотка кинематического таймлайна в секунду t: ставит часы, воду под
+      // новую сцену и камеру — без прокрутки всех кадров заново.
+      (window as unknown as { __askaSeek?: (t: number) => void }).__askaSeek = (t: number) => {
+        this.cinematicClock = t;
+        this.cinematicScene = -1; // заставит applyCinematic переставить воду
+        this.applyCinematic(t);
+        this.cinematicImpulseDone = true;
+        this.cinematicPaused = true;
+        tick(1 / 60);
+        this.cinematicPaused = false;
+      };
+      // Отладка раскадровки: перемотка кинематического таймлайна в секунду T
+      // Отладка раскадровки: поза камеры + замороженное время суток
+      (window as unknown as { __askaDebugCam?: (o: { x: number; y: number; z: number; yaw: number; pitch: number; tod: number }) => void }).__askaDebugCam = (o) => {
+        this.debugCamPose = [o.x, o.y, o.z, o.yaw, o.pitch];
+        this.debugFree = true;
+        this.debugTod = o.tod;
+        this.frozenTime = o.tod;
+        this.dayTime = o.tod;
+      };
+      (window as unknown as { __askaSetClock?: (t: number) => void }).__askaSetClock = (t: number) => {
+        this.cinematicClock = t;
+      };
+      (window as unknown as { __askaSetCam?: (x: number, y: number, z: number, yaw: number, pitch: number) => void }).__askaSetCam =
+        (x, y, z, yaw, pitch) => { this.debugCamPose = [x, y, z, yaw, pitch]; };
       return; // кадр выдаёт только scripts/record-water.mjs — rAF не крутится
     }
 

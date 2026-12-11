@@ -46,6 +46,17 @@ uniform vec3 uNightFog;
 uniform sampler2D uRefractMap;
 uniform sampler2D uRefractDepth;
 uniform float uRefractEnabled;
+uniform samplerCube uEnvMap;
+// Матрицы камеры для экранной трассировки отражений (SSR).
+// ShaderMaterial их не даёт автоматически — это не встроенные uniform'ы.
+uniform mat4 uProjMatrix;
+uniform mat4 uViewMatrix;
+uniform float uEnvEnabled;
+uniform float uFoamAmount;
+uniform vec2  uImpulseCenter;
+uniform float uImpulseAge;
+uniform float uImpulseStrength;
+uniform float uCausticStrength;
 uniform vec2 uScreenSize;
 uniform float uRefractScale;
 uniform float uRefractStrength;
@@ -157,15 +168,81 @@ void main() {
   vec3 inscatterDeep = vec3(0.008, 0.075, 0.135);
   float depthMix = 1.0 - exp(-depth * 0.52);
   vec3 inscatter = mix(inscatterShallow, inscatterDeep, depthMix);
-  // "Дно" = условный мокрый песок, тонет по Бир-Ламберту; для чистой глубокой воды → in-scatter
+  // ---------- ДНО (Б-3.3f): каустика + подводный тинт ----------
+  // Каустика — это сфокусированный свет: узкие светлые нити на дне.
+  // Физически это каустика волновой поверхности, и её характерный признак —
+  // СЕТКА. Две взаимно-перпендикулярные «линзы» дают именно её, в отличие от
+  // шума, который даёт облака на песке.
+  // Читаем реальную глубину сцены: каустика живёт только на дне.
+  float bottomDepth = 30.0;
+  if (uRefractEnabled > 0.5) {
+    bottomDepth = clamp(eyeDist(sceneDepthRaw, uNear, uFar) - fragDist, 0.0, 30.0);
+  }
+  vec2 cp = vWorldPos.xz * 1.35;
+  // Две сетки, медленно плывущие в разные стороны — каустика «дышит»
+  float c1 = sin(cp.x * 2.7 + sin(cp.y * 1.9 + uTime * 0.7) * 1.6 + uTime * 0.35);
+  float c2 = sin(cp.y * 2.4 + sin(cp.x * 2.1 - uTime * 0.5) * 1.7 - uTime * 0.28);
+  // Тонкие гребни: пик там, где обе почти в максимуме
+  float caustic = pow(clamp(c1 * 0.5 + 0.5, 0.0, 1.0), 3.0)
+                * pow(clamp(c2 * 0.5 + 0.5, 0.0, 1.0), 3.0);
+  caustic *= 3.4;
+  // Гаснет с глубиной (свет рассеивается) и с дистанцией
+  caustic *= uCausticStrength * exp(-bottomDepth * 0.30) * (1.0 - smoothstep(60.0, 130.0, dist));
+
+  // Дно: мокрый песок + каустика. Подводный тинт: то, что видно сквозь воду,
+  // обязано быть ХОЛОДНЕЕ и зеленее воздуха — иначе вода читается как стекло
+  // над сушей. Тинт делаем сдвигом каналов, а не заливкой.
   vec3 bottomAlbedo = vec3(0.55, 0.52, 0.38);
   vec3 bottomLight = vec3(1.0, 0.97, 0.9) * 1.1;
-  vec3 waterCol = bottomAlbedo * bottomLight * transmittance + inscatter * (1.0 - transmittance);
+  vec3 bottomCol = bottomAlbedo * bottomLight + vec3(0.9, 1.0, 0.95) * caustic * 0.55;
+  // Подводный тинт: R гаснет вдвое быстрее (первым уходит красный)
+  bottomCol *= mix(vec3(1.0), vec3(0.55, 0.92, 0.98), clamp(bottomDepth * 0.22, 0.0, 0.72));
+  vec3 waterCol = bottomCol * transmittance + inscatter * (1.0 - transmittance);
 
-  // ---------- Отражение неба (пока аналитическое; Б-3.3e заменит на PMREM/SSR) ----------
-  vec3 skyRefl = uSkyColor;
-  // Отражаем мир: Френель управляет долей неба
-  float reflWeight = clamp(fresnel * 0.85 + 0.08, 0.0, 1.0);
+  // ================= ОТРАЖЕНИЯ (Б-3.3e): SSR + PMREM =================
+  // Порядок правильный: сначала SSR (что видно на экране — деревья, берег),
+  // недостающее добираем кубической картой неба (PMREM). Так в отражении
+  // есть и лес, и объёмный градиент неба, без «плоской заливки».
+
+  // --- SSR: шагаем по экранному лучу в буфере непрозрачной сцены ---
+  vec3 ssrCol = vec3(0.0);
+  float ssrHit = 0.0;
+  if (uRefractEnabled > 0.5) {
+    vec3 reflDir = reflect(-viewDir, n);
+    // Экранная трассировка: 20 шагов, возрастающий шаг.
+    vec3 rp = vWorldPos + n * 0.15;
+    float stepLen = 0.55;
+    for (int i = 0; i < 20; i++) {
+      rp += reflDir * stepLen;
+      stepLen *= 1.24;
+      vec4 clipPos = uProjMatrix * uViewMatrix * vec4(rp, 1.0);
+      if (clipPos.w <= 0.0) break;
+      vec2 suv = clipPos.xy / clipPos.w * 0.5 + 0.5;
+      if (suv.x < 0.002 || suv.x > 0.998 || suv.y < 0.002 || suv.y > 0.998) break;
+      float sampledDepth = eyeDist(texture2D(uRefractDepth, suv).x, uNear, uFar);
+      float rayDepth = eyeDist(clipPos.z / clipPos.w * 0.5 + 0.5, uNear, uFar);
+      // Луч ушёл за геометрию — считаем попаданием
+      if (rayDepth > sampledDepth) {
+        ssrHit = 1.0;
+        ssrCol = texture2D(uRefractMap, suv).rgb;
+        // Затухание к краю экрана: там SSR врёт, отдаём место PMREM
+        ssrHit *= 1.0 - smoothstep(0.35, 0.5, abs(suv.x - 0.5) + abs(suv.y - 0.5) * 0.6);
+        break;
+      }
+    }
+  }
+
+  // --- PMREM: кубическая карта запечённого неба ---
+  vec3 cubeCol = uSkyColor;
+  if (uEnvEnabled > 0.5) {
+    vec3 reflDir2 = reflect(-viewDir, n);
+    cubeCol = textureCube(uEnvMap, reflDir2).rgb;
+    // Лёгкая дисперсия: у горизонта небо тёплое, к зениту холодное — уже в кубе.
+  }
+
+  vec3 skyRefl = mix(cubeCol, ssrCol, clamp(ssrHit, 0.0, 1.0) * 0.72);
+  // Френель управляет долей отражения: у ног почти нет, на скольжении — зеркало
+  float reflWeight = clamp(fresnel * 0.88 + 0.06, 0.0, 1.0);
 
   // ---------- Экранное преломление: искажаем UV, читаем непрозрачную сцену ----------
   float refractValid = 0.0;
@@ -210,18 +287,57 @@ void main() {
   float crest = clamp(gAbs * 3.2, 0.0, 1.0);
   col += vec3(0.9, 0.97, 1.0) * step(0.988 - crest * 0.05, spark) * (0.18 + crest * 0.5) * rippleFade;
 
-  // Пена (пока по градиенту; Б-3.3d заменит на адвектируемое пенное поле)
-  // Прибойная полоса у отмели: vDepth < 0.7 м, фаза бежит по времени, кружево по шуму
-  float shoreBand = smoothstep(0.72, 0.10, depth);
-  float breaker = sin(uTime * 1.45 - depth * 8.2 + (vWorldPos.x + vWorldPos.z) * 0.045) * 0.5 + 0.5;
-  float lace = vnoise(vWorldPos.xz * 2.4 + vec2(uTime * 0.32, -uTime * 0.21));
-  lace = smoothstep(0.48, 0.75, lace);
-  float shoreFoam = shoreBand * clamp(breaker * 0.72 + lace * 0.72, 0.0, 1.0);
+  // ================= ПЕНА (Б-3.3d): ТРИ ИСТОЧНИКА =================
+  // Общий приём — «кружево»: пена это не заливка, а рваная СЕТКА из нитей.
+  // Форму даёт Voronoi-край (F2−F1): там, где ячейки почти равны, лежит
+  // граница — тонкая нить. Порог по ней и есть кружево.
+  // Раньше пена была смесью синуса и шума → «мыльные пятна». Так нельзя.
+  float f1 = 1e9, f2 = 1e9;
+  {
+    vec2 p = vWorldPos.xz * 1.9;
+    vec2 ip = floor(p);
+    vec2 fp = fract(p);
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 g = vec2(float(i), float(j));
+        vec2 o = vec2(fract(sin(dot(ip + g, vec2(127.1, 311.7))) * 43758.5453),
+                      fract(sin(dot(ip + g, vec2(269.5, 183.3))) * 43758.5453));
+        float d = length(g + o - fp);
+        if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
+      }
+    }
+  }
+  float edge = f2 - f1;                 // 0 на границе ячеек
+  // Кружево: тонкие нити по границам + вторая, более мелкая сетка.
+  float lace = 1.0 - smoothstep(0.02, 0.16, edge);
+  float lace2 = 1.0 - smoothstep(0.03, 0.22,
+    abs(fract(sin(dot(floor(vWorldPos.xz * 5.3 + uTime * 0.07), vec2(41.7, 289.1))) * 43758.5453) - 0.5));
+  lace = clamp(lace * 0.85 + lace2 * 0.3, 0.0, 1.0);
 
-  float foamSlope = smoothstep(0.018, 0.055, gAbs);
-  float foamCore = smoothstep(0.10, 0.26, abs(vEta));
-  float foam = clamp(max(max(foamSlope, foamCore * 0.85), shoreFoam), 0.0, 1.0);
-  col = mix(col, vec3(1.6, 1.7, 1.75), foam * 0.85);
+  // --- Источник 1: БЕРЕГ. Пена у линии воды, прибой бежит к берегу. ---
+  float shoreBand = smoothstep(0.85, 0.05, depth);
+  float surge = sin(uTime * 1.25 - depth * 9.0 + (vWorldPos.x * 0.13 + vWorldPos.z * 0.11)) * 0.5 + 0.5;
+  float shoreFoam = shoreBand * (0.35 + 0.65 * surge) * lace;
+
+  // --- Источник 2: ГРЕБНИ. Пена на крутых гребнях волн. ---
+  float crestSlope = smoothstep(0.020, 0.075, gAbs);
+  float crestFoam = crestSlope * lace * 1.15;
+
+  // --- Источник 3: ВСПЛЕСК ОТ T. Круги расходятся от точки удара. ---
+  float r = length(vWorldPos.xz - uImpulseCenter);
+  float ringR = uImpulseAge * 3.2;                     // фронт круга (медленный — успевает пройти по пруду)
+  float ringW = 0.9 + uImpulseAge * 0.30;              // фронт ширится со временем
+  float ring = exp(-pow((r - ringR) / ringW, 2.0));
+  // Внутри кольца вода «перемешана» — пена не только на фронте
+  float churn = exp(-r / max(1.2, ringR * 1.1)) * exp(-uImpulseAge * 0.32);
+  float impactFoam = uImpulseStrength * clamp(ring * 1.2 + churn * 0.55, 0.0, 1.0) * lace;
+
+  float foam = clamp(max(max(shoreFoam, crestFoam * 0.9), impactFoam) * uFoamAmount, 0.0, 1.0);
+  // Цвет пены: не «белая краска», а подсвеченная солнцем масса с голубым
+  // оттенком в тени — иначе на воде появляются пластмассовые заплаты.
+  vec3 foamCol = mix(vec3(0.55, 0.68, 0.78) * uSkyColor * 0.9 + uSunColor * uSunIntensity * 0.25,
+                     vec3(1.35, 1.45, 1.5), 0.55 + 0.45 * ndl);
+  col = mix(col, foamCol, foam * 0.92);
 
   // Высотный туман — тот же закон, что у мира
   float heightFactor = clamp(exp(-(vWorldPos.y - uFogBaseY) / uFogHeight), uFogMin, 1.0);
@@ -263,6 +379,19 @@ export class WaterSurface {
   readonly material: THREE.ShaderMaterial;
   private static placeholder: THREE.DataTexture | null = null;
 
+  private static cubePlaceholder: THREE.CubeTexture | null = null;
+  private static getPlaceholderCube(): THREE.CubeTexture {
+    if (!WaterSurface.cubePlaceholder) {
+      const size = 2;
+      const faces: Uint8Array[] = [];
+      for (let i = 0; i < 6; i++) faces.push(new Uint8Array(size * size * 4).fill(60));
+      const cube = new THREE.CubeTexture(faces);
+      cube.needsUpdate = true;
+      WaterSurface.cubePlaceholder = cube;
+    }
+    return WaterSurface.cubePlaceholder;
+  }
+
   private static getPlaceholder(): THREE.DataTexture {
     if (!WaterSurface.placeholder) {
       const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -270,6 +399,16 @@ export class WaterSurface {
       WaterSurface.placeholder = tex;
     }
     return WaterSurface.placeholder;
+  }
+
+  /**
+   * Окружение для отражений: PMREM запечённого неба (Б-3.3e).
+   * Без него вода отражает плоский uSkyColor и вблизи небо не читается
+   * объёмным — нет солнечного пятна по направлению, нет градиента к зениту.
+   */
+  setEnvironment(map: THREE.Texture | null): void {
+    this.material.uniforms.uEnvMap.value = map ?? WaterSurface.getPlaceholderCube();
+    this.material.uniforms.uEnvEnabled.value = map ? 1.0 : 0.0;
   }
 
   /** Привязать источник рефракции (Game вызывает после препасса; null — выкл.) */
@@ -355,6 +494,17 @@ export class WaterSurface {
         uRefractMap: { value: WaterSurface.getPlaceholder() },
         uRefractDepth: { value: WaterSurface.getPlaceholder() },
         uRefractEnabled: { value: 0 },
+        // --- Б-3.3d/e/f ---
+        uEnvMap: { value: WaterSurface.getPlaceholderCube() },
+        uEnvEnabled: { value: 0 },
+        uFoamAmount: { value: 1.0 },
+        // Импульс T: отсюда расходятся круги с пеной
+        uImpulseCenter: { value: new THREE.Vector2(0, 0) },
+        uImpulseAge: { value: 999 },
+        uImpulseStrength: { value: 0 },
+        uCausticStrength: { value: 1.0 },
+        uProjMatrix: { value: new THREE.Matrix4() },
+        uViewMatrix: { value: new THREE.Matrix4() },
         uScreenSize: { value: new THREE.Vector2(1, 1) },
         uRefractScale: { value: 0.045 },
         uRefractStrength: { value: 0.85 },
@@ -403,9 +553,15 @@ export class WaterSurface {
   }
 
   /** Кадр: поднять вершины на η, посчитать градиент для пены/блика */
-  update(dt: number): void {
+  update(dt: number, camera?: THREE.PerspectiveCamera): void {
     this.time += dt;
     this.material.uniforms.uTime.value = this.time;
+    // Матрицы камеры — для SSR. Копируем каждый кадр: вода движется вместе
+    // с камерой, а матрица проецирования меняется при ресайзе.
+    if (camera) {
+      (this.material.uniforms.uProjMatrix.value as THREE.Matrix4).copy(camera.projectionMatrix);
+      (this.material.uniforms.uViewMatrix.value as THREE.Matrix4).copy(camera.matrixWorldInverse);
+    }
 
     const n = this.size + 1;
     const s = this.size;

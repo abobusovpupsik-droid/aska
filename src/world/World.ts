@@ -395,8 +395,12 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     float trans = pow(clamp(dot(-n, uSunDir), 0.0, 1.0), 1.5);
     directSun += uSunColor * uSunIntensity * trans * 0.42 * mix(0.3, 1.0, skyVis)
                  * (0.6 + 0.4 * shadow);
-    // и мягкое свечение от неба — плотная крона не бывает чёрной
-    directSun += uSkyAmbient * 0.16 * clamp(dot(backLightDir, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
+    // Мягкий подсвет кроны, когда солнце за ней: у листвы нет карты теней
+    // от самой себя, поэтому «светится насквозь» она должна чуть щедрее,
+    // иначе на закате весь лес читается чёрными силуэтами на фоне неба.
+    float towardSun = clamp(dot(backLightDir, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
+    directSun += uSunColor * uSunIntensity * towardSun * trans * 0.30 * mix(0.25, 1.0, skyVis);
+    directSun += uSkyAmbient * 0.22 * towardSun * mix(0.45, 1.0, skyVis);
   }
 
   // Небо (и его тень) не проникает под землю / в пещеру
