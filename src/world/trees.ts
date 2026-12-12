@@ -17,7 +17,6 @@ import { BlockId } from './BlockRegistry';
 import { hash2D } from './noise';
 import { biomeAt, biomeInfo, climateAt, ASIAN_ENABLED, type BiomeId } from './biomes';
 import { SPECIES, speciesForBiome, type SpeciesId } from './treeSpecies';
-import { buildCrown, clumpVoxel } from './crownBuild';
 
 export type TreeKind = SpeciesId;
 
@@ -226,28 +225,6 @@ export function crownAt(t: TreeInstance, dx: number, dy: number, dz: number): bo
   return true;
 }
 
-/** Сегменты ветвей: возвращает список вокселей коры, торчащих из ствола. */
-function branchVoxels(t: TreeInstance): Array<[number, number, number]> {
-  const sp = SPECIES[t.kind];
-  const b = sp.branches;
-  if (b.count <= 0) return [];
-  const out: Array<[number, number, number]> = [];
-  const startY = Math.floor(t.trunkH * b.at);
-  for (let i = 0; i < b.count; i++) {
-    const ang = (i / b.count) * Math.PI * 2 + t.rot * 0.9 + t.seed * 0.0007;
-    const len = b.len[0] + Math.floor(hash2D(t.x + i, t.z - i, t.seed ^ 0xB1) * (b.len[1] - b.len[0] + 1));
-    let px = 0, py = startY, pz = 0;
-    for (let s = 1; s <= len; s++) {
-      // Шаг 45°: каждый блок ветви уходит на 1 в сторону и на rise вверх.
-      px = Math.round(Math.cos(ang) * s);
-      pz = Math.round(Math.sin(ang) * s);
-      py = startY + Math.round(s * b.rise);
-      out.push([px, py, pz]);
-    }
-  }
-  return out;
-}
-
 /**
  * Детерминированный обход всех РАЗМЕЩЁННЫХ деревьев, чья крона достаёт до
  * прямоугольника [x0,x1)×[z0,z1). Один и тот же обход используется и для
@@ -372,131 +349,62 @@ export function stampTrees(
       }
     }
 
-    // Наклон верхушки ствола: нужен и старым ветвям, и новой кроне.
-    const topLeanX = Math.round(t.leanX * t.trunkH);
-    const topLeanZ = Math.round(t.leanZ * t.trunkH);
+    // --- КРОНА: БЛОЧНАЯ, КАК В MINECRAFT ---
+    // Никаких ветвей и «скелетов»: ствол + масса листвы над ним. Именно это
+    // читается как дерево в блочной игре. Ветви давали на прямом стволе
+    // странные торчащие формы, а крона из отдельных пучков — «летающие»
+    // острова листвы.
+    //
+    // Форму задаёт профиль породы (crownProfile/density из treeSpecies.ts):
+    //   дуб — широкий шатёр, клён — шар, ясень — вытянутое яйцо,
+    //   берёза — узкая сквозистая, липа — плотный огурец, сосна — «зонтики».
+    // Просветы — только на краю кроны (внутри масса сплошная, иначе сквозь
+    // дерево видно небо и крона рассыпается).
+    const bottom = Math.floor(t.trunkH * sp.crownBase);
+    const topY = t.trunkH + t.crownH;
+    const R = Math.ceil(t.crownR) + 1;
 
-    // --- Ветви (старый путь оставлен как страховка для пород без скелета) ---
-    for (const [bx, by, bz] of branchVoxels(t)) {
-      putSafe(tx + topLeanX + bx, t.baseY + by, tz + topLeanZ + bz, t.bark);
-    }
+    for (let dy = bottom; dy <= topY; dy++) {
+      const span = Math.max(1, topY - bottom);
+      const tn = (dy - bottom) / span;
+      const prof = sp.crownProfile(Math.max(0, Math.min(1, tn)));
+      if (prof <= 0.03) continue;
+      const rad = t.crownR * prof;
+      const ri = Math.ceil(rad);
+      const dens = sp.density(tn);
+      const lx = Math.round(t.leanX * Math.min(dy, t.trunkH));
+      const lz = Math.round(t.leanZ * Math.min(dy, t.trunkH));
 
-    // --- КРОНА (Б-4.1): собрание ветвей, а не оболочка вращения ---
-    // Скелет строим детерминированно из параметров дерева: ветви от ствола,
-    // вторичные ветви, пучки листвы в узлах + шапка. Крона получается
-    // асимметричной, рваной по краю и с читаемыми ветвями внутри.
-    const crown = buildCrown({
-      kind: t.kind,
-      trunkH: t.trunkH,
-      crownR: t.crownR,
-      crownH: t.crownH,
-      seed: t.seed,
-      leanX: t.leanX,
-      leanZ: t.leanZ,
-    });
+      for (let dx = -ri; dx <= ri; dx++) {
+        for (let dz = -ri; dz <= ri; dz++) {
+          // Крона смещена относ ствола — «не по линейке», но без разрывов:
+          // смещение медленное, центр остаётся целым.
+          const ox = dx - t.crownOffX;
+          const oz = dz - t.crownOffZ;
+          const d = Math.hypot(ox, oz);
+          if (d > rad) continue;
+          // Асимметрия контура: крона не фигура вращения
+          const ang = Math.atan2(oz, ox);
+          const asym = 1 + 0.13 * Math.sin(ang * 3 + t.seed * 0.001);
+          if (d > rad * asym) continue;
 
-    // 1. Кора ветвей (поверх ствола, но не вместо него)
-    const barkSet = new Set<string>();
-    for (const v of crown.barkVoxels) {
-      const key = `${v.x},${v.y},${v.z}`;
-      if (barkSet.has(key)) continue;
-      barkSet.add(key);
-      const gy = heightAt(tx + topLeanX + v.x, tz + topLeanZ + v.z);
-      // Ветвь не должна лежать на земле: только выше грунта и внутри кроны
-      if (t.baseY + v.y <= gy) continue;
-      if (v.y < 1 || v.y > t.trunkH + t.crownH) continue;
-      putSafe(tx + topLeanX + v.x, t.baseY + v.y, tz + topLeanZ + v.z, t.bark);
-    }
-
-    // 2. Пучки листвы вокруг узлов
-    const leavesN = new Set<number>();
-    const packL = (x: number, y: number, z: number): number =>
-      ((x + 64) & 0xff) | (((y + 64) & 0xff) << 8) | (((z + 64) & 0xff) << 16);
-    for (const limb of crown.limbs) {
-      const r = limb.clumpR;
-      const ri = Math.ceil(r) + 1;
-      const n = Math.round(t.crownOffX * 0.5);
-      void n;
-      for (let dy = -ri; dy <= ri; dy++) {
-        for (let dx = -ri; dx <= ri; dx++) {
-          for (let dz = -ri; dz <= ri; dz++) {
-            const w = clumpVoxel(dx, dy, dz, r, t.kind, t.seed + Math.round(limb.y * 7));
-            if (w <= 0) continue;
-            // Пучок не должен сползать ниже кроны — иначе «листва на стволе»
-            const vy = Math.round(limb.y) + dy;
-            if (vy < Math.floor(t.trunkH * Math.max(0.35, SPECIES[t.kind].crownBase)) - 1) continue;
-            if (vy > t.trunkH + t.crownH + 1) continue;
-            const vx = Math.round(limb.x) + dx;
-            const vz = Math.round(limb.z) + dz;
-            // Плотность породы: решето берёзы и «зонтики» сосны
-            if (w < 0.55) {
-              const hole = hash2D(t.x + vx * 31, t.z + vz * 17 + vy * 5, t.seed ^ 0x55);
-              const dens = SPECIES[t.kind].density(Math.max(0, Math.min(1, vy / Math.max(1, t.trunkH + t.crownH))));
-              if (hole > dens + 0.12) continue;
-            }
-            leavesN.add(packL(vx, vy, vz));
+          // Рваный КРАЙ: выбиваем только внешнее кольцо (d > 0.78·R),
+          // внутри крона сплошная. Порог по хешу детерминирован.
+          // Кольцо уже́ и порог выше, чем в первой версии: там на краю висели
+          // одиночные кубики, оторванные от массы листвы.
+          const q = d / Math.max(0.001, rad);
+          if (q > 0.78) {
+            const hole = hash2D(tx * 7 + dx * 31, tz * 13 + dz * 17 + dy * 5, t.seed ^ 0x55);
+            const edge = (q - 0.78) / 0.22;
+            if (hole < edge * 0.85 * (1 - dens * 0.5)) continue;
           }
+          // ВНУТРИ крона всегда сплошная. Раньше «сквозистость породы»
+          // выбивала случайные блоки и по всему объёму — от них в воздухе
+          // висели одиночные кубики листвы. Сквозистость даёт только край.
+
+          putSafe(tx + lx + dx, t.baseY + dy, tz + lz + dz, t.leaves);
         }
       }
-    }
-
-    // 3. ЧИСТКА СИРОТ. Пучки ставятся вокселями от узлов, и на стыках пучков
-    // остаются одиночные блоки, повисшие в воздухе («висящие фрагменты
-    // листвы» — именно то, чего быть не должно). Итеративно выбиваем листья,
-    // у которых нет ни одного соседа-листвы и рядом нет коры: остаётся только
-    // СВЯЗНАЯ крона, а просветы к ней не относятся.
-    // Числовые ключи вместо строк и ОДИН BFS-проход вместо шести полных:
-    // строки и лишние проходы были главным тормозом генерации (мир грузился
-    // в разы дольше). Упаковка: (x+64) | (y+64)<<8 | (z+64)<<16 — колонка ≤128.
-    const pack = (x: number, y: number, z: number): number =>
-      ((x + 64) & 0xff) | (((y + 64) & 0xff) << 8) | (((z + 64) & 0xff) << 16);
-    const unpack = (k: number): [number, number, number] => [
-      (k & 0xff) - 64,
-      ((k >> 8) & 0xff) - 64,
-      ((k >> 16) & 0xff) - 64,
-    ];
-
-    const barkN = new Set<number>();
-    for (const v of crown.barkVoxels) barkN.add(pack(v.x, v.y, v.z));
-    for (let i = 0; i < t.trunkH; i++) {
-      const lx = Math.round(t.leanX * i);
-      const lz = Math.round(t.leanZ * i);
-      for (let wx2 = 0; wx2 < 2; wx2++) {
-        for (let wz2 = 0; wz2 < 2; wz2++) barkN.add(pack(lx + wx2, i, lz + wz2));
-      }
-    }
-
-    // BFS от коры «изнутри наружу»: всё достижимое остаётся, сироты выпадают.
-    const kept = new Set<number>();
-    const queue: number[] = [];
-    for (const key of leavesN) {
-      const [kx, ky, kz] = unpack(key);
-      for (const [dx2, dy2, dz2] of NEIGH6) {
-        if (barkN.has(pack(kx + dx2, ky + dy2, kz + dz2))) {
-          kept.add(key);
-          queue.push(key);
-          break;
-        }
-      }
-    }
-    while (queue.length) {
-      const key = queue.pop() as number;
-      const [kx, ky, kz] = unpack(key);
-      for (const [dx2, dy2, dz2] of NEIGH6) {
-        const nk = pack(kx + dx2, ky + dy2, kz + dz2);
-        if (leavesN.has(nk) && !kept.has(nk)) {
-          kept.add(nk);
-          queue.push(nk);
-        }
-      }
-    }
-
-    // 4. Постановка листвы
-    for (const key of kept) {
-      const [vx, vy, vz] = unpack(key);
-      const lx = Math.round(t.leanX * Math.min(vy, t.trunkH));
-      const lz = Math.round(t.leanZ * Math.min(vy, t.trunkH));
-      putSafe(tx + lx + vx + topLeanX, t.baseY + vy, tz + lz + vz + topLeanZ, t.leaves);
     }
   });
 }

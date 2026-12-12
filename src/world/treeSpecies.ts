@@ -62,6 +62,21 @@ export interface TreeSpecies {
   weights: Partial<Record<string, number>>;
 }
 
+/**
+ * Округлый профиль кроны: r(t) = sin(π(a + b·t))^p.
+ *
+ * Зачем так, а не «радиус постоянный, сверху обрублено»: в вокселях плоский
+ * верх и плоский низ читаются как КОРОБКА на палке (именно это было видно на
+ * скриншотах). Синус даёт закруглённые макушку и подол, и крона воспринимается
+ * как масса листвы, а не как кубический блок.
+ *   a — насколько профиль «запаздывает» (низ кроны уже), b — диапазон,
+ *   p — острота: меньше p — крона fuller (дуб), больше — уже (ясень).
+ */
+const roundProfile = (a: number, b: number, p: number) => (t: number): number => {
+  const x = Math.max(0, Math.min(1, a + b * t));
+  return Math.pow(Math.sin(Math.PI * x), p);
+};
+
 /** Плавные ступени: 0 → 1 */
 const sstep = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -80,10 +95,13 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     trunk: [4, 6],
     trunkBase: 2,
     taper: 0.6,
-    crownBase: 0.55,
-    crownR: [2.8, 3.4],
-    crownH: 1.05,
-    crownProfile: (t) => 1.0 - Math.pow(Math.abs(Math.min(1, (t - 0.35) / 0.65)), 1.7),
+    crownBase: 0.5,
+    crownR: [3.1, 3.9],
+    // Крона ШИРЕ, чем выше (0.62): в кубах вытянутая крона читается
+    // коробкой на палке. Дуб — приплюснутый шатёр.
+    crownH: 0.62,
+    // Дуб: широкий шатёр — полный профиль, макушка срезана мягко
+    crownProfile: roundProfile(0.06, 0.88, 0.55),
     density: () => 0.96,
     branches: { count: 3, at: 0.62, len: [1, 2], rise: 0.2 },
     windStiffness: 0.45,
@@ -100,10 +118,11 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     trunk: [4, 6],
     trunkBase: 1,
     taper: 0.85,
-    crownBase: 0.5,
-    crownR: [2.4, 3.0],
-    crownH: 1.0,
-    crownProfile: (t) => Math.sin(Math.PI * (0.12 + 0.8 * t)) * 0.98,
+    crownBase: 0.45,
+    crownR: [2.7, 3.3],
+    crownH: 0.72,
+    // Клён: почти шар
+    crownProfile: roundProfile(0.1, 0.8, 0.62),
     density: () => 0.94,
     branches: { count: 3, at: 0.55, len: [1, 2], rise: 0.5 },
     windStiffness: 0.6,
@@ -117,13 +136,14 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     bark: 'bark_ash',
     leafTile: 'leaves_ash',
     leaves: 16,
-    trunk: [7, 10],
+    trunk: [6, 9],
     trunkBase: 1,
     taper: 0.9,
-    crownBase: 0.65,
-    crownR: [1.9, 2.4],
-    crownH: 1.7,
-    crownProfile: (t) => Math.sin(Math.PI * (0.15 + 0.85 * t)) * 0.92,
+    crownBase: 0.6,
+    crownR: [2.1, 2.7],
+    crownH: 0.95,
+    // Ясень: вытянутое яйцо, узкое, с острой макушкой
+    crownProfile: roundProfile(0.14, 0.82, 0.9),
     density: () => 0.92,
     branches: { count: 4, at: 0.7, len: [1, 2], rise: 0.8 },
     windStiffness: 0.7,
@@ -137,13 +157,14 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     bark: 'bark_birch',
     leafTile: 'leaves_birch',
     leaves: 17,
-    trunk: [5, 8],
+    trunk: [4, 7],
     trunkBase: 1,
     taper: 0.95,
-    crownBase: 0.6,
-    crownR: [1.6, 2.1],
-    crownH: 1.35,
-    crownProfile: (t) => Math.pow(Math.sin(Math.PI * (0.2 + 0.78 * t)), 0.8) * 0.9,
+    crownBase: 0.52,
+    crownR: [1.9, 2.5],
+    crownH: 0.85,
+    // Берёза: узкая, чуть плакучая
+    crownProfile: roundProfile(0.16, 0.8, 0.85),
     // Редкая листва: до 30 % блоков выбито — главный признак берёзы на просвет.
     density: (t) => 0.80 + 0.18 * sstep(0.0, 0.6, t),
     branches: { count: 3, at: 0.65, len: [1, 2], rise: 0.35 },
@@ -158,13 +179,14 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     bark: 'bark_linden',
     leafTile: 'leaves_linden',
     leaves: 18,
-    trunk: [5, 7],
+    trunk: [4, 6],
     trunkBase: 2,
     taper: 0.7,
-    crownBase: 0.4,
-    crownR: [2.5, 3.0],
-    crownH: 1.15,
-    crownProfile: (t) => Math.pow(1 - Math.pow(1 - t, 2.2), 0.55),
+    crownBase: 0.38,
+    crownR: [2.9, 3.5],
+    crownH: 0.7,
+    // Липа: плотный огурец — шире в середине, низ полный
+    crownProfile: roundProfile(0.04, 0.9, 0.5),
     density: () => 0.97,
     branches: { count: 2, at: 0.5, len: [1, 2], rise: 0.6 },
     windStiffness: 0.35,
@@ -178,13 +200,15 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     bark: 'bark_pine',
     leafTile: 'leaves_pine',
     leaves: 19,
-    trunk: [8, 12],
+    trunk: [7, 10],
     trunkBase: 1,
     taper: 0.95,
-    crownBase: 0.75,
-    crownR: [1.7, 2.4],
-    crownH: 1.2,
-    crownProfile: (t) => Math.pow(Math.max(0, (t - 0.1) / 0.9), 0.6),
+    crownBase: 0.7,
+    crownR: [2.0, 2.7],
+    crownH: 0.9,
+    // Сосна: КОНУС (широко внизу, кверху сходит). Прежний профиль расширялся
+    // кверху и давал плоскую «тарелку» на макушке.
+    crownProfile: (t) => Math.pow(Math.max(0, 1 - t * 0.92), 0.75),
     // Рваная: у сосны крона — отдельные «зонтики», а не шар.
     density: (t) => 0.74 + 0.24 * sstep(0.2, 0.9, t),
     branches: { count: 4, at: 0.8, len: [1, 2], rise: 0.05 },
@@ -205,7 +229,7 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     crownBase: 0.55,
     crownR: [2.6, 3.2],
     crownH: 0.75,
-    crownProfile: (t) => Math.pow(1 - Math.pow(1 - t, 1.6), 0.5),
+    crownProfile: roundProfile(0.08, 0.84, 0.6),
     density: () => 0.8,
     branches: { count: 3, at: 0.6, len: [2, 3], rise: 0.1 },
     windStiffness: 0.5,

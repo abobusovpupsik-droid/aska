@@ -831,142 +831,118 @@ function grassSideLum(): TileArt {
  */
 
 /** Рампы листвы: [тень, полутень, тело, свет, блик] */
+/**
+ * РАМПЫ ЛИСТВЫ ПО ПОРОДАМ — СВЕТЛЕЕ, ЧЕМ БЫЛО.
+ * Прежние рампы начинались с [26..34] по каналу — на скриншотах крона уходила
+ * в почти чёрную массу, особенно под кронами в тени. Референс: сочная
+ * середина зелени + светлые кончики.
+ */
+/**
+ * РАМПЫ ЛИСТВЫ: СВЕТЛОТА, А НЕ ЦВЕТ.
+ *
+ * Цвет листвы в игре даёт ТИНТ БИОМА (uBiomeTint, isTintable у листвы). Если
+ * тайл уже зелёный, цвет умножается на цвет и получается кислотная заливка —
+ * именно это было на первых скриншотах. Поэтому рампа почти серая, с очень
+ * небольшим тёплым сдвигом в светах, а породы различаются ЯРКОСТЬЮ и
+ * контрастом, а не оттенком.
+ */
 const LEAF_RAMPS: Record<string, Ramp> = {
-  // Дуб: тёплая плотная зелень, лист широкий
-  leaves_oak: [[34, 52, 24], [58, 82, 34], [86, 116, 44], [118, 150, 62], [156, 184, 96]],
-  // Клён: чуть холоднее и светлее, лист-лопасть
-  leaves_maple: [[38, 56, 26], [64, 88, 40], [94, 124, 52], [128, 160, 74], [168, 196, 110]],
-  // Ясень: светло-зелёный, лист узкий, много света между листьями
-  leaves_ash: [[44, 60, 30], [72, 96, 46], [104, 134, 60], [140, 172, 84], [180, 206, 124]],
-  // Берёза: самая светлая и жёлтая, лист мелкий
-  leaves_birch: [[52, 66, 30], [84, 104, 48], [120, 146, 62], [158, 182, 88], [198, 216, 126]],
-  // Липа: тёмная насыщенная, лист крупный, сердцевидный
-  leaves_linden: [[28, 46, 22], [50, 74, 30], [76, 106, 40], [106, 138, 56], [144, 172, 88]],
-  // Сосна: хвоя — сизовато-зелёная, тонкая
-  leaves_pine: [[26, 44, 30], [44, 68, 44], [62, 90, 56], [84, 116, 72], [112, 142, 96]],
-};
-
-interface LeafOpts {
-  /** Размер листа: [min, max] в пикселях */
-  size: [number, number];
-  /** Сколько листьев кладём в тайл */
-  count: number;
-  /** Вытянутость по Y (1 — круглый, 1.6 — узкий) */
-  elongate: number;
-  /** Вероятность просвета на краю листа (рваный край) */
-  edgeHoles: number;
-  /** Наклон листа: разброс угла (рад) */
-  angleSpread: number;
-  /** Доля площади, оставленной прозрачной (сквозь крону видно небо) */
-  openness: number;
-}
-
-const LEAF_OPTS: Record<string, LeafOpts> = {
-  leaves_oak: { size: [5.0, 7.5], count: 20, elongate: 1.15, edgeHoles: 0.22, angleSpread: 1.2, openness: 0.1 },
-  leaves_maple: { size: [5.0, 7.0], count: 21, elongate: 1.05, edgeHoles: 0.2, angleSpread: 1.4, openness: 0.12 },
-  leaves_ash: { size: [3.4, 5.0], count: 30, elongate: 1.7, edgeHoles: 0.18, angleSpread: 1.1, openness: 0.18 },
-  leaves_birch: { size: [3.0, 4.6], count: 30, elongate: 1.1, edgeHoles: 0.3, angleSpread: 1.5, openness: 0.24 },
-  leaves_linden: { size: [5.6, 8.0], count: 18, elongate: 1.1, edgeHoles: 0.14, angleSpread: 1.0, openness: 0.07 },
-  leaves_pine: { size: [2.0, 3.2], count: 46, elongate: 2.4, edgeHoles: 0.1, angleSpread: 1.6, openness: 0.2 },
+  // Дуб: плотная середина
+  leaves_oak: [[92, 94, 82], [120, 124, 104], [150, 155, 126], [178, 182, 148], [204, 208, 176]],
+  // Клён: чуть светлее
+  leaves_maple: [[98, 100, 88], [128, 132, 112], [158, 163, 134], [186, 190, 156], [212, 216, 184]],
+  // Ясень: светлый, ровный
+  leaves_ash: [[104, 106, 92], [136, 140, 118], [166, 171, 140], [194, 198, 164], [220, 223, 192]],
+  // Берёза: самый светлый
+  leaves_birch: [[112, 112, 96], [146, 148, 124], [176, 180, 148], [204, 207, 172], [230, 232, 200]],
+  // Липа: плотная, средняя
+  leaves_linden: [[88, 92, 80], [116, 122, 102], [146, 152, 124], [174, 180, 146], [200, 206, 174]],
+  // Сосна: темнее и контрастнее (хвоя)
+  leaves_pine: [[72, 78, 68], [98, 106, 88], [124, 134, 108], [152, 162, 130], [180, 190, 156]],
 };
 
 /**
- * Один тайл листвы породы. Порядок: сначала заливка «глубины» кроны
- * (тёмные листья за передними), потом передние листья с бликом и жилкой,
- * потом рваный край и просветы.
+ * ТЕКСТУРА ЛИСТВЫ — КАК В MINECRAFT.
+ *
+ * Принцип ровно тот, о котором просил пользователь: тайл это СЕТКА ПИКСЕЛЕЙ,
+ * каждый из которых либо зелёный, либо ПРОЗРАЧНЫЙ, и они разбросаны случайно
+ * в примерно одинаковой пропорции по всей площади. Никаких нарисованных
+ * «листьев-эллипсов» и жилок: в блочной игре на дистанции они всё равно
+ * превращаются в грязь, а равномерный паттерн, наоборот, читается как масса
+ * листвы и даёт правильный просвет.
+ *
+ * Почему НЕ 50/50: при половине прозрачных пикселей крона превращается в
+ * решето и сквозь дерево видно небо (это уже проверялось в Б-4). Рабочая
+ * пропорция — около четверти прозрачных, с лёгкой кластеризацией, чтобы
+ * просветы не выглядели как равномерный телевизионный шум.
+ *
+ * Оттенок пикселя берётся из рампы породы по хешу, поэтому тайл не «плоский»:
+ * без этого листва выглядит заливкой одним цветом.
  */
-function leavesSpecies(tile: string, seed: number): TileArt {
-  const opts = LEAF_OPTS[tile] ?? LEAF_OPTS.leaves_oak;
+interface LeafPattern {
+  /** Доля прозрачных пикселей (0..1) */
+  holes: number;
+  /** Размер кластера просвета в пикселях (1 — одиночные, 2 — пары) */
+  cluster: number;
+  /** Разброс оттенка по рампе */
+  shadeSpread: number;
+}
+
+const LEAF_PATTERN: Record<string, LeafPattern> = {
+  leaves_oak: { holes: 0.22, cluster: 2, shadeSpread: 1.0 },
+  leaves_maple: { holes: 0.24, cluster: 2, shadeSpread: 1.0 },
+  leaves_ash: { holes: 0.26, cluster: 1, shadeSpread: 1.0 },
+  leaves_birch: { holes: 0.3, cluster: 1, shadeSpread: 1.0 },
+  leaves_linden: { holes: 0.18, cluster: 2, shadeSpread: 0.9 },
+  leaves_pine: { holes: 0.2, cluster: 3, shadeSpread: 0.8 },
+};
+
+function leavesPattern(tile: string, seed: number): TileArt {
   const R = LEAF_RAMPS[tile] ?? LEAF_RAMPS.leaves_oak;
+  const pat = LEAF_PATTERN[tile] ?? LEAF_PATTERN.leaves_oak;
   const ctx = new Ctx(0.5);
   const rnd = mulberry32(seed);
 
-  // 1. ГЛУБИНА: тёмная подложка из рампы — «внутренность» кроны.
-  // Без неё просветы выглядят дырами в мир, а не тенью между листьями.
+  // 1. Заливка: СВЕТЛОТА по рампе плюс ПЯТНА, а не отдельный градиент.
+  // Градиент «сверху светлее» выглядел как диагональные полосы; вместо него —
+  // два масштаба пятен: крупные (2–4 px) и мелкая крупа. Так тайл читается
+  // массой листвы и после сжатия мипами не превращается в шум.
+  const n1 = makeNoise(seed ^ 0x5A, 4);
+  const n2 = makeNoise(seed ^ 0xA5, 7);
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      ctx.set(x, y, R[0], 0.45);
-      ctx.rgba[(y * T + x) * 4 + 3] = 255;
+      const v = n1(x, y) * 0.6 + n2(x, y) * 0.4;
+      const t = Math.max(0, Math.min(1, 0.18 + v * 0.72 * pat.shadeSpread + (rnd() - 0.5) * 0.18));
+      ctx.set(x, y, ramp(R, t), 0.55);
     }
   }
 
-  /** Рисует один лист: эллипс с жилкой и бликом, повёрнутый на angle */
-  const drawLeaf = (cx: number, cy: number, len: number, wid: number, angle: number, tone: number): void => {
-    const ca = Math.cos(angle);
-    const sa = Math.sin(angle);
-    const ri = Math.ceil(Math.max(len, wid)) + 1;
-    for (let dy = -ri; dy <= ri; dy++) {
-      for (let dx = -ri; dx <= ri; dx++) {
-        // координаты в системе листа
-        const lx = (dx * ca + dy * sa) / (wid * 0.5);
-        const ly = (-dx * sa + dy * ca) / (len * 0.5);
-        const d = lx * lx + ly * ly;
-        if (d > 1) continue;
-        // Рваный край: на границе листа выбиваем пиксели — «зубчатый» контур
-        if (d > 0.72 && rnd() < opts.edgeHoles) continue;
-        // Тон: тело листа + светлее к «кончику»
-        let t = tone;
-        if (ly < -0.45) t = Math.min(1, t + 0.22); // верх листа ловит свет
-        if (d > 0.85) t = Math.max(0, t - 0.12); // край темнее
-        const x = (cx + dx + T) % T;
-        const y = (cy + dy + T) % T;
-        // Жилка — тёмная линия по центру листа (это и есть «фактура»)
-        if (Math.abs(lx) < 0.12 && Math.abs(ly) < 0.82) {
-          ctx.set(x, y, R[0], 0.5);
-        } else {
-          ctx.set(x, y, R[1 + Math.min(3, Math.floor(t * 4))], 0.55);
-        }
-        ctx.rgba[(y * T + x) * 4 + 3] = 255;
-      }
-    }
-  };
-
-  // 2. ЗАДНИЕ ЛИСТЬЯ: тёмные, крупные — глубина кроны
-  const backCount = Math.round(opts.count * 0.45);
-  for (let i = 0; i < backCount; i++) {
-    const cx = Math.floor(rnd() * T);
-    const cy = Math.floor(rnd() * T);
-    const len = opts.size[0] + rnd() * (opts.size[1] - opts.size[0]);
-    const wid = len / opts.elongate;
-    drawLeaf(cx, cy, len * 1.15, wid * 1.15, rnd() * opts.angleSpread * 2 - opts.angleSpread, 0.15);
-  }
-
-  // 3. ПЕРЕДНИЕ ЛИСТЬЯ: светлее, с бликом — они и читаются в игре
-  const frontCount = opts.count - backCount;
-  for (let i = 0; i < frontCount; i++) {
-    const cx = Math.floor(rnd() * T);
-    const cy = Math.floor(rnd() * T);
-    const len = opts.size[0] + rnd() * (opts.size[1] - opts.size[0]);
-    const wid = len / opts.elongate;
-    drawLeaf(cx, cy, len, wid, rnd() * opts.angleSpread * 2 - opts.angleSpread, 0.55 + rnd() * 0.4);
-    // Блик на кончике переднего листа — «мокрый» сатин, как на референсе
-    if (rnd() < 0.5) {
-      const x = (cx + Math.floor(rnd() * 3) - 1 + T) % T;
-      const y = (cy + Math.floor(rnd() * 3) - 1 + T) % T;
-      ctx.set(x, y, R[4], 0.7);
-      ctx.rgba[(y * T + x) * 4 + 3] = 255;
-    }
-  }
-
-  // 4. ПРОСВЕТЫ: прозрачные окна между листьями. Именно они дают «сквозную»
-  // крону берёзы. Дырки НЕ чёрные пиксели, а альфа = 0 (иначе крона — решето
-  // из тёмных точек, что и было раньше).
-  const holes = Math.round(T * T * opts.openness / 14);
-  for (let i = 0; i < holes; i++) {
+  // 2. ПРОЗРАЧНЫЕ ПИКСЕЛИ — равномерно случайно по всей площади.
+  // Кластерность: иногда гасим соседа, чтобы просвет был 1–2 px, а не точка.
+  const total = T * T;
+  const want = Math.round(total * pat.holes);
+  let done = 0;
+  let guard = 0;
+  while (done < want && guard++ < total * 4) {
     const x = Math.floor(rnd() * T);
     const y = Math.floor(rnd() * T);
-    const r = 0.9 + rnd() * 1.5;
-    const ri = Math.ceil(r);
-    for (let dy = -ri; dy <= ri; dy++) {
-      for (let dx = -ri; dx <= ri; dx++) {
-        if (dx * dx + dy * dy > r * r) continue;
-        const xx = (x + dx + T) % T;
-        const yy = (y + dy + T) % T;
-        ctx.rgba[(yy * T + xx) * 4 + 3] = 0;
-        ctx.height[yy * T + xx] = 0.08;
+    const o = (y * T + x) * 4;
+    if (ctx.rgba[o + 3] === 0) continue;
+    ctx.rgba[o + 3] = 0;
+    ctx.height[y * T + x] = 0.08;
+    done++;
+    if (pat.cluster > 1 && rnd() < 0.45) {
+      const nx = (x + (rnd() < 0.5 ? 1 : -1) + T) % T;
+      const ny = (y + (rnd() < 0.5 ? 1 : -1) + T) % T;
+      const o2 = (ny * T + nx) * 4;
+      if (ctx.rgba[o2 + 3] !== 0) {
+        ctx.rgba[o2 + 3] = 0;
+        ctx.height[ny * T + nx] = 0.08;
+        done++;
       }
     }
   }
+
   return ctx.out();
 }
 
@@ -1181,13 +1157,13 @@ export const PAINTERS: Record<string, () => TileArt> = {
   planks,
   log_side: logSide,
   log_top: logTop,
-  leaves: () => leavesSpecies('leaves_oak', 0x1EA5),
-  leaves_oak: () => leavesSpecies('leaves_oak', 0x1EA5),
-  leaves_maple: () => leavesSpecies('leaves_maple', 0x2EA5),
-  leaves_ash: () => leavesSpecies('leaves_ash', 0x3EA5),
-  leaves_birch: () => leavesSpecies('leaves_birch', 0x4EA5),
-  leaves_linden: () => leavesSpecies('leaves_linden', 0x5EA5),
-  leaves_pine: () => leavesSpecies('leaves_pine', 0x6EA5),
+  leaves: () => leavesPattern('leaves_oak', 0x1EA5),
+  leaves_oak: () => leavesPattern('leaves_oak', 0x1EA5),
+  leaves_maple: () => leavesPattern('leaves_maple', 0x2EA5),
+  leaves_ash: () => leavesPattern('leaves_ash', 0x3EA5),
+  leaves_birch: () => leavesPattern('leaves_birch', 0x4EA5),
+  leaves_linden: () => leavesPattern('leaves_linden', 0x5EA5),
+  leaves_pine: () => leavesPattern('leaves_pine', 0x6EA5),
   bark_oak: barkOak,
   bark_maple: barkMaple,
   bark_ash: barkAsh,

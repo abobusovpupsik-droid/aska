@@ -149,11 +149,15 @@ vec3 askaBiomeTint(vec3 wp, float seed, float seaLevel) {
   vec2 c = askaClimate(wp, seed);
   float temp = c.x, moist = c.y;
 
-  vec3 cTemperate = vec3(0.34, 0.62, 0.24);
-  vec3 cTaiga     = vec3(0.24, 0.42, 0.34);
-  vec3 cMeadow    = vec3(0.48, 0.66, 0.26);
-  vec3 cDesert    = vec3(0.72, 0.62, 0.32);
-  vec3 cHighland  = vec3(0.42, 0.48, 0.40);
+  // Тинт работает КАК МНОЖИТЕЛЬ на grayscale-тайл. Прежние значения были
+  // тёмными (0.24…0.34 в красном) — после умножения на серую рампу крона и
+  // газон уходили в почти чёрную массу. Здесь цвета светлее и чище, чтобы
+  // итог = «сочная зелень», а не «олива в тени».
+  vec3 cTemperate = vec3(0.46, 0.78, 0.32);
+  vec3 cTaiga     = vec3(0.32, 0.54, 0.44);
+  vec3 cMeadow    = vec3(0.60, 0.82, 0.34);
+  vec3 cDesert    = vec3(0.84, 0.74, 0.42);
+  vec3 cHighland  = vec3(0.54, 0.60, 0.50);
 
   // Плавные переходы вместо порогов: у порога видны ступеньки, а газон
   // не должен «резаться» по прямой линии на границе биомов.
@@ -167,7 +171,7 @@ vec3 askaBiomeTint(vec3 wp, float seed, float seaLevel) {
 
   // Насыщенность держим в «сочной» зоне: обесцвечиваем к luminance на 20 %.
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(lum), col, 0.8);
+  col = mix(vec3(lum), col, 0.7);
   return col;
 }
 `;

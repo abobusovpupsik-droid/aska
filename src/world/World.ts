@@ -3,6 +3,7 @@ import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
 import { Chunk } from './Chunk';
+import { LEAF_PLATES } from './leafPlates';
 import { arraysToGeometry, buildSliceArrays, buildFluidArrays, buildLeavesArrays, addLeafPlates, type AtlasUvFn, type ChunkArrays, type CrownInfo } from './Mesher';
 import { BlockId } from './BlockRegistry';
 import type { WorkerEdit } from '../worker/terrain.worker';
@@ -710,7 +711,10 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       const arrays = buildSliceArrays(volume, cy, this.atlasUv, crowns);
       const fluid = buildFluidArrays(volume, cy, this.atlasUv);
       const leaves = buildLeavesArrays(volume, cy, this.atlasUv, crowns);
-      if (leaves) addLeafPlates(leaves, volume, cy, this.atlasUv, crowns);
+      // Листовые пластины ОТКЛЮЧЕНЫ: по решению пользователя крона блочная,
+      // как в Minecraft. Функция остаётся в мешере (addLeafPlates) — включить
+      // обратно = одна строка, но по умолчанию её нет.
+      if (leaves && LEAF_PLATES) addLeafPlates(leaves, volume, cy, this.atlasUv, crowns);
       this.detachMesh(target.key);
       this.detachMesh(target.key + '#fluid');
       this.detachMesh(target.key + '#leaves');
