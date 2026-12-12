@@ -30,6 +30,7 @@ import { WaterSurface } from './WaterSurface';
 import { WaterImpactSystem } from './WaterImpacts';
 import {
   EffectComposer, RenderPass, EffectPass, NormalPass,
+  SMAAEffect, SMAAPreset,
   SSAOEffect, ToneMappingEffect, ToneMappingMode,
 } from 'postprocessing';
 import { VelocityDepthNormalPass, TRAAEffect } from 'realism-effects';
@@ -486,8 +487,14 @@ export class Game {
     // Рендерер не тон-мепит (NoToneMapping): ToneMappingEffect делает ACES в конце цепочки.
     // Velocity/Normal проходы нужны SSGI (лучи + темпоральный репроекшн), SSAO и TRAA.
     if (lightMode === 'high') {
+      // ?hdr=0 — буферы композера в 8 бит вместо half-float: вдвое меньше
+      // видеопамяти, но тон-маппинг работает на уже обрезанных значениях
+      // (солнце и блики на воде получают клиппинг). Аварийный режим для
+      // 2 ГБ VRAM; по умолчанию HDR включён — от него зависит вся
+      // световая картинка.
+      const hdrOn = new URLSearchParams(window.location.search).get('hdr') !== '0';
       this.composer = new EffectComposer(this.renderer, {
-        frameBufferType: THREE.HalfFloatType, // линейный HDR
+        frameBufferType: hdrOn ? THREE.HalfFloatType : THREE.UnsignedByteType, // линейный HDR
         // MSAA вместо temporal-сглаживания. Замер ВЧ-шума кадра:
         //   вода 3.00 с TRAA → 2.26 без TRAA (при полностью выключенных
         //   эффектах — 1.82). TRAA джиттерит субпиксельно и копит кадры по
@@ -495,7 +502,19 @@ export class Game {
         //   не сходится и превращается в «соль с перцем» на статичной картинке.
         // MSAA 4× шумит нулём, потому что это пространственное сглаживание
         // краёв, а не накопление. Цена — память на буферы, не FPS.
-        multisampling: 4,
+        // ?msaa=0|2|4|8 — переопределение (на записи 720p в SwiftShader
+        // MSAA 4× упирается в память и роняет скорость в 15 раз).
+        multisampling: (() => {
+          const q = Number(new URLSearchParams(window.location.search).get('msaa'));
+          // ДЕФОЛТ БЕЗ MSAA. Целевая машина — GTX 1050 с 2 ГБ видеопамяти.
+          // Композер держит 2 half-float буфера в R11G11B10/RGBA16F плюс
+          // буферы эффектов; MSAA 2×…4× умножает это на число сэмплов и на
+          // 2 ГБ легко упирается в лимит (браузер начинает терять контекст).
+          // Включается флагом: ?msaa=2 (средние) / ?msaa=4 (сильные GPU).
+          // Лесенку убирает SMAA в конце цепочки (см. ниже) — он есть всегда,
+          // пока не передан ?aa=off.
+          return Number.isFinite(q) && q >= 0 ? q : 0;
+        })(),
       });
       const velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
       patchCutoutIntoPass(velocityDepthNormalPass);
@@ -609,6 +628,17 @@ export class Game {
       });
       const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
       this.composer.addPass(new EffectPass(this.camera, exposureEffect, gradingEffect, toneMappingEffect));
+
+      // СГЛАЖИВАНИЕ КРАЁВ В КОНЦЕ ЦЕПОЧКИ.
+      // TRAA выключен (он давал зерно), MSAA по умолчанию 0 (память на 2 ГБ
+      // VRAM) — значит без этого прохода блоки остаются с лесенкой. SMAA
+      // работает по LDR-кадру после тон-маппинга, стоит доли миллисекунды и
+      // памяти почти не тратит (две lookup-текстуры). ?aa=off — выключить.
+      const aaQ = (new URLSearchParams(window.location.search).get('aa') ?? '').toLowerCase();
+      if (aaQ !== 'off' && aaQ !== '0') {
+        const smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
+        this.composer.addPass(new EffectPass(this.camera, smaa));
+      }
     }
 
     // --- Подсветка блока под прицелом ---

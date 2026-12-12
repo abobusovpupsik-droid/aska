@@ -21,7 +21,7 @@ const H = Number(process.argv[3] ?? 540);
 const FRAMES = Number(process.argv[4] ?? 90);
 const FPS = Number(process.argv[5] ?? 30);
 const TOD = Number(process.argv[6] ?? 0.62); // вечерний свет — видно и блик, и пену
-const DIR = 'screenshots/tmp/splash';
+const DIR = process.env.SPLASH_DIR ?? 'screenshots/tmp/splash';
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 rmSync(DIR, { recursive: true, force: true });
@@ -77,7 +77,12 @@ await page.evaluate(
     window.__askaDebugCam?.({
       x: -61.5, y: 18.9, z: 110.75, yaw: Math.PI / 2, pitch: -0.12, tod,
     });
-    window.__askaPump?.(1 / 60, 10, true);
+    // SWE-сетка следует за камерой только через tick — после телепорта её
+    // надо пересобрать, иначе пруд оказывается вне симуляции.
+    window.__askaRecenterWater?.(-74, 108);
+    // Отстой воды + прогрев рендера (первые кадры «грязные»)
+    window.__askaPump?.(1 / 60, 90, false);
+    window.__askaPump?.(1 / 60, 3, true);
   },
   [TOD],
 );
