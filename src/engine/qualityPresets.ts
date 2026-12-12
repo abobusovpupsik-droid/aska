@@ -65,16 +65,22 @@ export const SSGI_PRESETS: Record<SsgiTier, SsgiPreset> = {
     enabled: true,
     options: {
       ...baseOptions(),
-      resolutionScale: 0.25,
+      // ПОЛОВИННОЕ, А НЕ ЧЕТВЕРТНОЕ РАЗРЕШЕНИЕ. На четверти картинка
+      // рассыпалась в крап: буфер GI в 4 раза мельче экрана, апскейл не
+      // спасает, а temporal-накопление на воде не сходится. Лучи дороже,
+      // но шума нет — это важнее для «низкого» профиля.
+      resolutionScale: 0.5,
       steps: 8,
       refineSteps: 2,
       spp: 1,
       distance: 8,
-      denoiseIterations: 1,
-      denoiseKernel: 1,
+      denoiseIterations: 2,
+      denoiseKernel: 3,
+      denoiseDiffuse: 18,
+      denoiseSpecular: 16,
       giBoost: 2.4,
     },
-    note: 'SSGI низкое: четверть разрешения, 8 шагов',
+    note: 'SSGI низкое: половинное разрешение, 8 шагов, денойз 2×3',
   },
 
   /**
@@ -91,8 +97,10 @@ export const SSGI_PRESETS: Record<SsgiTier, SsgiPreset> = {
       refineSteps: 3,
       spp: 1,
       distance: 10,
-      denoiseIterations: 2,
-      denoiseKernel: 2,
+      denoiseIterations: 3,
+      denoiseKernel: 3,
+      denoiseDiffuse: 20,
+      denoiseSpecular: 17,
       giBoost: 3.2,
     },
     note: 'SSGI среднее: половинное разрешение, 14 шагов',

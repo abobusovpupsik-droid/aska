@@ -111,6 +111,16 @@ export const LIGHTING = {
   // ---------- SSAO (полное разрешение) ----------
   // ---------- SSAO (postprocessing SSAOEffect, half-res + depth-aware upsample) ----------
   ssao: {
+    // ВЫКЛЮЧЕН. Замер ВЧ-шума кадра (средняя |Δ| соседних пикселей):
+    //   листва 4.87 с AO → 3.97 без; вода 2.99 → 1.70; берег 4.41 → 3.02.
+    // Визуально: с AO листва и вода покрыты мелким тёмным крапом, без AO —
+    // чистые. SSAO считает 32 тапа по 64×64 noise-текстуре и НЕ денойзит
+    // результат; на нашей плоскости-доминирующей сцене это даёт регулярный
+    // шум, который TRAA не убирает (шум пространственный).
+    // Контактные затемнения при этом не теряются: их даёт SSGI (GI с
+    // клэмпом честности). Код и настройки оставлены — включение одним флагом
+    // (?ssao=on) для будущих пресетов.
+    enabled: false,
     samples: 32,               // taps per pixel (rings=7; не кратно 7)
     rings: 7,                  // спиральные кольца
     radius: 0.15,              // радиус окклюзии (доля разрешения)
@@ -121,26 +131,35 @@ export const LIGHTING = {
     worldProximityFalloff: 0.22,
     bias: 0.025,
     luminanceInfluence: 0.6,
-    resolutionScale: 0.5,      // half-res → depth-aware upsample
+    // FULL-RES. При half-res depth-aware upsample AO «звенит»: соседние
+    // пиксели получают окклюзию из разных текселей буфера половинного
+    // разрешения, и на ровных поверхностях (вода, камень) появляется крап.
+    // Замер: ВЧ-шум на воде 2.99 (AO вкл) против 1.71 (AO выкл) — источник
+    // именно здесь, а не в воде. SSAO у нас дешёвый на фоне SSGI, полное
+    // разрешение по картинке важнее.
+    resolutionScale: 1.0,
   },
 
   // ---------- SSGI (realism-effects SSGIEffect): диффузный отскок света ----------
   // Трава → зелёный отсвет на камнях, листва → тёплый подлесок.
   ssgi: {
     enabled: true,
-    resolutionScale: 0.5,      // half-res лучи → depth-aware upsample
+    // FULL-RES. Half-res + depth-aware upsample был вторым (после SSAO)
+    // источником крапа: соседние пиксели берут GI из разных текселей буфера
+    // половинного разрешения. Замер ВЧ-шума: вода 3.02 (half) → 2.16 (GI выкл).
+    resolutionScale: 1.0,
     steps: 20,                 // шаги луча
     refineSteps: 5,            // уточняющие шаги у поверхности
     spp: 2,                    // samples per pixel (temporal SVGF сглаживает)
     distance: 12,              // дальность трассировки отскока (м) — чуть дальше для крупных строений
     thickness: 2.0,            // условная толщина поверхности (м)
     maxRoughness: 1.0,
-    blend: 0.9,                // temporal blend SVGF
-    denoiseIterations: 2,      // второй проход бокса — плотнее деноиз, меньше мерцание на GI
-    denoiseKernel: 3,          // 3×3 tap-kernel вместо 2
-    denoiseDiffuse: 10,
-    denoiseSpecular: 10,
-    depthPhi: 2,
+    blend: 0.82,               // temporal blend SVGF (плотнее накопление = меньше зерна)
+    denoiseIterations: 4,      // четыре прохода бокса — плотный деноиз, крап уходит
+    denoiseKernel: 5,          // 5×5 tap-kernel: шире размытие шума SVGF
+    denoiseDiffuse: 22,
+    denoiseSpecular: 18,
+    depthPhi: 3,
     normalPhi: 50,
     roughnessPhi: 1,
     // importanceSampling: ВЫКЛ. Нужная realism-effects CPU-readable equirect

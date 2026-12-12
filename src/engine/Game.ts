@@ -137,6 +137,9 @@ export class Game {
   private envSunDir = new THREE.Vector3(1e9, 0, 0);
   private composer: EffectComposer | null = null;
   private ssgiEffect: SSGICompat | null = null;
+  /** Пассы, которые надо уметь гасить в рантайме (изоляция шума) */
+  private ssaoPass: EffectPass | null = null;
+  private traaPass: EffectPass | null = null;
   /** Что за пресет SSGI выбран и почему (в HUD/консоль) */
   private ssgiPresetNote = '';
   /** Ветер: сила, направление, порывы. Общий для мира/флоры/облаков */
@@ -485,7 +488,14 @@ export class Game {
     if (lightMode === 'high') {
       this.composer = new EffectComposer(this.renderer, {
         frameBufferType: THREE.HalfFloatType, // линейный HDR
-        multisampling: 0,                     // TRAA в конце цепочки (субпиксельный джиттер)
+        // MSAA вместо temporal-сглаживания. Замер ВЧ-шума кадра:
+        //   вода 3.00 с TRAA → 2.26 без TRAA (при полностью выключенных
+        //   эффектах — 1.82). TRAA джиттерит субпиксельно и копит кадры по
+        //   velocity, а у moving-воды и листвы репроекция ошибается — джиттер
+        //   не сходится и превращается в «соль с перцем» на статичной картинке.
+        // MSAA 4× шумит нулём, потому что это пространственное сглаживание
+        // краёв, а не накопление. Цена — память на буферы, не FPS.
+        multisampling: 4,
       });
       const velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
       patchCutoutIntoPass(velocityDepthNormalPass);
@@ -499,7 +509,11 @@ export class Game {
       // они одинаковы на всех пресетах: честность не должна зависеть от железа.
       const preset = resolveSsgiPreset(window.location.search);
       this.ssgiPresetNote = preset.note + ' · ' + preset.reason;
-      if (preset.enabled) {
+      // Рантайм-выключатель (?ssgi=0/off): нужен для изоляции шума без
+      // перезагрузки страницы.
+      const ssgiParam = (new URLSearchParams(window.location.search).get('ssgi') ?? '').toLowerCase();
+      const ssgiRuntimeOff = ssgiParam === '0' || ssgiParam === 'off' || ssgiParam === 'false';
+      if (preset.enabled && !ssgiRuntimeOff) {
         const h = LIGHTING.ssgi as unknown as {
           dayGate: number;
           dayFloor: number;
@@ -525,15 +539,35 @@ export class Game {
       const normalPass = new NormalPass(this.scene, this.camera, {
         resolutionScale: LIGHTING.ssao.resolutionScale,
       });
+      // ВОДА НЕ УЧАСТВУЕТ В NORMAL-PASS.
+      // NormalPass перерисовывает сцену ради нормалей и глубины. У живой
+      // поверхности воды — свой ShaderMaterial без атрибута normal, поэтому в
+      // буфер нормалей попадает мусор, а SSAO по нему рисует тёмные крапины
+      // ПРЯМО НА ВОДЕ (замер: ВЧ-шум на воде 3.20 с SSAO против 1.73 без него).
+      // Вода прозрачная и в AO не нуждается вовсе — прячем её на время пасса.
+      const origNormalRender = normalPass.render.bind(normalPass);
+      normalPass.render = ((...args: Parameters<typeof origNormalRender>) => {
+        const mirrors = this.waterSurface?.mesh;
+        const mirrorVisible = mirrors ? mirrors.visible : false;
+        if (mirrors) mirrors.visible = false;
+        this.world.setFluidVisible(false);
+        origNormalRender(...args);
+        if (mirrors) mirrors.visible = mirrorVisible;
+        this.world.setFluidVisible(true);
+      }) as typeof normalPass.render;
       this.composer.addPass(normalPass);
       const { resolutionScale: _rs, ...ssaoOptions } = LIGHTING.ssao;
       // ?ssao=off — отладка: SSAO считается по глубине сцены и накладывается
       // поверх воды, поэтому его шум виден на поверхности, хотя к воде
       // отношения не имеет.
-      const ssaoOff = new URLSearchParams(window.location.search).get('ssao') === 'off';
-      if (!ssaoOff) {
+      // SSAO по умолчанию ВЫКЛЮЧЕН (см. LIGHTING.ssao.enabled): без денойза
+      // он рисует мелкий крап на воде и листве. ?ssao=on — принудительно вкл.
+      const ssaoQ = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
+      const ssaoOn = ssaoQ === 'on' || ssaoQ === '1' || (LIGHTING.ssao.enabled && ssaoQ !== 'off');
+      if (ssaoOn) {
         const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
-        this.composer.addPass(new EffectPass(this.camera, ssaoEffect));
+        this.ssaoPass = new EffectPass(this.camera, ssaoEffect);
+        this.composer.addPass(this.ssaoPass);
       }
 
       // TRAA (realism-effects): темпоральное AA в линейном HDR — subpixel джиттер +
@@ -541,13 +575,17 @@ export class Game {
       // в отличие от spatial-сглаживания (FXAA убран — мылил и дублировал TRAA).
       // ?traa=off — для отладки: на неподвижной воде TRAA копит джиттер и
       // даёт характерное «зерно»; нужно уметь выключить и сравнить.
-      const traaOff = new URLSearchParams(window.location.search).get('traa') === 'off';
-      if (!traaOff) {
-        this.composer.addPass(new EffectPass(this.camera, new TRAAEffect(
+      // TRAA по умолчанию ВЫКЛЮЧЕН: см. комментарий у multisampling выше.
+      // ?traa=on — включить обратно (для сравнения/будущих пресетов).
+      const traaQ = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
+      const traaOn = traaQ === 'on' || traaQ === '1';
+      if (traaOn) {
+        this.traaPass = new EffectPass(this.camera, new TRAAEffect(
           this.scene,
           this.camera,
           velocityDepthNormalPass,
-        )));
+        ));
+        this.composer.addPass(this.traaPass);
       }
 
       // Экспозиция (линейный HDR) → колор-грейдинг (stylized Minecraft) → AGX
@@ -1294,6 +1332,23 @@ export class Game {
         tick(1 / 30);
         return (document.querySelector('canvas') as HTMLCanvasElement).toDataURL('image/jpeg', 0.92);
       };
+
+    // ГАШЕНИЕ ЭФФЕКТОВ В РАНТАЙМЕ (изоляция шума без перезагрузок).
+    // enabled=false у пасса = он не выполняется; RenderPass остаётся всегда.
+    (window as unknown as { __askaSetFx?: (o: Record<string, boolean>) => unknown }).__askaSetFx = (o) => {
+      if (o.ssao !== undefined && this.ssaoPass) this.ssaoPass.enabled = o.ssao;
+      if (o.traa !== undefined && this.traaPass) this.traaPass.enabled = o.traa;
+      if (o.ssgi !== undefined && this.ssgiEffect) {
+        for (const p of this.composer?.passes ?? []) {
+          const eff = (p as unknown as { effects?: Array<{ constructor: { name: string } }> }).effects;
+          if (eff?.some((e) => e.constructor.name.includes('Ssgi'))) (p as unknown as { enabled: boolean }).enabled = o.ssgi;
+        }
+      }
+      return {
+        ssao: this.ssaoPass?.enabled ?? null,
+        traa: this.traaPass?.enabled ?? null,
+      };
+    };
 
     // Пересборка SWE-сетки вокруг точки (телепорт камеры не двигает её сам:
     // сетка переезжает только при смене 4-блочного ведра в tick). Для съёмок

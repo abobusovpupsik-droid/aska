@@ -249,8 +249,8 @@ void main() {
   // In-scatter (рассеянный свет внутри толщи) — мелкий бирюзовый → глубокий тил
   // Рассеяние приглушено: прежние значения давали в толще 4 м почти
   // самосветящуюся бирюзу, которая и читалась «молоком».
-  vec3 inscatterShallow = vec3(0.048, 0.26, 0.30);
-  vec3 inscatterDeep = vec3(0.006, 0.05, 0.10);
+  vec3 inscatterShallow = vec3(0.030, 0.20, 0.26);
+  vec3 inscatterDeep = vec3(0.004, 0.045, 0.11);
   float depthMix = 1.0 - exp(-depth * 0.52);
   vec3 inscatter = mix(inscatterShallow, inscatterDeep, depthMix);
   // НОЧЬ: рассеяние внутри толщи — это ОТРАЖЁННЫЙ свет, его не может быть
@@ -368,7 +368,7 @@ void main() {
   // сквозь поверхность и красится толщей. Поэтому у неба в отражении
   // срезаем красный и придерживаем яркость — вода читается водой, а не лужей
   // молока, и остаётся видна толща под ней.
-  skyRefl *= vec3(0.62, 0.82, 0.9);
+  skyRefl *= vec3(0.50, 0.74, 0.80);
   skyRefl = mix(skyRefl, skyRefl * 0.55, clamp(depth * 0.16, 0.0, 0.55));
   // Френель управляет долей отражения: у ног почти нет, на скольжении — зеркало
   // Потолок: 0.72. Физически у скользящего взгляда отражение почти единица,
@@ -479,7 +479,7 @@ void main() {
   lace = clamp(lace * 0.85 + lace2 * 0.3, 0.0, 1.0);
 
   // --- Источник 1: БЕРЕГ. Пена у линии воды, прибой бежит к берегу. ---
-  float shoreBand = smoothstep(0.85, 0.05, depth);
+  float shoreBand = smoothstep(1.15, 0.02, depth);
   float surge = sin(uTime * 1.25 - depth * 9.0 + (vWorldPos.x * 0.13 + vWorldPos.z * 0.11)) * 0.5 + 0.5;
   float shoreFoam = shoreBand * (0.35 + 0.65 * surge) * lace;
 
@@ -503,9 +503,11 @@ void main() {
   float foam = clamp(max(max(shoreFoam, crestFoam * 0.9), impactFoam) * uFoamAmount, 0.0, 1.0);
   // Цвет пены: не «белая краска», а подсвеченная солнцем масса с голубым
   // оттенком в тени — иначе на воде появляются пластмассовые заплаты.
-  vec3 foamCol = mix(vec3(0.55, 0.68, 0.78) * uSkyColor * 0.9 + uSunColor * uSunIntensity * 0.25,
-                     vec3(1.35, 1.45, 1.5), 0.55 + 0.45 * ndl);
-  col = mix(col, foamCol, foam * 0.92);
+  // Пена в стилистике Minecraft — это ПЛОТНАЯ светлая масса по кромке воды,
+  // а не полупрозрачная плёнка: контраст «вода/пена» и есть главный признак
+  // воды в этой игре. Поэтому цвет почти белый и подмешивается полностью.
+  vec3 foamCol = mix(vec3(0.82, 0.90, 0.95), vec3(1.02, 1.04, 1.05), 0.35 + 0.65 * ndl);
+  col = mix(col, foamCol, clamp(foam * 1.25, 0.0, 0.97));
 
   // Высотный туман — тот же закон, что у мира
   float heightFactor = clamp(exp(-(vWorldPos.y - uFogBaseY) / uFogHeight), uFogMin, 1.0);
