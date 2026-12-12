@@ -582,12 +582,15 @@ export class WaterSurface {
   readonly mesh: THREE.Mesh;
   private readonly size: number;
   private positions: Float32Array;
+  private geometry!: THREE.BufferGeometry;
   private wet: Float32Array;
   private gradX: Float32Array;
   private gradZ: Float32Array;
   private vDepth: Float32Array;
   private aEta: Float32Array;
   private readonly baseY: Float32Array; // верхняя грань воды в каждой клетке
+  /** Индексы треугольников: пересобираются в rebuild() по маске воды */
+  private readonly indices: Uint32Array;
   private time = 0;
   readonly material: THREE.ShaderMaterial;
   /** Общий набор uniform'ов для всех материалов воды (зеркало + воксель) */
@@ -669,16 +672,13 @@ export class WaterSurface {
     this.aEta = new Float32Array(verts);
     this.baseY = new Float32Array(verts);
 
-    const indices: number[] = [];
-    for (let z = 0; z < this.size; z++) {
-      for (let x = 0; x < this.size; x++) {
-        const a = z * n + x;
-        const b = a + 1;
-        const c = a + n;
-        const d = c + 1;
-        indices.push(a, c, b, b, c, d);
-      }
-    }
+    // ИНДЕКСЫ строятся в rebuild(): рисовать можно только клетки, где вода
+    // есть хотя бы в одной вершине. Раньше индексировались ВСЕ клетки сетки,
+    // а сухие вершины уходили на y=-1000 — каждый такой треугольник
+    // растягивался в «плиту» через полмира. Эти плиты и были «синими стенами
+    // и потолком в небе» на скриншоте со спавна (85% кадра — вода не там,
+    // где надо, деревья проваливались сквозь неё).
+    this.indices = new Uint32Array(this.size * this.size * 6);
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
@@ -687,7 +687,8 @@ export class WaterSurface {
     geometry.setAttribute('aGradZ', new THREE.BufferAttribute(this.gradZ, 1));
     geometry.setAttribute('aDepth', new THREE.BufferAttribute(this.vDepth, 1));
     geometry.setAttribute('aEta', new THREE.BufferAttribute(this.aEta, 1));
-    geometry.setIndex(indices);
+    geometry.setIndex(new THREE.BufferAttribute(this.indices, 1));
+    this.geometry = geometry;
 
     // ОДИН набор uniform-объектов на все материалы воды: живое зеркало и
     // воксельные грани обновляются вместе (sun/time/refraction). Копия
@@ -796,9 +797,34 @@ export class WaterSurface {
         this.wet[i] = col ? 1 : 0;
       }
     }
+    // ИНДЕКСЫ по актуальной маске воды: сухие клетки не рисуем вовсе.
+    // Без этого сухие вершины (y=-1000) дают треугольники-«плиты»,
+    // перекрывающие полэкрана.
+    let k = 0;
+    for (let vz = 0; vz < this.size; vz++) {
+      for (let vx = 0; vx < this.size; vx++) {
+        const a = vz * n + vx;
+        const b = a + 1;
+        const c = a + n;
+        const d = c + 1;
+        if (this.wet[a] < 0.5 && this.wet[b] < 0.5 && this.wet[c] < 0.5 && this.wet[d] < 0.5) continue;
+        this.indices[k++] = a;
+        this.indices[k++] = c;
+        this.indices[k++] = b;
+        this.indices[k++] = b;
+        this.indices[k++] = c;
+        this.indices[k++] = d;
+      }
+    }
+    const idxAttr = this.geometry.getIndex();
+    if (idxAttr) {
+      idxAttr.needsUpdate = true;
+      this.geometry.setDrawRange(0, k);
+    }
     this.mesh.geometry.attributes.position.needsUpdate = true;
     this.mesh.geometry.attributes.aWet.needsUpdate = true;
     this.mesh.geometry.attributes.aDepth.needsUpdate = true;
+    this.mesh.geometry.computeBoundingSphere();
   }
 
   /** Кадр: поднять вершины на η, посчитать градиент для пены/блика */

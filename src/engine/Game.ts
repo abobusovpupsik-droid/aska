@@ -168,6 +168,15 @@ export class Game {
   private fpsEnabled = true;
   private fpsVisible = true;
   private fpsTimer = 0;
+  /**
+   * Честный замер кадра. Раньше HUD считал среднее по dt, а dt приходил из
+   * clock.getDelta() — на машине пользователя это давало «10 000 fps», т.е.
+   * метрика врала и по ней нельзя было ничего оптимизировать. Теперь меряем
+   * реальные интервалы между КАДРАМИ через performance.now() и показываем
+   * медиану (устойчива к одиночным провалам) + 1% low по худшим кадрам.
+   */
+  private frameStamps: number[] = [];
+  private lastFrameStamp = 0;
   private frameTimes: number[] = [];
   /** ?bench=<scene>: накопление frame-times для scripts/bench.mjs */
   private benchTimes: number[] | null = null;
@@ -650,6 +659,24 @@ export class Game {
 
     // --- Player ---
     this.player = new PlayerController(this.camera, this.renderer.domElement);
+    // Коллизии: контроллер спрашивает мир про твёрдость и воду. Вода —
+    // отдельный запрос: в неё можно входить, но не «сквозь всё» как раньше.
+    this.player.setWorld(
+      (x, y, z) => this.world.getBlockWorld(x, y, z) !== BlockId.Air && this.world.getBlockWorld(x, y, z) !== BlockId.Water,
+      (x, y, z) => this.world.getBlockWorld(x, y, z) === BlockId.Water,
+    );
+    // Спавн на поверхность, а не в воздухе: пользователь на тесте летал над
+    // миром и не мог проверить воду/коллизии.
+    if (!cameraPose) {
+      // СПАВН НА СУШЕ У ВОДЫ. Раньше старт был «где попало» и на деле
+      // оказывался прямо в пруду (ground 18, water 19) — игрок открывал
+      // глаза под водой. Теперь ищем сухую колонку с водой в 12–26 блоках
+      // и разворачиваем камеру в её сторону: первое, что видно — вода.
+      const found = this.findSpawnSpot();
+      this.player.teleport(found.x + 0.5, found.ground + 1, found.z + 0.5);
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.set(-0.12, found.yaw, 0);
+    }
 
     // --- Инвентарь и добыча (Подшаг Б-1) ---
     this.inventoryScreen = new InventoryScreen(document.body);
@@ -829,6 +856,43 @@ export class Game {
     }
   }
 
+  /**
+   * Точка старта: сухая земля (ground 15..30), не в воде, и вода в 12–26 блоках
+   * по любому направлению. Если такой нет — берётся любой сухой участок,
+   * иначе стартовая точка как есть.
+   */
+  private findSpawnSpot(): { x: number; z: number; ground: number; yaw: number } {
+    const x0 = Math.floor(this.camera.position.x);
+    const z0 = Math.floor(this.camera.position.z);
+    let fallback: { x: number; z: number; ground: number; yaw: number } | null = null;
+    for (let r = 0; r <= 96; r += 4) {
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        const x = x0 + Math.round(Math.cos(ang) * r);
+        const z = z0 + Math.round(Math.sin(ang) * r);
+        const g = this.terrain.groundHeightAt(x, z);
+        if (this.terrain.waterLevelAt(x, z) >= 0) continue; // мокро
+        if (g < 14 || g > 32) continue;
+        if (!fallback) fallback = { x, z, ground: g, yaw: 0 };
+        // вода неподалёку + сухая земля в 2 метрах (чтобы не на обрыве)
+        for (let d = 12; d <= 26; d += 4) {
+          for (let b = 0; b < 8; b++) {
+            const wa = (b / 8) * Math.PI * 2;
+            const wx = x + Math.round(Math.cos(wa) * d);
+            const wz = z + Math.round(Math.sin(wa) * d);
+            if (this.terrain.waterLevelAt(wx, wz) < 0) continue;
+            if (this.terrain.groundHeightAt(wx, wz) > g) continue; // вода ниже — хорошо
+            // смотрим на воду
+            const yaw = Math.atan2(-(wx - x), -(wz - z));
+            return { x, z, ground: g, yaw };
+          }
+        }
+      }
+    }
+    if (fallback) return fallback;
+    return { x: x0, z: z0, ground: this.terrain.groundHeightAt(x0, z0), yaw: 0 };
+  }
+
   private updateStats(): void {
     const s = this.world.stats;
     const q = this.chunkManager.queueSize;
@@ -841,7 +905,8 @@ export class Game {
     if (this.posEl) {
       const p = this.camera.position;
       this.posEl.textContent =
-        `x ${p.x.toFixed(0)} · y ${p.y.toFixed(0)} · z ${p.z.toFixed(0)}`;
+        `x ${p.x.toFixed(0)} · y ${p.y.toFixed(0)} · z ${p.z.toFixed(0)}` +
+        (this.player.flying ? ' · полёт' : this.player.inWater ? ' · вода' : '');
     }
   }
 
@@ -1202,6 +1267,14 @@ export class Game {
     // а кадр выдаётся детерминированно через window.__askaRecordStep(dt)
     // (scripts/record-water.mjs: фиксированный шаг симуляции + скриншоты).
     const tick = (dt: number) => {
+      // Реальное время кадра (не dt симуляции: в ?record=1 dt фиксирован)
+      const stamp = performance.now();
+      if (this.lastFrameStamp > 0) {
+        const ms = stamp - this.lastFrameStamp;
+        this.frameStamps.push(ms);
+        if (this.frameStamps.length > 120) this.frameStamps.shift();
+      }
+      this.lastFrameStamp = stamp;
       this.frameTimes.push(dt);
       if (this.frameTimes.length > 240) this.frameTimes.shift();
       if (this.benchTimes) this.benchTimes.push(dt);
@@ -1322,17 +1395,16 @@ export class Game {
       }
       if (this.fpsEnabled && this.fpsVisible && this.fpsEl && this.fpsTimer >= 0.5) {
         this.fpsTimer = 0;
-        const n = this.frameTimes.length;
+        const n = this.frameStamps.length;
         if (n >= 10) {
-          let sum = 0;
-          for (const t of this.frameTimes) sum += t;
-          const avg = sum / n;
-          const sorted = [...this.frameTimes].sort((a, b) => b - a);
-          const worst = sorted.slice(0, Math.max(1, Math.floor(n * 0.01)));
+          const sorted = [...this.frameStamps].sort((a, b) => a - b);
+          const median = sorted[Math.floor(n * 0.5)];
+          const worst = sorted.slice(-Math.max(1, Math.floor(n * 0.01)));
           let wsum = 0;
           for (const t of worst) wsum += t;
-          const low1 = 1000 / (wsum / worst.length);
-          this.fpsEl.textContent = `${(1000 / avg).toFixed(1)} fps · ${(avg * 1000).toFixed(1)} мс · 1% low ${low1.toFixed(0)}`;
+          const low1ms = wsum / worst.length;
+          this.fpsEl.textContent =
+            `${(1000 / median).toFixed(1)} fps · ${median.toFixed(1)} мс · 1% low ${(1000 / low1ms).toFixed(0)}`;
         }
       }
 
