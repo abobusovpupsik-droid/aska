@@ -10,9 +10,9 @@ const BASE = `http://127.0.0.1:${PORT}/`;
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',String(PORT),'--strictPort'], {stdio:'ignore',detached:true});
 for (let i=0;i<80;i++){ try{ const r=await fetch(BASE); if(r.ok) break; }catch{} await delay(300); }
 const browser = await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-const page = await browser.newPage({viewport:{width:960,height:540}});
+const page = await browser.newPage({viewport:{width:640,height:360}});
 page.on('pageerror', e=>log('[err]', String(e).slice(0,200)));
-await page.goto(`${BASE}/?radius=2&record=1&drain&warmup=0&pbr=2&ssgi=medium`,{waitUntil:'domcontentloaded',timeout:180000});
+await page.goto(`${BASE}/?radius=2&record=1&drain&warmup=0&pbr=2&ssgi=low`,{waitUntil:'domcontentloaded',timeout:180000});
 for(let i=0;i<400;i++){ if(await page.evaluate(()=>typeof window.__askaPump==='function')) break; await delay(200); }
 for(let i=0;i<3000;i++){ const ok=await page.evaluate(()=>{ window.__askaPump(1/30,1,false); const t=document.getElementById('stats')?.textContent??''; return /Чанков:\s*[1-9]/.test(t)&&/в очереди:\s*0/.test(t); }); if(ok) break; await delay(200); }
 log('ready');

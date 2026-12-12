@@ -90,6 +90,11 @@ const LEAVES: Record<SpeciesId, number> = {
 
 const SEA_FALLBACK = 14;
 
+/** Шесть соседей по граням — для чистки сирот листвы */
+const NEIGH6: Array<[number, number, number]> = [
+  [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+];
+
 /**
  * Есть ли дерево в этой колонке, и какое. Возвращает null, если нет.
  * Джиттер позиции применяется при штамповке, не здесь.
@@ -404,7 +409,9 @@ export function stampTrees(
     }
 
     // 2. Пучки листвы вокруг узлов
-    const leavesSet = new Set<string>();
+    const leavesN = new Set<number>();
+    const packL = (x: number, y: number, z: number): number =>
+      ((x + 64) & 0xff) | (((y + 64) & 0xff) << 8) | (((z + 64) & 0xff) << 16);
     for (const limb of crown.limbs) {
       const r = limb.clumpR;
       const ri = Math.ceil(r) + 1;
@@ -427,7 +434,7 @@ export function stampTrees(
               const dens = SPECIES[t.kind].density(Math.max(0, Math.min(1, vy / Math.max(1, t.trunkH + t.crownH))));
               if (hole > dens + 0.12) continue;
             }
-            leavesSet.add(`${vx},${vy},${vz}`);
+            leavesN.add(packL(vx, vy, vz));
           }
         }
       }
@@ -438,38 +445,55 @@ export function stampTrees(
     // листвы» — именно то, чего быть не должно). Итеративно выбиваем листья,
     // у которых нет ни одного соседа-листвы и рядом нет коры: остаётся только
     // СВЯЗНАЯ крона, а просветы к ней не относятся.
-    const barkKeys = new Set<string>();
-    for (const v of crown.barkVoxels) barkKeys.add(`${v.x},${v.y},${v.z}`);
+    // Числовые ключи вместо строк и ОДИН BFS-проход вместо шести полных:
+    // строки и лишние проходы были главным тормозом генерации (мир грузился
+    // в разы дольше). Упаковка: (x+64) | (y+64)<<8 | (z+64)<<16 — колонка ≤128.
+    const pack = (x: number, y: number, z: number): number =>
+      ((x + 64) & 0xff) | (((y + 64) & 0xff) << 8) | (((z + 64) & 0xff) << 16);
+    const unpack = (k: number): [number, number, number] => [
+      (k & 0xff) - 64,
+      ((k >> 8) & 0xff) - 64,
+      ((k >> 16) & 0xff) - 64,
+    ];
+
+    const barkN = new Set<number>();
+    for (const v of crown.barkVoxels) barkN.add(pack(v.x, v.y, v.z));
     for (let i = 0; i < t.trunkH; i++) {
       const lx = Math.round(t.leanX * i);
       const lz = Math.round(t.leanZ * i);
       for (let wx2 = 0; wx2 < 2; wx2++) {
-        for (let wz2 = 0; wz2 < 2; wz2++) {
-          barkKeys.add(`${lx + wx2},${i},${lz + wz2}`);
+        for (let wz2 = 0; wz2 < 2; wz2++) barkN.add(pack(lx + wx2, i, lz + wz2));
+      }
+    }
+
+    // BFS от коры «изнутри наружу»: всё достижимое остаётся, сироты выпадают.
+    const kept = new Set<number>();
+    const queue: number[] = [];
+    for (const key of leavesN) {
+      const [kx, ky, kz] = unpack(key);
+      for (const [dx2, dy2, dz2] of NEIGH6) {
+        if (barkN.has(pack(kx + dx2, ky + dy2, kz + dz2))) {
+          kept.add(key);
+          queue.push(key);
+          break;
         }
       }
     }
-    const neigh = [
-      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
-    ];
-    let pruned = true;
-    let guard = 0;
-    while (pruned && guard++ < 6) {
-      pruned = false;
-      for (const key of Array.from(leavesSet)) {
-        const [kx, ky, kz] = key.split(',').map(Number);
-        let ok = barkKeys.has(key);
-        for (const [dx2, dy2, dz2] of neigh) {
-          const nk = `${kx + dx2},${ky + dy2},${kz + dz2}`;
-          if (leavesSet.has(nk) || barkKeys.has(nk)) { ok = true; break; }
+    while (queue.length) {
+      const key = queue.pop() as number;
+      const [kx, ky, kz] = unpack(key);
+      for (const [dx2, dy2, dz2] of NEIGH6) {
+        const nk = pack(kx + dx2, ky + dy2, kz + dz2);
+        if (leavesN.has(nk) && !kept.has(nk)) {
+          kept.add(nk);
+          queue.push(nk);
         }
-        if (!ok) { leavesSet.delete(key); pruned = true; }
       }
     }
 
     // 4. Постановка листвы
-    for (const key of leavesSet) {
-      const [vx, vy, vz] = key.split(',').map(Number);
+    for (const key of kept) {
+      const [vx, vy, vz] = unpack(key);
       const lx = Math.round(t.leanX * Math.min(vy, t.trunkH));
       const lz = Math.round(t.leanZ * Math.min(vy, t.trunkH));
       putSafe(tx + lx + vx + topLeanX, t.baseY + vy, tz + lz + vz + topLeanZ, t.leaves);
