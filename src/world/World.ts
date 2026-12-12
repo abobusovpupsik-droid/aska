@@ -3,7 +3,7 @@ import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
 import { Chunk } from './Chunk';
-import { arraysToGeometry, buildSliceArrays, buildFluidArrays, buildLeavesArrays, type AtlasUvFn, type ChunkArrays, type CrownInfo } from './Mesher';
+import { arraysToGeometry, buildSliceArrays, buildFluidArrays, buildLeavesArrays, addLeafPlates, type AtlasUvFn, type ChunkArrays, type CrownInfo } from './Mesher';
 import { BlockId } from './BlockRegistry';
 import type { WorkerEdit } from '../worker/terrain.worker';
 import { createPaddedVolume } from './PaddedVolume';
@@ -78,7 +78,7 @@ export class World {
   readonly pbrMode = { value: 0 };
   readonly matDebug = { value: 0 };
   /** Полупрозрачный материал воды (ocean/lakes/rivers). Отдельный проход после непрозрачного мира */
-  private waterMaterial: THREE.MeshStandardMaterial;
+  private waterMaterial: THREE.Material;
   /** Второй материал: листва (cutout, DoubleSide) — отдельный проход после непрозрачного */
   private leavesMaterial: THREE.MeshStandardMaterial;
   /** Общие uniform'ы ветра */
@@ -93,6 +93,19 @@ export class World {
    *  в цвет/глубину препасса — иначе она перекрывает дно и «красит» рефракцию. */
   setFluidVisible(visible: boolean): void {
     this.waterMaterial.visible = visible;
+  }
+
+  /**
+   * Подключить единый материал воды (шейдер WaterSurface). После этого все
+   * воксельные fluid-меши, включая уже загруженные чанки, рисуются им.
+   */
+  setFluidMaterial(material: THREE.Material): void {
+    const prev = this.waterMaterial;
+    this.waterMaterial = material;
+    for (const [key, mesh] of this.meshes) {
+      if (key.endsWith('#fluid')) mesh.material = material;
+    }
+    prev.dispose();
   }
   /** Uniform'ы освещения — общие с Game (цикл суток, каскады, туман) */
   readonly lighting: LightingUniforms;
@@ -133,17 +146,11 @@ export class World {
       roughness: 0.95,
       metalness: 0.0,
     });
-    // Полупрозрачная вода: атлас-текстура + vertexColors (направленное затенение),
-    // низкая шероховатость — солнце даёт GGX-блик. Без fog (туман живёт в шейдере мира).
-    this.waterMaterial = new THREE.MeshStandardMaterial({
-      map: options.atlasTexture,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.82,
-      roughness: 0.08,
-      metalness: 0.0,
-    });
-    this.waterMaterial.fog = false;
+    // ВОДА (2026-12): отдельного «майнкрафт-материала» больше нет. Воксельные
+    // грани рисуются тем же шейдером, что и живое зеркало (WaterSurface), —
+    // иначе в пруду видны заплаты старой воды. Материал приходит извне через
+    // setFluidMaterial(); до этого момента воксельная вода просто не видна.
+    this.waterMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
     /**
      * ЛИСТВА (Б-4): cutout, а не куб.
@@ -703,6 +710,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
       const arrays = buildSliceArrays(volume, cy, this.atlasUv, crowns);
       const fluid = buildFluidArrays(volume, cy, this.atlasUv);
       const leaves = buildLeavesArrays(volume, cy, this.atlasUv, crowns);
+      if (leaves) addLeafPlates(leaves, volume, cy, this.atlasUv, crowns);
       this.detachMesh(target.key);
       this.detachMesh(target.key + '#fluid');
       this.detachMesh(target.key + '#leaves');

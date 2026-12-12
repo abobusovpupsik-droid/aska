@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { TerrainGenerator } from '../world/TerrainGenerator';
 import { createPaddedVolume } from '../world/PaddedVolume';
-import { buildSliceArrays, buildFluidArrays, buildLeavesArrays, type CrownInfo } from '../world/Mesher';
+import { buildSliceArrays, buildFluidArrays, buildLeavesArrays, addLeafPlates, type ChunkArrays, type CrownInfo } from '../world/Mesher';
 import { forEachTree } from '../world/trees';
 import { tileUv } from '../world/atlasLayout';
 
@@ -143,6 +143,8 @@ function handleGenerate(req: GenerateRequest): void {
     const arrays = buildSliceArrays(volume, cy, tileUv, crowns);
     const fluid = buildFluidArrays(volume, cy, tileUv);
     const leaves = buildLeavesArrays(volume, cy, tileUv, crowns);
+    // Листовые пластины (Б-4.1): объёмная оболочка кроны в том же меше листвы
+    if (leaves) addLeafPlates(leaves as unknown as ChunkArrays, volume, cy, tileUv, crowns);
 
     if (!arrays) {
       chunks.push({

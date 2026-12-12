@@ -9,6 +9,10 @@ import * as THREE from 'three';
 import type { WaterDynamics } from './WaterDynamics';
 
 const VERT = /* glsl */ `
+// Нестандартные атрибуты в WebGL1 ОБЯЗАНЫ иметь значение по умолчанию:
+// их читает и живое зеркало (своя сетка), и воксельные меши чанков.
+// Без дефолта aWet = 0 → discard всего меша, то есть старой воды вообще
+// не видно, и на её месте зияют дыры в пруду (баг 2026-12-11).
 attribute float aWet;
 attribute float aGradX;
 attribute float aGradZ;
@@ -20,13 +24,17 @@ varying float vGradZ;
 varying float vDepth;
 varying float vEta;
 varying vec3 vWorldPos;
+// 1 — своя сетка зеркала (атрибуты есть), 0 — меш чанка (атрибутов нет,
+// поэтому каналы читаются как 0 и перекрываются дефолтами)
+uniform float uHasSurfaceAttrs;
 void main() {
-  vWet = aWet;
-  vGradX = aGradX;
-  vGradZ = aGradZ;
-  vDepth = aDepth;
-  vEta = aEta;
-  vWorldPos = position;
+  float own = uHasSurfaceAttrs;
+  vWet = own > 0.5 ? aWet : 1.0;
+  vGradX = own > 0.5 ? aGradX : 0.0;
+  vGradZ = own > 0.5 ? aGradZ : 0.0;
+  vDepth = own > 0.5 ? aDepth : 0.0;
+  vEta = own > 0.5 ? aEta : 0.0;
+  vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -57,6 +65,8 @@ uniform vec2  uImpulseCenter;
 uniform float uImpulseAge;
 uniform float uImpulseStrength;
 uniform float uCausticStrength;
+// Опорная интенсивность солнца в полдень: нужна, чтобы понять «сколько сейчас света»
+uniform float uDaySunIntensity;
 uniform vec2 uScreenSize;
 uniform float uRefractScale;
 uniform float uRefractStrength;
@@ -160,6 +170,14 @@ void main() {
     sceneDepthRaw = texture2D(uRefractDepth, ruv).x;
     depth = clamp(eyeDist(sceneDepthRaw, uNear, uFar) - fragDist, 0.0, 30.0);
   }
+  // ДОЛЯ ДНЕВНОГО СВЕТА. Вода не эмиттер: всё, что она показывает — отражение
+  // и рассеяние приходящего света. Ночью солнца нет, поэтому каустика, дно и
+  // рассеяние обязаны гаснуть вместе с ним, иначе пруд светится сам (баг:
+  // ночью вода была бирюзовой при чёрной суше).
+  float dayLitW = clamp(uSunIntensity / max(1e-4, uDaySunIntensity), 0.0, 1.0);
+  // Мягкая кривая: даже в сумерки вода остаётся живой, но не светится.
+  dayLitW = pow(dayLitW, 0.75);
+
   // σ поглощения (R >> G > B): красное глохнет первым — остаётся бирюза/тил
   vec3 sigma = vec3(0.42, 0.055, 0.032);
   vec3 transmittance = exp(-sigma * depth);
@@ -168,6 +186,11 @@ void main() {
   vec3 inscatterDeep = vec3(0.008, 0.075, 0.135);
   float depthMix = 1.0 - exp(-depth * 0.52);
   vec3 inscatter = mix(inscatterShallow, inscatterDeep, depthMix);
+  // НОЧЬ: рассеяние внутри толщи — это ОТРАЖЁННЫЙ свет, его не может быть
+  // больше, чем приходит от неба и солнца. Пока dayLitW≈1 — как было, ночью
+  // остаётся лишь холодная лунная примесь.
+  inscatter *= mix(0.045, 1.0, dayLitW);
+  inscatter += vec3(0.008, 0.016, 0.028) * (1.0 - dayLitW) * uSkyColor;
   // ---------- ДНО (Б-3.3f): каустика + подводный тинт ----------
   // Каустика — это сфокусированный свет: узкие светлые нити на дне.
   // Физически это каустика волновой поверхности, и её характерный признак —
@@ -188,12 +211,17 @@ void main() {
   caustic *= 3.4;
   // Гаснет с глубиной (свет рассеивается) и с дистанцией
   caustic *= uCausticStrength * exp(-bottomDepth * 0.30) * (1.0 - smoothstep(60.0, 130.0, dist));
+  // Каустика — сфокусированный СОЛНЕЧНЫЙ свет. Нет солнца — нет каустики.
+  // Лунная доля 0.05: едва различимые нити, а не дневной узор в темноте.
+  caustic *= mix(0.05, 1.0, dayLitW);
 
   // Дно: мокрый песок + каустика. Подводный тинт: то, что видно сквозь воду,
   // обязано быть ХОЛОДНЕЕ и зеленее воздуха — иначе вода читается как стекло
   // над сушей. Тинт делаем сдвигом каналов, а не заливкой.
   vec3 bottomAlbedo = vec3(0.55, 0.52, 0.38);
-  vec3 bottomLight = vec3(1.0, 0.97, 0.9) * 1.1;
+  // Свет на дне — солнечный (через толщу). Ночью освещение дна — только луна:
+  // слабый холодный тон, без «дневной» яркости.
+  vec3 bottomLight = mix(vec3(0.055, 0.075, 0.115), vec3(1.0, 0.97, 0.9) * 1.1, dayLitW);
   vec3 bottomCol = bottomAlbedo * bottomLight + vec3(0.9, 1.0, 0.95) * caustic * 0.55;
   // Подводный тинт: R гаснет вдвое быстрее (первым уходит красный)
   bottomCol *= mix(vec3(1.0), vec3(0.55, 0.92, 0.98), clamp(bottomDepth * 0.22, 0.0, 0.72));
@@ -276,16 +304,20 @@ void main() {
   // Лоба B — широкая светящаяся дорожка (шерох. ~0.35)
   float G2 = smithG1(ndv, 0.35) * smithG1(ndl, 0.35);
   float specB = ggxD(ndh, 0.35) * G2 * F / max(4.0 * ndv * ndl, 1e-3);
-  specA = min(specA, 90.0);
-  specB = min(specB, 4.0);
-  vec3 sunSpec = uSunColor * uSunIntensity * (specA * 0.85 + specB * 1.15);
+  // Потолки блика снижены: на закате вода выбеливалась в «молоко» — узкая
+  // дорожка упиралась в предел 90 и заливала треть пруда. Широкий лепесток
+  // урезан сильнее: именно он давал пелену. Дорожка должна СВЕТИТЬСЯ, а не
+  // выжигать дно.
+  specA = min(specA, 26.0);
+  specB = min(specB, 1.15);
+  vec3 sunSpec = uSunColor * uSunIntensity * (specA * 0.85 + specB * 0.9);
   col += sunSpec;
 
   // Мерцание искр на гребнях
   float spark = sin(vWorldPos.x * 12.9898 + vWorldPos.z * 78.233 + uTime * 2.1) * 43758.5453;
   spark = fract(spark);
   float crest = clamp(gAbs * 3.2, 0.0, 1.0);
-  col += vec3(0.9, 0.97, 1.0) * step(0.988 - crest * 0.05, spark) * (0.18 + crest * 0.5) * rippleFade;
+  col += vec3(0.9, 0.97, 1.0) * step(0.991 - crest * 0.04, spark) * (0.12 + crest * 0.3) * rippleFade;
 
   // ================= ПЕНА (Б-3.3d): ТРИ ИСТОЧНИКА =================
   // Общий приём — «кружево»: пена это не заливка, а рваная СЕТКА из нитей.
@@ -377,6 +409,8 @@ export class WaterSurface {
   private readonly baseY: Float32Array; // верхняя грань воды в каждой клетке
   private time = 0;
   readonly material: THREE.ShaderMaterial;
+  /** Общий набор uniform'ов для всех материалов воды (зеркало + воксель) */
+  readonly uniforms: Record<string, THREE.IUniform>;
   private static placeholder: THREE.DataTexture | null = null;
 
   private static cubePlaceholder: THREE.CubeTexture | null = null;
@@ -474,12 +508,10 @@ export class WaterSurface {
     geometry.setAttribute('aEta', new THREE.BufferAttribute(this.aEta, 1));
     geometry.setIndex(indices);
 
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
+    // ОДИН набор uniform-объектов на все материалы воды: живое зеркало и
+    // воксельные грани обновляются вместе (sun/time/refraction). Копия
+    // через material.clone() заморозила бы воксельную воду на дневном солнце.
+    this.uniforms = {
         uSunDir: lighting.uSunDir,
         uSunColor: lighting.uSunColor,
         uSunIntensity: lighting.uSunIntensity,
@@ -512,13 +544,44 @@ export class WaterSurface {
         uNear: { value: 0.1 },
         uFar: { value: 1000.0 },
         uDebugMode: { value: 0.0 },
-      },
+        uHasSurfaceAttrs: { value: 1 },
+        uDaySunIntensity: { value: (lighting.uSunIntensity.value as number) || 1 },
+    };
+
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      transparent: true,
+      depthWrite: false,
+      uniforms: this.uniforms,
     });
 
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.renderOrder = 4; // после воксельной воды (2) и мира
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
+  }
+
+  /**
+   * Материал воксельной воды. Старые куски воксельных мешей обязаны рисоваться
+   * ЭТИМ ЖЕ шейдером, иначе в пруду видны заплаты «прежней Minecraft-воды»
+   * (стандартный материал атласа). Форма (uHasSurfaceAttrs=0) включает
+   * дефолты: влажность 1, градиент/глубина 0.
+   */
+  makeVoxelMaterial(): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      transparent: true,
+      // Воксельные грани — единая поверхность: пишем глубину, чтобы стенки
+      // соседних клеток не просвечивали друг через друга
+      depthWrite: true,
+      uniforms: {
+        ...this.uniforms,
+        // Свой флаг: у воксельного меша нет aWet/aGrad*/aDepth/aEta
+        uHasSurfaceAttrs: { value: 0 },
+      },
+    });
   }
 
   dispose(): void {

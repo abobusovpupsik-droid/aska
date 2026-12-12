@@ -35,6 +35,8 @@ import {
 import { VelocityDepthNormalPass, TRAAEffect } from 'realism-effects';
 import { WindState, createWindUniforms } from './wind';
 import { SsgiEffectCompat } from './SsgiEffectCompat';
+import { resolveSsgiPreset } from './qualityPresets';
+import type { SsgiEffectCompat as SSGICompat } from './SsgiEffectCompat';
 import type { SSGIEffect } from 'realism-effects';
 import { ExposureEffect } from './ExposureEffect';
 import { ColorGradingEffect } from './ColorGradingEffect';
@@ -131,7 +133,9 @@ export class Game {
   private envTimer = 0;
   private envSunDir = new THREE.Vector3(1e9, 0, 0);
   private composer: EffectComposer | null = null;
-  private ssgiEffect: SSGIEffect | null = null;
+  private ssgiEffect: SSGICompat | null = null;
+  /** Что за пресет SSGI выбран и почему (в HUD/консоль) */
+  private ssgiPresetNote = '';
   /** Ветер: сила, направление, порывы. Общий для мира/флоры/облаков */
   wind!: WindState;
   private dayTime = 0.31; // утро — длинные тени (Подшаг А)
@@ -183,7 +187,10 @@ export class Game {
     const lightMode0 = (params0.get('light') ?? 'high').toLowerCase();
 
     // --- Renderer ---
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    // preserveDrawingBuffer: без него toDataURL/скриншот из скриптов отдаёт
+    // ПУСТОЙ кадр (буфер очищается после композита) — на этом молча ломались
+    // проверки воды. Цена — лишний blit, на FPS не влияет заметно.
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     // ACES делает цепочка EffectComposer (ToneMappingEffect) — рендереру не тон-мепить;
     // низкое качество (?light=low) — без композера: ACES на рендерере.
     this.renderer.toneMapping = lightMode0 === 'high' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
@@ -426,6 +433,10 @@ export class Game {
     // --- Динамика воды (SWE) + живое зеркало ---
     this.water = new WaterDynamics(this.waterColumnSampler, this.camera.position.x, this.camera.position.z, 96);
     this.waterSurface = new WaterSurface(this.water, this.lighting);
+    // ЕДИНАЯ ВОДА: воксельные грани чанков рисуются тем же шейдером, что и
+    // живое зеркало. Раньше это был отдельный MeshStandardMaterial — из-за
+    // него в пруду появлялись заплаты «старой» воды.
+    this.world.setFluidMaterial(this.waterSurface.makeVoxelMaterial());
     const wd = new URLSearchParams(window.location.search).get('waterdebug');
     if (wd !== null) {
       (this.waterSurface.material.uniforms.uDebugMode as { value: number }).value = Number(wd) || 0;
@@ -480,9 +491,26 @@ export class Game {
 
       // SSGI (realism-effects поверх postprocessing): диффузный отскок, half-res + temporal SVGF
       // ?ssgi=0 — диагностический выключатель (и запасной путь на слабом GPU)
-      if (LIGHTING.ssgi.enabled) {
-        const { enabled: _enabled, ...ssgiOptions } = LIGHTING.ssgi;
-        this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass, ssgiOptions);
+      // Пресет по устройству: ?ssgi=off|low|medium|high или автоопределение.
+      // Свойства честности (dayGate/dayFloor/maxGiRatio) берём из LIGHTING.ssgi —
+      // они одинаковы на всех пресетах: честность не должна зависеть от железа.
+      const preset = resolveSsgiPreset(window.location.search);
+      this.ssgiPresetNote = preset.note + ' · ' + preset.reason;
+      if (preset.enabled) {
+        const h = LIGHTING.ssgi as unknown as {
+          dayGate: number;
+          dayFloor: number;
+          maxGiRatio: number;
+        };
+        this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass, {
+          ...preset.options,
+          dayGate: h.dayGate,
+          dayFloor: h.dayFloor,
+          maxGiRatio: h.maxGiRatio,
+          // sunRef: опорная интенсивность солнца в полдень — SSGI по ней считает
+          // долю дневного света (ночью отскок гаснет, а не светится)
+          sunRef: { value: LIGHTING.sun.intensity },
+        } as never);
         // realism-effects ожидает переключения isUsingRenderPass через свой rAF,
         // но следующий update() отменяет его — useDirectLight никогда не выставляется,
         // и SSGI выдаёт только GI (террейн чёрный). Выставляем define явно.
@@ -724,7 +752,10 @@ export class Game {
     const q = this.chunkManager.queueSize;
     // Скрытый технический вывод для smoke/bench (в HUD не показывается)
     this.statsEl.textContent =
-      `Чанков: ${s.chunks} (в очереди: ${q}) · Треугольников: ${s.triangles.toLocaleString('ru-RU')}`;
+      `Чанков: ${s.chunks} (в очереди: ${q}) · Треугольников: ${s.triangles.toLocaleString('ru-RU')}` +
+      (this.ssgiPresetNote ? ` · SSGI: ${this.ssgiPresetNote}` : '');
+    // Для smoke/диагностики: какой пресет реально выбран
+    (window as unknown as { __askaSsgi?: string }).__askaSsgi = this.ssgiPresetNote;
     if (this.posEl) {
       const p = this.camera.position;
       this.posEl.textContent =
@@ -1095,6 +1126,20 @@ export class Game {
         this.dayTime = (this.dayTime + dt / DAY_SECONDS) % 1;
       }
       this.elapsed += dt;
+      // ЧЕСТНОСТЬ SSGI: доля дневного света. Ночью отскок гаснет вместе с
+      // солнцем — иначе он остаётся дневным и светит из ничего.
+      if (this.ssgiEffect && this.ssgiEffect.honesty.uDayGate) {
+        const sunNow = this.lighting.uSunIntensity.value as number;
+        const sunRef = Math.max(1e-3, LIGHTING.sun.intensity);
+        this.ssgiEffect.honesty.uDayGate.value = Math.max(0, Math.min(1, sunNow / sunRef));
+      }
+      // Опорная интенсивность солнца: нужна шейдеру воды, чтобы понять долю
+      // дневного света (ночью вода не должна светиться сама)
+      {
+        const ud = this.waterSurface.material.uniforms.uDaySunIntensity as { value: number };
+        if (!ud.value || ud.value < 1e-3) ud.value = Math.max(1e-3, this.lighting.uSunIntensity.value as number);
+        else ud.value = Math.max(ud.value, this.lighting.uSunIntensity.value as number);
+      }
       // Ветер: продвигаем время порывов и плавно подтягиваем силу к погоде
       this.wind.update(dt);
       // Круги от всплеска: фронт расходится, пена гаснет
@@ -1226,6 +1271,13 @@ export class Game {
         __askaScan?: (step: number, half: number) => unknown;
       };
       recWin.__askaRecordStep = (dt: number) => tick(dt);
+      // Для проверок в живой игре: время суток без перезагрузки мира
+      (window as unknown as { __askaGame?: unknown }).__askaGame = {
+        setTimeOfDay: (t: number) => {
+          this.frozenTime = t;
+          this.dayTime = t;
+        },
+      };
       // Для отладки: перемотка в момент всплеска и рендер кадра
       (window as unknown as { __askaSplashShot?: (afterS: number) => string }).__askaSplashShot = (
         afterS: number,

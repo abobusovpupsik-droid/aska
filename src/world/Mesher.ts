@@ -12,6 +12,7 @@ import {
 import type { TileName } from './atlasLayout';
 import type { VolumeLike } from './volume';
 import { volIndex, worldX, worldZ, worldY } from './volume';
+import { plateStyle, hashPlate } from './leafPlates';
 
 /**
  * Naive Mesher (Шаг 4): Naive + Face Culling + Vertex AO + per-vertex свет.
@@ -528,6 +529,189 @@ export function buildLeavesArrays(
  *  - свет: sky/block от тех же трёх «соседних» ячеек (плавные градиенты у пещер);
  *  - верхняя грань на y+1 (полные блоки; высоты уровней и волны Герстнера — Подшаг Б-3.2).
  */
+/**
+ * ЛИСТОВЫЕ ПЛАСТИНЫ (Б-4.1): объёмная оболочка кроны.
+ *
+ * Пластины — НЕ блоки: они не занимают сетку и не участвуют в воксельном
+ * освещении. Они живут поверх кроны, но в том же меше, что и листва, — значит
+ * наследуют материал, ветер, туман, двусторонность и тинт биома.
+ *
+ * Чтобы не получить мусор:
+ *  - пластина ставится только у вокселя с открытой стороной (видимая оболочка);
+ *  - за границу вокселя не выходим дальше 0.45 — иначе шов между чанками;
+ *  - количество/размер зависит от породы (leafPlates.PlateStyle);
+ *  - нормаль — объёмная (от центра кроны), пластина освещается как масса.
+ */
+export function addLeafPlates(
+  arrays: ChunkArrays,
+  volume: VolumeLike,
+  cy: number,
+  atlasUv: AtlasUvFn,
+  crowns?: CrownInfo[],
+): void {
+  const P = volume.P;
+  const gy0 = cy * CHUNK_SIZE + 1;
+  // Массивы приходят типизированными; пишем через «сырые» view для скорости.
+  // Новые вершины собираем в обычные JS-массивы и в конце СЛИВАЕМ с
+  // типизированными: у Float32Array нет push (на этом был молчаливый
+  // TypeError в воркере — крона оставалась без пластин).
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const uvs: number[] = [];
+  const lgt: number[] = [];
+  const wnd: number[] = [];
+  const lfN: number[] = [];
+  const flt: number[] = [];
+  const tnt: number[] = [];
+  const idx: number[] = [];
+  const baseVert = arrays.positions.length / 3;
+
+  const speciesOf = (id: number): string => {
+    switch (id) {
+      case BlockId.LeavesMaple: return 'maple';
+      case BlockId.LeavesAsh: return 'ash';
+      case BlockId.LeavesBirch: return 'birch';
+      case BlockId.LeavesLinden: return 'linden';
+      case BlockId.LeavesPine: return 'pine';
+      case BlockId.LeavesSakura: return 'sakura';
+      default: return 'oak';
+    }
+  };
+
+  const openAt = (px: number, gy: number, pz: number): boolean => {
+    if (px < 0 || px >= P || gy < 0 || gy >= volume.H || pz < 0 || pz >= P) return true;
+    const n = volume.voxels[volIndex(volume, px, gy, pz)];
+    return n === BlockId.Air;
+  };
+
+  for (let y = 0; y < CHUNK_SIZE; y++) {
+    const gy = gy0 + y;
+    for (let z = 0; z < CHUNK_SIZE; z++) {
+      const pz = z + 1;
+      for (let x = 0; x < CHUNK_SIZE; x++) {
+        const px = x + 1;
+        const id = volume.voxels[volIndex(volume, px, gy, pz)];
+        if (!isCutout(id)) continue;
+
+        const exposed =
+          openAt(px + 1, gy, pz) || openAt(px - 1, gy, pz) ||
+          openAt(px, gy, pz + 1) || openAt(px, gy, pz - 1) || openAt(px, gy + 1, pz);
+        if (!exposed) continue;
+
+        const st = plateStyle(speciesOf(id));
+        if (st.perBlock <= 0) continue;
+
+        const wx = worldX(volume, px);
+        const wy = worldY(gy);
+        const wz = worldZ(volume, pz);
+        const tile = tileForFace(id, null);
+        const rect = atlasUv(tile);
+        const wn = leafNormalAt(wx, wy, wz, crowns);
+
+        let windH = 0.5;
+        if (crowns && crowns.length) {
+          let best: CrownInfo | null = null;
+          let bestD = Infinity;
+          for (const c of crowns) {
+            const dx = wx - (c.x + c.crownOffX);
+            const dz = wz - (c.z + c.crownOffZ);
+            const dd = dx * dx + dz * dz;
+            if (dd < bestD) { bestD = dd; best = c; }
+          }
+          if (best) {
+            const bottom = best.crownCenterY - best.crownR;
+            const span = Math.max(1, best.crownR * 2);
+            windH = Math.max(0, Math.min(1, (wy + 0.5 - bottom) / span));
+          }
+        }
+
+        for (let k = 0; k < st.perBlock; k++) {
+          const h1 = hashPlate(wx, wy, wz, 11 + k * 7);
+          const h2 = hashPlate(wx, wy, wz, 23 + k * 5);
+          const h3 = hashPlate(wx, wy, wz, 37 + k * 3);
+          const h4 = hashPlate(wx, wy, wz, 53 + k * 9);
+
+          const hw = (st.size[0] + (st.size[1] - st.size[0]) * h1) * 0.5;
+          const hh = hw * (st.aspect[0] + (st.aspect[1] - st.aspect[0]) * h2);
+
+          const cxw = wx + 0.5 + (h3 - 0.5) * 0.5 + wn[0] * st.puff * (0.4 + h1 * 0.8);
+          const cyw = wy + 0.5 + (h4 - 0.5) * 0.5 + wn[1] * st.puff * (0.4 + h2 * 0.8);
+          const czw = wz + 0.5 + (h1 - 0.5) * 0.5 + wn[2] * st.puff * (0.4 + h3 * 0.8);
+
+          // Не вылезаем за воксель больше чем на 0.45 → нет шва между чанками
+          const lim = 0.45;
+          if (cxw - hw < wx - lim || cxw + hw > wx + 1 + lim) continue;
+          if (czw - hw < wz - lim || czw + hw > wz + 1 + lim) continue;
+
+          const yaw = h2 * Math.PI * 2;
+          const flat = h4 < st.flatShare;
+          const tilt = (flat ? Math.PI * 0.5 : 0) + (h3 - 0.5) * st.tiltSpread;
+          const cu = Math.cos(yaw);
+          const su = Math.sin(yaw);
+          const ct = Math.cos(tilt);
+          const stn = Math.sin(tilt);
+          // u = (cu, 0, su); v = (-su*ct, stn, cu*ct)
+          const ux = cu, uy = 0, uz = su;
+          const vx = -su * ct, vy = stn, vz = cu * ct;
+
+          const shade = 0.7 + 0.3 * Math.max(0, wn[1]) + (h3 - 0.5) * 0.16;
+          const base = baseVert + pos.length / 3;
+          const corners: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+          for (const [cu2, cv2] of corners) {
+            const ax = cu2 * hw;
+            const ay = cv2 * hh;
+            pos.push(cxw + ux * ax + vx * ay, cyw + uy * ax + vy * ay, czw + uz * ax + vz * ay);
+            nor.push(wn[0], wn[1], wn[2]);
+            col.push(shade, shade, shade);
+            const lu = cu2 > 0 ? 1 : 0;
+            const lv = cv2 > 0 ? 1 : 0;
+            uvs.push(
+              rect.u0 + (rect.u1 - rect.u0) * lu,
+              rect.v0 + (rect.v1 - rect.v0) * lv,
+            );
+            lgt.push(0.85 + 0.15 * windH, 0);
+            wnd.push(windH * windWeight(id));
+            lfN.push(wn[0], wn[1], wn[2]);
+            flt.push(1);
+            tnt.push(isTintable(id) ? 1 : 0);
+          }
+          // Квад двусторонний: обе стороны видны (gl_FrontFacing в шейдере)
+          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+    }
+  }
+
+  if (idx.length === 0) return;
+
+  const merge = (src: Float32Array, add: number[]): Float32Array => {
+    if (add.length === 0) return src;
+    const out = new Float32Array(src.length + add.length);
+    out.set(src);
+    out.set(add, src.length);
+    return out;
+  };
+  arrays.positions = merge(arrays.positions, pos);
+  arrays.normals = merge(arrays.normals, nor);
+  arrays.colors = merge(arrays.colors, col);
+  arrays.uvs = merge(arrays.uvs, uvs);
+  arrays.light = merge(arrays.light, lgt);
+  arrays.wind = merge(arrays.wind, wnd);
+  arrays.leafNormal = merge(arrays.leafNormal, lfN);
+  arrays.flutter = merge(arrays.flutter, flt);
+  arrays.tintable = merge(arrays.tintable, tnt);
+  {
+    // Индексы: старые и новые (уже сдвинутые на baseVert)
+    const oldIdx = arrays.indices;
+    const total = oldIdx.length + idx.length;
+    const out = total > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+    out.set(oldIdx);
+    out.set(idx, oldIdx.length);
+    arrays.indices = out;
+  }
+}
+
 export function buildFluidArrays(
   volume: VolumeLike,
   cy: number,

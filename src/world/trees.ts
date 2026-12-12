@@ -17,6 +17,7 @@ import { BlockId } from './BlockRegistry';
 import { hash2D } from './noise';
 import { biomeAt, biomeInfo, climateAt, ASIAN_ENABLED, type BiomeId } from './biomes';
 import { SPECIES, speciesForBiome, type SpeciesId } from './treeSpecies';
+import { buildCrown, clumpVoxel } from './crownBuild';
 
 export type TreeKind = SpeciesId;
 
@@ -366,26 +367,112 @@ export function stampTrees(
       }
     }
 
-    // --- Ветви ---
+    // Наклон верхушки ствола: нужен и старым ветвям, и новой кроне.
     const topLeanX = Math.round(t.leanX * t.trunkH);
     const topLeanZ = Math.round(t.leanZ * t.trunkH);
+
+    // --- Ветви (старый путь оставлен как страховка для пород без скелета) ---
     for (const [bx, by, bz] of branchVoxels(t)) {
       putSafe(tx + topLeanX + bx, t.baseY + by, tz + topLeanZ + bz, t.bark);
     }
 
-    // --- Крона ---
-    const R = Math.ceil(t.crownR) + 2;
-    const top = t.trunkH + t.crownH + 1;
-    for (let dy = 0; dy <= top; dy++) {
-      for (let dx = -R; dx <= R; dx++) {
-        for (let dz = -R; dz <= R; dz++) {
-          if (!crownAt(t, dx, dy, dz)) continue;
-          // Крона тоже наклонена вбок вместе со стволом (иначе «голова набок»).
-          const lx = Math.round(t.leanX * Math.min(dy, t.trunkH));
-          const lz = Math.round(t.leanZ * Math.min(dy, t.trunkH));
-          putSafe(tx + lx + dx, t.baseY + dy, tz + lz + dz, t.leaves);
+    // --- КРОНА (Б-4.1): собрание ветвей, а не оболочка вращения ---
+    // Скелет строим детерминированно из параметров дерева: ветви от ствола,
+    // вторичные ветви, пучки листвы в узлах + шапка. Крона получается
+    // асимметричной, рваной по краю и с читаемыми ветвями внутри.
+    const crown = buildCrown({
+      kind: t.kind,
+      trunkH: t.trunkH,
+      crownR: t.crownR,
+      crownH: t.crownH,
+      seed: t.seed,
+      leanX: t.leanX,
+      leanZ: t.leanZ,
+    });
+
+    // 1. Кора ветвей (поверх ствола, но не вместо него)
+    const barkSet = new Set<string>();
+    for (const v of crown.barkVoxels) {
+      const key = `${v.x},${v.y},${v.z}`;
+      if (barkSet.has(key)) continue;
+      barkSet.add(key);
+      const gy = heightAt(tx + topLeanX + v.x, tz + topLeanZ + v.z);
+      // Ветвь не должна лежать на земле: только выше грунта и внутри кроны
+      if (t.baseY + v.y <= gy) continue;
+      if (v.y < 1 || v.y > t.trunkH + t.crownH) continue;
+      putSafe(tx + topLeanX + v.x, t.baseY + v.y, tz + topLeanZ + v.z, t.bark);
+    }
+
+    // 2. Пучки листвы вокруг узлов
+    const leavesSet = new Set<string>();
+    for (const limb of crown.limbs) {
+      const r = limb.clumpR;
+      const ri = Math.ceil(r) + 1;
+      const n = Math.round(t.crownOffX * 0.5);
+      void n;
+      for (let dy = -ri; dy <= ri; dy++) {
+        for (let dx = -ri; dx <= ri; dx++) {
+          for (let dz = -ri; dz <= ri; dz++) {
+            const w = clumpVoxel(dx, dy, dz, r, t.kind, t.seed + Math.round(limb.y * 7));
+            if (w <= 0) continue;
+            // Пучок не должен сползать ниже кроны — иначе «листва на стволе»
+            const vy = Math.round(limb.y) + dy;
+            if (vy < Math.floor(t.trunkH * Math.max(0.35, SPECIES[t.kind].crownBase)) - 1) continue;
+            if (vy > t.trunkH + t.crownH + 1) continue;
+            const vx = Math.round(limb.x) + dx;
+            const vz = Math.round(limb.z) + dz;
+            // Плотность породы: решето берёзы и «зонтики» сосны
+            if (w < 0.55) {
+              const hole = hash2D(t.x + vx * 31, t.z + vz * 17 + vy * 5, t.seed ^ 0x55);
+              const dens = SPECIES[t.kind].density(Math.max(0, Math.min(1, vy / Math.max(1, t.trunkH + t.crownH))));
+              if (hole > dens + 0.12) continue;
+            }
+            leavesSet.add(`${vx},${vy},${vz}`);
+          }
         }
       }
+    }
+
+    // 3. ЧИСТКА СИРОТ. Пучки ставятся вокселями от узлов, и на стыках пучков
+    // остаются одиночные блоки, повисшие в воздухе («висящие фрагменты
+    // листвы» — именно то, чего быть не должно). Итеративно выбиваем листья,
+    // у которых нет ни одного соседа-листвы и рядом нет коры: остаётся только
+    // СВЯЗНАЯ крона, а просветы к ней не относятся.
+    const barkKeys = new Set<string>();
+    for (const v of crown.barkVoxels) barkKeys.add(`${v.x},${v.y},${v.z}`);
+    for (let i = 0; i < t.trunkH; i++) {
+      const lx = Math.round(t.leanX * i);
+      const lz = Math.round(t.leanZ * i);
+      for (let wx2 = 0; wx2 < 2; wx2++) {
+        for (let wz2 = 0; wz2 < 2; wz2++) {
+          barkKeys.add(`${lx + wx2},${i},${lz + wz2}`);
+        }
+      }
+    }
+    const neigh = [
+      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+    ];
+    let pruned = true;
+    let guard = 0;
+    while (pruned && guard++ < 6) {
+      pruned = false;
+      for (const key of Array.from(leavesSet)) {
+        const [kx, ky, kz] = key.split(',').map(Number);
+        let ok = barkKeys.has(key);
+        for (const [dx2, dy2, dz2] of neigh) {
+          const nk = `${kx + dx2},${ky + dy2},${kz + dz2}`;
+          if (leavesSet.has(nk) || barkKeys.has(nk)) { ok = true; break; }
+        }
+        if (!ok) { leavesSet.delete(key); pruned = true; }
+      }
+    }
+
+    // 4. Постановка листвы
+    for (const key of leavesSet) {
+      const [vx, vy, vz] = key.split(',').map(Number);
+      const lx = Math.round(t.leanX * Math.min(vy, t.trunkH));
+      const lz = Math.round(t.leanZ * Math.min(vy, t.trunkH));
+      putSafe(tx + lx + vx + topLeanX, t.baseY + vy, tz + lz + vz + topLeanZ, t.leaves);
     }
   });
 }
