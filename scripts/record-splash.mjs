@@ -81,6 +81,13 @@ await page.evaluate(
   },
   [TOD],
 );
+// Прогрев рендера: первые кадры «грязные» (спеклы на воде)
+await page.evaluate(() => window.__askaPump?.(1 / 60, 4, true));
+await page.evaluate(() => {
+  window.__askaImpulsePending = true;
+  window.__askaPondX = -74;
+  window.__askaPondZ = 108;
+});
 log('scene ready');
 
 const t0 = Date.now();
@@ -88,11 +95,15 @@ for (let i = 0; i < FRAMES; i++) {
   // 0.033 с на кадр: вода живёт в реальном времени, круги успевают разойтись
   const b64 = await page.evaluate(
     ([after]) => {
-      // Первый вызов бросает импульс, дальше просто двигаем время
-      const fn = (window as unknown as { __askaSplashShot?: (s: number) => string }).__askaSplashShot;
-      return fn ? fn(after) : '';
+      // Импульс — один раз через __askaSplashAt (сцена уже стоит), затем
+      // каждый кадр просто шагаем симуляцию и рисуем.
+      if (window.__askaImpulsePending) {
+        window.__askaImpulsePending = false;
+        return window.__askaSplashAt(window.__askaPondX, window.__askaPondZ, after);
+      }
+      return window.__askaFrameStep ? window.__askaFrameStep(after) : '';
     },
-    [i === 0 ? 0.0 : 1 / FPS],
+    [i === 0 ? 0.05 : 1 / FPS],
   );
   if (!b64) { log('no frame', i); continue; }
   writeFileSync(`${DIR}/f${String(i).padStart(4, '0')}.jpg`, Buffer.from(b64.split(',')[1], 'base64'));

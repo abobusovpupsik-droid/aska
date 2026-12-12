@@ -124,6 +124,9 @@ export class Game {
   private skyDome!: SkyDome;
   /** PMREM неба (IBL для PBR + MIS в SSGI) */
   private pmrem: THREE.PMREMGenerator | null = null;
+  /** Куб неба для отражений воды: PMREM нельзя сэмплить как textureCube */
+  private skyCubeRT: THREE.WebGLCubeRenderTarget | null = null;
+  private skyCubeCam: THREE.CubeCamera | null = null;
   /** Препасс непрозрачной сцены для экранного преломления (half-res) */
   private refractRT: THREE.WebGLRenderTarget | null = null;
   private refractDepth: THREE.DepthTexture | null = null;
@@ -524,17 +527,28 @@ export class Game {
       });
       this.composer.addPass(normalPass);
       const { resolutionScale: _rs, ...ssaoOptions } = LIGHTING.ssao;
-      const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
-      this.composer.addPass(new EffectPass(this.camera, ssaoEffect));
+      // ?ssao=off — отладка: SSAO считается по глубине сцены и накладывается
+      // поверх воды, поэтому его шум виден на поверхности, хотя к воде
+      // отношения не имеет.
+      const ssaoOff = new URLSearchParams(window.location.search).get('ssao') === 'off';
+      if (!ssaoOff) {
+        const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
+        this.composer.addPass(new EffectPass(this.camera, ssaoEffect));
+      }
 
       // TRAA (realism-effects): темпоральное AA в линейном HDR — subpixel джиттер +
       // репроекция по velocity (пасс уже есть для SSGI). Лестницы на горизонте уходят,
       // в отличие от spatial-сглаживания (FXAA убран — мылил и дублировал TRAA).
-      this.composer.addPass(new EffectPass(this.camera, new TRAAEffect(
-        this.scene,
-        this.camera,
-        velocityDepthNormalPass,
-      )));
+      // ?traa=off — для отладки: на неподвижной воде TRAA копит джиттер и
+      // даёт характерное «зерно»; нужно уметь выключить и сравнить.
+      const traaOff = new URLSearchParams(window.location.search).get('traa') === 'off';
+      if (!traaOff) {
+        this.composer.addPass(new EffectPass(this.camera, new TRAAEffect(
+          this.scene,
+          this.camera,
+          velocityDepthNormalPass,
+        )));
+      }
 
       // Экспозиция (линейный HDR) → колор-грейдинг (stylized Minecraft) → AGX
       // (AGX держит солнце без белого блэкаута; грейдинг возвращает сочность:
@@ -977,9 +991,23 @@ export class Game {
     const rt = this.pmrem.fromScene(this.pmremScene, 0, 1, 1300);
     this.scene.environment = rt.texture;
     this.scene.environmentIntensity = 0.9;
-    // Вода отражает ТУ ЖЕ карту: небо в отражении объёмное (градиент к зениту),
-    // а не плоская заливка uSkyColor.
-    this.waterSurface?.setEnvironment(rt.texture);
+    // ВОДЕ НУЖЕН НАСТОЯЩИЙ КУБ, А НЕ PMREM.
+    // Раньше сюда отдавалась PMREM-текстура, а шейдер читал её как
+    // textureCube() — то есть брал сырые тайлы атласа с мипами. В отражение
+    // попадала не небо, а его «крошево»: именно оно рассыпалось по пруду
+    // пятнами, и никакие настройки поглощения/пены этого не лечили.
+    // CubeCamera рисует небо в честный куб (mip 0, linear).
+    if (!this.skyCubeRT) {
+      this.skyCubeRT = new THREE.WebGLCubeRenderTarget(256, {
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+      });
+      this.skyCubeCam = new THREE.CubeCamera(1, 1400, this.skyCubeRT);
+    }
+    if (this.skyCubeCam && this.pmremScene) {
+      this.skyCubeCam.update(this.renderer, this.pmremScene);
+      this.waterSurface?.setEnvironment(this.skyCubeRT.texture);
+    }
     this.envRT?.dispose();
     this.envRT = rt;
   }
@@ -1251,6 +1279,39 @@ export class Game {
       if (this.skipRender) return; // прокачка стриминга без отрисовки
       if (this.composer) this.composer.render();
       else this.renderer.render(this.scene, this.camera);
+    };
+
+    // Отладочные хуки съёмки — ДО ветки recordMode: они нужны и в обычном
+    // режиме (?cinematic без ?record), где цикл rAF крутится сам.
+    (window as unknown as { __askaSplashAt?: (x: number, z: number, afterS: number) => string }).__askaSplashAt =
+      (x: number, z: number, afterS: number) => {
+        this.throwImpulseAt(x, z);
+        for (let i = 0; i < Math.max(1, Math.round(afterS * 30)); i++) {
+          this.skipRender = true;
+          tick(1 / 30);
+        }
+        this.skipRender = false;
+        tick(1 / 30);
+        return (document.querySelector('canvas') as HTMLCanvasElement).toDataURL('image/jpeg', 0.92);
+      };
+
+    // Пересборка SWE-сетки вокруг точки (телепорт камеры не двигает её сам:
+    // сетка переезжает только при смене 4-блочного ведра в tick). Для съёмок
+    // и для будущих телепортов игрока это нужно явно.
+    (window as unknown as { __askaRecenterWater?: (x: number, z: number) => void }).__askaRecenterWater =
+      (x: number, z: number) => {
+        this.waterBucketX = Math.floor(x / 4);
+        this.waterBucketZ = Math.floor(z / 4);
+        this.water.recenterTo(x, z);
+        this.waterSurface.rebuild(this.waterColumnSampler);
+      };
+
+    // Шаг кадра для съёмки: время +dt, полный рендер, отдача JPEG.
+    (window as unknown as { __askaFrameStep?: (dt: number) => string }).__askaFrameStep = (dt: number) => {
+      this.cinematicPaused = true;
+      tick(dt);
+      this.cinematicPaused = false;
+      return (document.querySelector('canvas') as HTMLCanvasElement).toDataURL('image/jpeg', 0.92);
     };
 
     if (recordMode) {

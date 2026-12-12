@@ -189,7 +189,8 @@ export class WaterDynamics {
         if (!this.mask[i]) continue;
         const w = 0.5 + 0.5 * Math.cos((Math.PI * d) / radius); // 1 центре → 0 на краю
         const bump = energy * w * w;
-        this.eta[i] = Math.max(-this.depth[i] + WET_EPS, this.eta[i] - 0.52 * bump);
+        const floorEta = -Math.max(WET_EPS, this.depth[i] * 0.35);
+        this.eta[i] = Math.max(floorEta, this.eta[i] - 0.52 * bump);
         const inv = d > 1e-4 ? 1 / d : 0;
         const push = 4.6 * bump;
         this.vx[i] += dx * inv * push;
@@ -266,9 +267,18 @@ export class WaterDynamics {
           divZ -= v * (hC + hN) * 0.5;
         }
         let neta = eta[i] - ((divX / P) + (divZ / P)) * dt;
-        const minEta = -depth[i] + WET_EPS;
+        // НИЖНИЙ ПРЕДЕЛ — не дно ячейки, а доля глубины.
+        // Было: eta ≥ −depth + eps, то есть поверхность проваливалась до дна,
+        // и соседние ячейки расходились по высоте на метр-два. В шейдере это
+        // давало «пилу» из треугольников (видно в режиме глубины), а нормали
+        // от таких граней почти горизонтальны → весь пруд превращался в
+        // зеркало и читался молочной пеленой. Куб воды не может «схлопнуться»
+        // ниже 35 % своей глубины: это уже не волна, а дыра в поверхности.
+        const minEta = -Math.max(WET_EPS, depth[i] * 0.35);
         if (neta < minEta) neta = minEta;
-        else if (neta > ETA_MAX) neta = ETA_MAX;
+        // Симметричный верхний предел: 40 % глубины, но не меньше 0.35 м.
+        const maxEta = Math.min(ETA_MAX, Math.max(0.35, depth[i] * 0.4));
+        if (neta > maxEta) neta = maxEta;
         etaNew[i] = neta;
       }
     }

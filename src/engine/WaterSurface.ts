@@ -27,6 +27,11 @@ varying vec3 vWorldPos;
 // 1 — своя сетка зеркала (атрибуты есть), 0 — меш чанка (атрибутов нет,
 // поэтому каналы читаются как 0 и перекрываются дефолтами)
 uniform float uHasSurfaceAttrs;
+// ShaderMaterial НЕ делит объявления между стадиями: те же юниформы, что во
+// фрагментном шейдере, обязаны быть объявлены и здесь, иначе программа не
+// компилируется и материал молча не рисуется (пруд выглядит пустым).
+uniform float uTime;
+uniform float uWaveAmp;
 void main() {
   float own = uHasSurfaceAttrs;
   vWet = own > 0.5 ? aWet : 1.0;
@@ -34,8 +39,29 @@ void main() {
   vGradZ = own > 0.5 ? aGradZ : 0.0;
   vDepth = own > 0.5 ? aDepth : 0.0;
   vEta = own > 0.5 ? aEta : 0.0;
-  vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+
+  vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+
+  // ВЕРХНИЕ ГРАНИ ВОКСЕЛЬНОЙ ВОДЫ ЖИВУТ.
+  // Раньше пруд рисовали две разные поверхности: плоские верхние грани кубов
+  // и волновое «живое зеркало» — отсюда и «две воды», и неподвижная
+  // поверхность. Здесь верхняя грань получает ту же волну, что и шейдерное
+  // зеркало, только дешёвой аналитикой (вершинная выборка текстуры высот в
+  // headless-сборке не компилируется — сэмплер в вершинном шейдере требует
+  // отдельного лимита юнитов).
+  if (own < 0.5 && normal.y > 0.5) {
+    float w1 = sin(wp.x * 0.62 + uTime * 1.15) * cos(wp.z * 0.53 + uTime * 0.83);
+    float w2 = sin((wp.x + wp.z) * 1.15 - uTime * 1.7) * 0.35;
+    wp.y += (w1 * 0.9 + w2 * 0.5) * uWaveAmp;
+    vGradX = -cos(wp.x * 0.62 + uTime * 1.15) * 0.62 * cos(wp.z * 0.53 + uTime * 0.83) * 0.9 * uWaveAmp
+             - cos((wp.x + wp.z) * 1.15 - uTime * 1.7) * 1.15 * 0.175 * uWaveAmp;
+    vGradZ = sin(wp.x * 0.62 + uTime * 1.15) * 0.53 * sin(wp.z * 0.53 + uTime * 0.83) * 0.9 * uWaveAmp
+             - cos((wp.x + wp.z) * 1.15 - uTime * 1.7) * 1.15 * 0.175 * uWaveAmp;
+    vEta = wp.y - (modelMatrix * vec4(position, 1.0)).y;
+  }
+
+  vWorldPos = wp;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
 }
 `;
 
@@ -65,6 +91,16 @@ uniform vec2  uImpulseCenter;
 uniform float uImpulseAge;
 uniform float uImpulseStrength;
 uniform float uCausticStrength;
+// Отладка: 0 — без ряби/искр, 1 — как есть (для поиска шума в кадре)
+uniform float uRippleAmount;
+// Отладка/качество: 0 — без экранных отражений (только небо из куба)
+uniform float uSsrEnabled;
+// Высоты SWE, переданные в шейдер ТЕКСТУРОЙ (R32F). Нужны, чтобы воксельные
+// верхние грани воды двигались ровно как живое зеркало: раньше пруд рисовали
+// две разные поверхности — плоские воксельные грани и волновое зеркало, из-за
+// чего вода выглядела «двумя водами».
+// Амплитуда волны верхних граней воксельной воды (м)
+uniform float uWaveAmp;
 // Опорная интенсивность солнца в полдень: нужна, чтобы понять «сколько сейчас света»
 uniform float uDaySunIntensity;
 uniform vec2 uScreenSize;
@@ -95,24 +131,28 @@ float vnoise(vec2 p) {
   float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
-vec2 rippleGrad(vec2 p, float t) {
+// Крупная зыбь — её видно и вблизи, и на скользящем взгляде.
+// Три несогласованных направления: картинка не читается «сеткой».
+vec2 rippleSwell(vec2 p, float t) {
   vec2 g = vec2(0.0);
-
-  // Свелл — длинные несогласованные синусы (нет гребневой частотной сетки)
   const vec2 dS1 = normalize(vec2(0.72, 0.69));
   const vec2 dS2 = normalize(vec2(-0.84, 0.54));
-  float kS1 = 6.28318 / 2.3, kS2 = 6.28318 / 3.4;
-  g += dS1 * (0.045 * kS1 * cos(dot(dS1, p) * kS1 + t * 1.1));
-  g += dS2 * (0.030 * kS2 * cos(dot(dS2, p) * kS2 + t * 0.85));
+  const vec2 dS3 = normalize(vec2(0.15, -0.99));
+  float kS1 = 6.28318 / 2.3, kS2 = 6.28318 / 3.4, kS3 = 6.28318 / 4.6;
+  g += dS1 * (0.070 * kS1 * cos(dot(dS1, p) * kS1 + t * 1.15));
+  g += dS2 * (0.050 * kS2 * cos(dot(dS2, p) * kS2 + t * 0.90));
+  g += dS3 * (0.038 * kS3 * cos(dot(dS3, p) * kS3 - t * 0.72));
+  return g;
+}
 
-  // Микрошум — 2 октавы бегущего value-noise (конечные разности)
+// Микрорядбь — только для ближней зоны: на скользящем взгляде она сжимается
+// до субпикселя и превращается в «соль с перцем», поэтому её гасят снаружи.
+vec2 rippleMicro(vec2 p, float t) {
   const float e = 0.09;
   vec2 o1 = vec2(t * 0.055, t * 0.038);
   vec2 uv1 = p * 0.42 + o1;
   float h1 = vnoise(uv1);
-  g += vec2(vnoise(uv1 + vec2(e, 0.0)) - h1, vnoise(uv1 + vec2(0.0, e)) - h1) / e * 0.095;
-
-  return g;
+  return vec2(vnoise(uv1 + vec2(e, 0.0)) - h1, vnoise(uv1 + vec2(0.0, e)) - h1) / e * 0.095;
 }
 
 // ---------- GGX (Cook-Torrance), изотропный ----------
@@ -147,13 +187,18 @@ void main() {
   float dist = length(vWorldPos - cameraPosition);
 
   // ---------- Нормаль: SWE-градиент + рябь (LOD-fade по дистанции) ----------
-  vec2 ripple = rippleGrad(vWorldPos.xz, uTime);
   float rippleFade = 1.0 - smoothstep(40.0, 110.0, dist);
-  ripple *= rippleFade;
+  // Крупная зыбь живёт всегда: именно она даёт движение поверхности и
+  // широкую солнечную дорожку. Микрорядбь — только вблизи (под малым углом
+  // мелкие волны не разрешаются в пиксели и дают шум).
+  float grazeR = smoothstep(0.02, 0.35, clamp(viewDir.y, 0.0, 1.0));
+  vec2 swell = rippleSwell(vWorldPos.xz, uTime);
+  vec2 micro = rippleMicro(vWorldPos.xz, uTime) * mix(0.10, 1.0, grazeR);
+  vec2 ripple = (swell + micro) * rippleFade * uRippleAmount;
   // SWE-грани (1 м сетка) на дистанции дают регулярные блики — глушим их вдаль,
   // рябь остаётся и продолжает «рвать» зеркало
   float facetFade = 1.0 - smoothstep(10.0, 38.0, dist) * 0.94;
-  vec3 n = normalize(vec3(-vGradX * 5.5 * facetFade - ripple.x, 1.0, -vGradZ * 5.5 * facetFade - ripple.y));
+  vec3 n = normalize(vec3(-vGradX * 8.5 * facetFade - ripple.x, 1.0, -vGradZ * 8.5 * facetFade - ripple.y));
 
   float ndv = clamp(dot(n, viewDir), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
@@ -167,8 +212,25 @@ void main() {
   vec2 refrUv = gl_FragCoord.xy / uScreenSize;
   if (uRefractEnabled > 0.5) {
     vec2 ruv = clamp(refrUv + n.xz * (uRefractScale / (1.0 + dist * 0.06)), vec2(0.001), vec2(0.999));
+    // Глубину тоже берём пятью тапами: одиночная выборка половинного буфера
+    // ловит разные треугольники дна на соседних пикселях, и толща «звенит» —
+    // это и были тёмные крапины на светлой воде.
+    vec2 dtx = 1.3 / uScreenSize;
     sceneDepthRaw = texture2D(uRefractDepth, ruv).x;
-    depth = clamp(eyeDist(sceneDepthRaw, uNear, uFar) - fragDist, 0.0, 30.0);
+    float dAcc = eyeDist(sceneDepthRaw, uNear, uFar) * 0.36;
+    dAcc += eyeDist(texture2D(uRefractDepth, ruv + vec2(dtx.x, 0.0)).x, uNear, uFar) * 0.16;
+    dAcc += eyeDist(texture2D(uRefractDepth, ruv - vec2(dtx.x, 0.0)).x, uNear, uFar) * 0.16;
+    dAcc += eyeDist(texture2D(uRefractDepth, ruv + vec2(0.0, dtx.y)).x, uNear, uFar) * 0.16;
+    dAcc += eyeDist(texture2D(uRefractDepth, ruv - vec2(0.0, dtx.y)).x, uNear, uFar) * 0.16;
+    float depthPre = clamp(dAcc - fragDist, 0.0, 30.0);
+    // ДАЛЬНИЙ ПЛАН — ГЛАДКАЯ ГЛУБИНА. Препасс глубины половинного разрешения,
+    // и на дальних планах треугольник дна занимает 1–2 пикселя: соседние
+    // пиксели читают разные треугольники, и толща «звенит» точечной рябью по
+    // всей воде. Вблизи (где видно дно) оставляем точную попиксельную глубину,
+    // вдали — глубину водяного столба из атрибута: она ровная и почти такая же.
+    float depthCol = max(vDepth, 0.05);
+    float wPre = 1.0 - smoothstep(9.0, 22.0, dist);
+    depth = mix(depthCol, depthPre, wPre);
   }
   // ДОЛЯ ДНЕВНОГО СВЕТА. Вода не эмиттер: всё, что она показывает — отражение
   // и рассеяние приходящего света. Ночью солнца нет, поэтому каустика, дно и
@@ -179,11 +241,16 @@ void main() {
   dayLitW = pow(dayLitW, 0.75);
 
   // σ поглощения (R >> G > B): красное глохнет первым — остаётся бирюза/тил
-  vec3 sigma = vec3(0.42, 0.055, 0.032);
+  // σ поглощения усилено: у мелкого лесного пруда вода зелёно-тёмная, а не
+  // светло-бирюзовая. Прежние значения давали в толще 2 м почти полную
+  // прозрачность, и дальний план читался «молоком» из отражённого неба.
+  vec3 sigma = vec3(0.95, 0.40, 0.30);
   vec3 transmittance = exp(-sigma * depth);
   // In-scatter (рассеянный свет внутри толщи) — мелкий бирюзовый → глубокий тил
-  vec3 inscatterShallow = vec3(0.068, 0.36, 0.40);
-  vec3 inscatterDeep = vec3(0.008, 0.075, 0.135);
+  // Рассеяние приглушено: прежние значения давали в толще 4 м почти
+  // самосветящуюся бирюзу, которая и читалась «молоком».
+  vec3 inscatterShallow = vec3(0.048, 0.26, 0.30);
+  vec3 inscatterDeep = vec3(0.006, 0.05, 0.10);
   float depthMix = 1.0 - exp(-depth * 0.52);
   vec3 inscatter = mix(inscatterShallow, inscatterDeep, depthMix);
   // НОЧЬ: рассеяние внутри толщи — это ОТРАЖЁННЫЙ свет, его не может быть
@@ -199,18 +266,28 @@ void main() {
   // Читаем реальную глубину сцены: каустика живёт только на дне.
   float bottomDepth = 30.0;
   if (uRefractEnabled > 0.5) {
-    bottomDepth = clamp(eyeDist(sceneDepthRaw, uNear, uFar) - fragDist, 0.0, 30.0);
+    bottomDepth = depth; // та же глубина, что уже смешана по дистанции
   }
-  vec2 cp = vWorldPos.xz * 1.35;
+  // ЧАСТОТА СНИЖЕНА. При масштабе 1.35×2.7 длина волны узора ≈ 1.7 м: на
+  // воде, которую смотрят почти по касательной, это 2–3 пикселя на период —
+  // узор алиасит и рассыпается в «соль с перцем» по всей поверхности (именно
+  // это было видно на кадрах). Крупная каустика читается как пятна света на
+  // дне, а не как шум.
+  vec2 cp = vWorldPos.xz * 0.85;
   // Две сетки, медленно плывущие в разные стороны — каустика «дышит»
-  float c1 = sin(cp.x * 2.7 + sin(cp.y * 1.9 + uTime * 0.7) * 1.6 + uTime * 0.35);
-  float c2 = sin(cp.y * 2.4 + sin(cp.x * 2.1 - uTime * 0.5) * 1.7 - uTime * 0.28);
+  float c1 = sin(cp.x * 1.65 + sin(cp.y * 1.15 + uTime * 0.7) * 1.5 + uTime * 0.32);
+  float c2 = sin(cp.y * 1.45 + sin(cp.x * 1.25 - uTime * 0.5) * 1.6 - uTime * 0.26);
   // Тонкие гребни: пик там, где обе почти в максимуме
   float caustic = pow(clamp(c1 * 0.5 + 0.5, 0.0, 1.0), 3.0)
                 * pow(clamp(c2 * 0.5 + 0.5, 0.0, 1.0), 3.0);
   caustic *= 3.4;
   // Гаснет с глубиной (свет рассеивается) и с дистанцией
-  caustic *= uCausticStrength * exp(-bottomDepth * 0.30) * (1.0 - smoothstep(60.0, 130.0, dist));
+  // LOD: гаснет по дистанции и НА СКОЛЬЖЕНИИ. Скользящий взгляд сжимает узор
+  // до субпикселя — там каустики быть не должно, только общий свет дна.
+  float graze = smoothstep(0.04, 0.28, ndv);
+  caustic *= uCausticStrength * exp(-bottomDepth * 0.34)
+           * (1.0 - smoothstep(8.0, 26.0, dist))
+           * mix(0.05, 1.0, graze);
   // Каустика — сфокусированный СОЛНЕЧНЫЙ свет. Нет солнца — нет каустики.
   // Лунная доля 0.05: едва различимые нити, а не дневной узор в темноте.
   caustic *= mix(0.05, 1.0, dayLitW);
@@ -235,7 +312,7 @@ void main() {
   // --- SSR: шагаем по экранному лучу в буфере непрозрачной сцены ---
   vec3 ssrCol = vec3(0.0);
   float ssrHit = 0.0;
-  if (uRefractEnabled > 0.5) {
+  if (uRefractEnabled > 0.5 && uSsrEnabled > 0.5) {
     vec3 reflDir = reflect(-viewDir, n);
     // Экранная трассировка: 20 шагов, возрастающий шаг.
     vec3 rp = vWorldPos + n * 0.15;
@@ -252,7 +329,23 @@ void main() {
       // Луч ушёл за геометрию — считаем попаданием
       if (rayDepth > sampledDepth) {
         ssrHit = 1.0;
-        ssrCol = texture2D(uRefractMap, suv).rgb;
+        // Пять тапов вместо одного: буфер сцены половинного разрешения, и
+        // одиночная выборка приносит в отражение «соль с перцем» (трава,
+        // цветы). Отражение на воде с рябью в любом случае размыто.
+        // Два кольца тапов: отражение на воде с рябью всё равно размыто, а
+        // буфер сцены половинного разрешения и с дизеренным SSGI — узкий
+        // фильтр оставляет от него «мраморные» пятна.
+        vec2 tx = 4.5 / uScreenSize;
+        vec2 txr = 9.0 / uScreenSize;
+        ssrCol = texture2D(uRefractMap, suv).rgb * 0.24
+               + (texture2D(uRefractMap, suv + vec2(tx.x, 0.0)).rgb
+                + texture2D(uRefractMap, suv - vec2(tx.x, 0.0)).rgb
+                + texture2D(uRefractMap, suv + vec2(0.0, tx.y)).rgb
+                + texture2D(uRefractMap, suv - vec2(0.0, tx.y)).rgb) * 0.11
+               + (texture2D(uRefractMap, suv + vec2(txr.x, txr.y)).rgb
+                + texture2D(uRefractMap, suv + vec2(-txr.x, txr.y)).rgb
+                + texture2D(uRefractMap, suv + vec2(txr.x, -txr.y)).rgb
+                + texture2D(uRefractMap, suv + vec2(-txr.x, -txr.y)).rgb) * 0.09;
         // Затухание к краю экрана: там SSR врёт, отдаём место PMREM
         ssrHit *= 1.0 - smoothstep(0.35, 0.5, abs(suv.x - 0.5) + abs(suv.y - 0.5) * 0.6);
         break;
@@ -268,9 +361,24 @@ void main() {
     // Лёгкая дисперсия: у горизонта небо тёплое, к зениту холодное — уже в кубе.
   }
 
-  vec3 skyRefl = mix(cubeCol, ssrCol, clamp(ssrHit, 0.0, 1.0) * 0.72);
+  vec3 skyRefl = mix(cubeCol, ssrCol, clamp(ssrHit, 0.0, 1.0) * 0.45);
+  // ТИНТ ОТРАЖЕНИЯ. При почти горизонтальном взгляде Френель поднимает
+  // зеркало до 0.9+, и в пруду видно только небо — серо-белая пелена во весь
+  // экран. Отражение в воде не нейтрально: то, что отражается, проходит
+  // сквозь поверхность и красится толщей. Поэтому у неба в отражении
+  // срезаем красный и придерживаем яркость — вода читается водой, а не лужей
+  // молока, и остаётся видна толща под ней.
+  skyRefl *= vec3(0.62, 0.82, 0.9);
+  skyRefl = mix(skyRefl, skyRefl * 0.55, clamp(depth * 0.16, 0.0, 0.55));
   // Френель управляет долей отражения: у ног почти нет, на скольжении — зеркало
-  float reflWeight = clamp(fresnel * 0.88 + 0.06, 0.0, 1.0);
+  // Потолок: 0.72. Физически у скользящего взгляда отражение почти единица,
+  // но в стилизованной картинке это убивает и толщу, и дно, и каустику —
+  // пруд становится зеркальной пластиной. Читаемость важнее формулы.
+  // СТИЛИЗОВАННЫЙ БАЛАНС (как в Minecraft, а не как у фотореалистичного
+  // пруда): вода — это в первую очередь ЦВЕТ ТОЛЩИ с живой рябью, а зеркало
+  // лишь подчёркивает её. Прежние 0.58–0.72 при скользящем взгляде отдавали
+  // почти весь пруд отражению неба, и он читался «молочной пеленой».
+  float reflWeight = clamp(fresnel * 0.42, 0.0, 0.30);
 
   // ---------- Экранное преломление: искажаем UV, читаем непрозрачную сцену ----------
   float refractValid = 0.0;
@@ -281,7 +389,24 @@ void main() {
     if (sceneDepthRaw >= fragDepth - 1e-4) {
       refractValid = 1.0;
       vec2 ruv = clamp(refrUv + n.xz * (uRefractScale / (1.0 + dist * 0.06)), vec2(0.001), vec2(0.999));
-      refractCol = texture2D(uRefractMap, ruv).rgb;
+      // РАЗМЫТИЕ ВЫБОРКИ ДНА. Препасс сцены — половинного разрешения и с
+      // дизеренным результатом SSGI (интерливед-градиентный шум). Радиус
+      // размытия обязан быть в пикселях ПРЕПАССА, иначе он не покрывает
+      // даже один его тексель и шум остаётся: именно так «соль с перцем»
+      // держалась на воде после первого, слишком мелкого размытия.
+      // 3.4 экранных пикселя ≈ 1.7 текселя препасса; второй кольцевой тап
+      // добирает блочную структуру SVGF.
+      vec2 tx2 = 3.4 / uScreenSize;
+      vec2 tx3 = 7.0 / uScreenSize;
+      refractCol = texture2D(uRefractMap, ruv).rgb * 0.28
+                 + (texture2D(uRefractMap, ruv + vec2(tx2.x, 0.0)).rgb
+                  + texture2D(uRefractMap, ruv - vec2(tx2.x, 0.0)).rgb
+                  + texture2D(uRefractMap, ruv + vec2(0.0, tx2.y)).rgb
+                  + texture2D(uRefractMap, ruv - vec2(0.0, tx2.y)).rgb) * 0.12
+                 + (texture2D(uRefractMap, ruv + vec2(tx3.x, tx3.y)).rgb
+                  + texture2D(uRefractMap, ruv + vec2(-tx3.x, tx3.y)).rgb
+                  + texture2D(uRefractMap, ruv + vec2(tx3.x, -tx3.y)).rgb
+                  + texture2D(uRefractMap, ruv + vec2(-tx3.x, -tx3.y)).rgb) * 0.09;
     }
   }
 
@@ -289,7 +414,7 @@ void main() {
   // Преломление видно только сквозь мелкую толщу (экспоненциальное затухание),
   // преломлённый цвет тоже тянется по σ (красный гаснет первым) — физически честно.
   vec3 refracted = refractCol * transmittance;
-  float refractWeight = refractValid * uRefractStrength * exp(-depth * 1.05);
+  float refractWeight = refractValid * uRefractStrength * 0.55 * exp(-depth * 1.9);
   vec3 waterBody = mix(waterCol, refracted, refractWeight);
   vec3 col = mix(waterBody, skyRefl, reflWeight);
 
@@ -313,11 +438,18 @@ void main() {
   vec3 sunSpec = uSunColor * uSunIntensity * (specA * 0.85 + specB * 0.9);
   col += sunSpec;
 
-  // Мерцание искр на гребнях
+  // Мерцание искр на гребнях.
+  // Хеш считается по МИРОВЫМ координатам (12.99 / 78.23 рад/м — периоды ~0.5 и
+  // 0.08 м). Ближе 10 м это честные искры, дальше период уходит в субпиксель
+  // и sparks превращаются в «соль с перцем» по всей поверхности — именно они
+  // читались как шум. Поэтому искры живут только в ближней зоне, где они
+  // действительно видны глазом.
+  float sparkNear = 1.0 - smoothstep(5.0, 18.0, dist);
   float spark = sin(vWorldPos.x * 12.9898 + vWorldPos.z * 78.233 + uTime * 2.1) * 43758.5453;
   spark = fract(spark);
   float crest = clamp(gAbs * 3.2, 0.0, 1.0);
-  col += vec3(0.9, 0.97, 1.0) * step(0.991 - crest * 0.04, spark) * (0.12 + crest * 0.3) * rippleFade;
+  col += vec3(0.9, 0.97, 1.0) * step(0.991 - crest * 0.04, spark)
+       * (0.10 + crest * 0.26) * rippleFade * uRippleAmount * sparkNear;
 
   // ================= ПЕНА (Б-3.3d): ТРИ ИСТОЧНИКА =================
   // Общий приём — «кружево»: пена это не заливка, а рваная СЕТКА из нитей.
@@ -352,8 +484,12 @@ void main() {
   float shoreFoam = shoreBand * (0.35 + 0.65 * surge) * lace;
 
   // --- Источник 2: ГРЕБНИ. Пена на крутых гребнях волн. ---
-  float crestSlope = smoothstep(0.020, 0.075, gAbs);
-  float crestFoam = crestSlope * lace * 1.15;
+  // Гребни: порог поднят с 0.020 до 0.055. При старом пороге малейший наклон
+  // SWE (а он есть всегда — это численный шум решателя) тянул «кружево» по
+  // всей поверхности, и вода выбеливалась. Пена должна появляться на гребне,
+  // а не на каждой грани.
+  float crestSlope = smoothstep(0.055, 0.14, gAbs);
+  float crestFoam = crestSlope * lace * 0.85;
 
   // --- Источник 3: ВСПЛЕСК ОТ T. Круги расходятся от точки удара. ---
   float r = length(vWorldPos.xz - uImpulseCenter);
@@ -377,6 +513,22 @@ void main() {
   vec3 air = mix(uNightFog, uSkyColor, 1.0 - uNightFactor * 0.82);
   col = col * transmit + air * mix(0.25, 1.0, heightFactor) * (1.0 - transmit);
 
+  // ОТЛАДКА: что именно читается как «дно» (препасс полуразрешённый).
+  // 17 — сырой цвет препасса в UV с текущим смещением, 18 — без смещения.
+  if (debugMode > 16.5 && debugMode < 17.5) {
+    gl_FragColor = vec4(texture2D(uRefractMap, clamp(refrUv + n.xz * (uRefractScale / (1.0 + dist * 0.06)), vec2(0.001), vec2(0.999))).rgb, 1.0);
+    return;
+  }
+  if (debugMode > 17.5 && debugMode < 18.5) {
+    gl_FragColor = vec4(texture2D(uRefractMap, refrUv).rgb, 1.0);
+    return;
+  }
+  // Пинпоинт по слагаемым цвета: 19 — только тело, 20 — только отражение,
+  // 21 — тело+отражение (без блика, искр, пены), 22 — блик+искры.
+  if (debugMode > 18.5 && debugMode < 19.5) { gl_FragColor = vec4(waterBody, 1.0); return; }
+  if (debugMode > 19.5 && debugMode < 20.5) { gl_FragColor = vec4(skyRefl, 1.0); return; }
+  if (debugMode > 20.5 && debugMode < 21.5) { gl_FragColor = vec4(col - sunSpec, 1.0); return; }
+  if (debugMode > 21.5 && debugMode < 22.5) { gl_FragColor = vec4(sunSpec * 0.3, 1.0); return; }
   if (debugMode > 0.5) {
     vec3 dbg;
     if (debugMode < 1.5) dbg = waterBody;             // 1: тело воды
@@ -389,6 +541,12 @@ void main() {
     else if (debugMode < 8.5) dbg = vec3(fragDist / 30.0);                             // 8: линейная глубина фрагмента
     else if (debugMode < 9.5) dbg = vec3(sceneDepthRaw);                                // 9: сырая оконная глубина сцены
     else if (debugMode < 10.5) dbg = vec3(1.0, 0.0, 1.0);                               // 10: контроль — сплошная маджента
+    else if (debugMode < 11.5) dbg = vec3(foam);                         // 11: пена
+    else if (debugMode < 12.5) dbg = sunSpec * 0.25;                     // 12: блик солнца
+    else if (debugMode < 13.5) dbg = inscatter;                          // 13: рассеяние в толще
+    else if (debugMode < 14.5) dbg = vec3(reflWeight);                   // 14: вес отражения
+    else if (debugMode < 15.5) dbg = vec3(gAbs * 4.0);                   // 15: наклон SWE
+    else if (debugMode < 16.5) dbg = vec3(shoreFoam, crestFoam, impactFoam); // 16: R/G/B источники пены
     gl_FragColor = vec4(dbg, 1.0);
     return;
   }
@@ -535,6 +693,9 @@ export class WaterSurface {
         uImpulseAge: { value: 999 },
         uImpulseStrength: { value: 0 },
         uCausticStrength: { value: 1.0 },
+        uRippleAmount: { value: 1.0 },
+        uSsrEnabled: { value: 1.0 },
+        uWaveAmp: { value: 0.16 },
         uProjMatrix: { value: new THREE.Matrix4() },
         uViewMatrix: { value: new THREE.Matrix4() },
         uScreenSize: { value: new THREE.Vector2(1, 1) },
@@ -556,6 +717,8 @@ export class WaterSurface {
       uniforms: this.uniforms,
     });
 
+    // Текстура высот для воксельных граней (см. VERT): создаём один раз,
+    // обновляем каждое обновление воды.
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.renderOrder = 4; // после воксельной воды (2) и мира
     this.mesh.frustumCulled = false;
