@@ -862,6 +862,15 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     return this.editWorker;
   }
 
+  /**
+   * Прогреть edit-воркер заранее. Первая правка иначе включает ленивое
+   * создание воркера и JIT-разогрев кода нарезки — замер показал лишние
+   * несколько миллисекунд именно на первом ударе кирки.
+   */
+  warmEditWorker(): void {
+    if (this.editWorkerEnabled) this.ensureEditWorker();
+  }
+
   /** Поставить колонну в очередь на фоновую пересборку */
   private requestRemesh(cx: number, cz: number): void {
     const key = `${cx},${cz}`;
