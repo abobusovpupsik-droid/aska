@@ -31,16 +31,40 @@ import { moistureAt } from './trees';
 import type { TerrainGenerator } from './TerrainGenerator';
 
 /** Виды подлеска. Порядок = порядок в атласе флоры. */
-export type FloraKind = 'grass' | 'flowerRed' | 'flowerYellow' | 'flowerBlue' | 'bush' | 'mushroom';
+export type FloraKind =
+  | 'grassLow'
+  | 'grassMid'
+  | 'grassTall'
+  | 'flowerRed'
+  | 'flowerYellow'
+  | 'flowerBlue'
+  | 'mushroom'
+  | 'bush';
 
+/**
+ * Виды в порядке атласа.
+ *
+ * Переработка по замечанию пользователя: лес был «слишком красочным» — цветов
+ * почти столько же, сколько травы. Теперь ровно 35% цветов (включая грибы) и
+ * 65% травы, а трава — трёх видов по высоте (низкая/средняя/высокая), чтобы
+ * луг не выглядел одним стриженым газоном.
+ *
+ * `bush` оставлен в атласе (занимает тайл), но в лесу больше не сажается —
+ * его роль играет высокая трава.
+ */
 export const FLORA_KINDS: FloraKind[] = [
-  'grass',
+  'grassLow',
+  'grassMid',
+  'grassTall',
   'flowerRed',
   'flowerYellow',
   'flowerBlue',
-  'bush',
   'mushroom',
+  'bush',
 ];
+
+/** Доля цветов+грибов среди всей поставленной флоры. Трава = 1 - это. */
+export const FLOWER_SHARE = 0.35;
 
 /** Радиус полной геометрии, в чанках. Дальше — LOD «только цвет». */
 export const LOD_RADIUS_FULL = 2;
@@ -76,7 +100,12 @@ export interface FloraInstance {
  */
 function densityFor(moisture: number, height: number, seaLevel: number): number {
   if (height <= seaLevel) return 0; // под водой флоры нет
-  // 0.26 в сухом песке … 1.0 во влажном лугу
+  // НА ПЕСКЕ НИЧЕГО НЕ РАСТЁТ. Пользователь заметил: на пляже трава выглядит
+  // неуместно. Раньше там стоял минимум 0.26 плотности — теперь 0.
+  // Песок определяется по влажности почвы: у нас она падает к пляжу и в
+  // пустынных биомах ниже 0.24; граница 0.28 оставляет траву только на земле.
+  if (moisture < 0.28) return 0;
+  // 0.26 в сухой земле … 1.0 во влажном лугу
   const wet = 0.26 + 0.74 * Math.min(1, Math.max(0, (moisture - 0.28) / 0.42));
   // выше 24 блоков трава редеет (предгорья, ельники — там мхи и камни)
   const alt = height > 24 ? Math.max(0.18, 1 - (height - 24) / 12) : 1;
@@ -84,26 +113,45 @@ function densityFor(moisture: number, height: number, seaLevel: number): number 
 }
 
 /** Выбрать вид по влажности и высоте — детерминированно по хэшу */
+/**
+ * Выбрать вид по влажности и высоте — детерминированно по хэшу.
+ *
+ * Пропорция жёсткая: 65% травы (три вида по высоте) и 35% цветов, из которых
+ * часть — грибы. Грибы тянутся к влажным и тенистым местам, цветы — к лугам,
+ * поэтому доля внутри «цветочных» 35% зависит от влажности, а сама граница
+ * 65/35 — нет.
+ */
 function pickKind(r: number, moisture: number, height: number, seaLevel: number): FloraKind | null {
-  // на песке и в горах — почти ничего
   const lush = densityFor(moisture, height, seaLevel);
   if (r > lush) return null;
+  if (height <= seaLevel + 1) return null; // у самой воды — голая кромка
 
   const r2 = hash2D(Math.floor(r * 100000), 7, 0x1234);
-  if (height <= seaLevel + 1) return null;
-  // Сухие низины: редкие кустики, цветы, грибы
-  if (moisture < 0.34) {
-    if (r2 < 0.42) return 'bush';
-    if (r2 < 0.62) return 'mushroom';
-    if (r2 < 0.74) return 'grass';
-    return null;
+
+  // --- 65% ТРАВА: три вида по высоте ---
+  if (r2 < 1 - FLOWER_SHARE) {
+    // внутри травы: низкая 40%, средняя 40%, высокая 20%
+    const g = hash2D(Math.floor(r * 77777), 11, 0x5A5A);
+    if (g < 0.4) return 'grassLow';
+    if (g < 0.8) return 'grassMid';
+    return 'grassTall';
   }
-  // Влажные луга: трава доминирует, цветы вкраплениями, грибы в тени
-  if (r2 < 0.62) return 'grass';
-  if (r2 < 0.72) return 'flowerRed';
-  if (r2 < 0.82) return 'flowerYellow';
-  if (r2 < 0.91) return 'flowerBlue';
-  if (r2 < 0.96) return 'bush';
+
+  // --- 35% ЦВЕТЫ И ГРИБЫ ---
+  // В сухом месте цветов мало, грибов почти нет; во влажном — наоборот.
+  const wet = moisture >= 0.34;
+  const f = hash2D(Math.floor(r * 33331), 13, 0xC0FFEE);
+  if (wet) {
+    // влажный луг: 22% красные, 24% жёлтые, 22% синие, 32% грибы
+    if (f < 0.22) return 'flowerRed';
+    if (f < 0.46) return 'flowerYellow';
+    if (f < 0.68) return 'flowerBlue';
+    return 'mushroom';
+  }
+  // сухо: цветы есть, грибов почти нет (12%)
+  if (f < 0.34) return 'flowerRed';
+  if (f < 0.62) return 'flowerYellow';
+  if (f < 0.88) return 'flowerBlue';
   return 'mushroom';
 }
 
@@ -122,12 +170,17 @@ export function floraInRect(
   seed: number,
   seaLevel: number,
   heightAt: (x: number, z: number) => number,
+  /** Тип поверхности колонки: на песке флора не сажается вовсе. */
+  groundAt?: (x: number, z: number) => 'sand' | 'grass' | 'stone' | 'other',
 ): FloraInstance[] {
   const out: FloraInstance[] = [];
   for (let x = Math.floor(x0); x < x1; x++) {
     for (let z = Math.floor(z0); z < z1; z++) {
       const h = heightAt(x, z);
       if (h <= seaLevel) continue;
+      // Песок и камень — без травы и цветов. Это не «вкус», а грубая ошибка
+      // прежней версии: на пляже стоял лес травы.
+      if (groundAt && groundAt(x, z) !== 'grass') continue;
       const m = moistureAt(x, z, seed);
 
       // 4 слота на колонку: трава растёт пучками, а не по одной травинке.
@@ -145,9 +198,14 @@ export function floraInRect(
         const px = x + rx;
         const pz = z + rz;
 
-        // высота кустика: трава 0.55..1.05, цветы 0.45..0.8, кусты 0.5..1.1
+        // Высота кустика. Три вида травы — три разных диапазона: низкая
+        // (косят/вытаптывают) 0.30..0.5, средняя 0.55..0.8, высокая 0.9..1.25.
+        // Плюс небольшой разброс внутри вида, чтобы поле не было «по линейке».
+        const jitter = hash2D(x + s, z * 2, seed ^ 0xD1);
         let scale: number;
-        if (kind === 'grass') scale = 0.48 + hash2D(x + s, z * 2, seed ^ 0xD1) * 0.42;
+        if (kind === 'grassLow') scale = 0.30 + jitter * 0.20;
+        else if (kind === 'grassMid') scale = 0.55 + jitter * 0.25;
+        else if (kind === 'grassTall') scale = 0.90 + jitter * 0.35;
         else if (kind === 'bush') scale = 0.5 + hash2D(x * 2, z + s, seed ^ 0xD9) * 0.6;
         else if (kind === 'mushroom') scale = 0.22 + hash2D(x, z + s, seed ^ 0xE1) * 0.2;
         else scale = 0.45 + hash2D(x + s * 3, z, seed ^ 0xE7) * 0.35;

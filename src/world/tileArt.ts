@@ -119,6 +119,91 @@ function makeNoise(seed: number, cells: number): (x: number, y: number) => numbe
   };
 }
 
+/**
+ * ПЕРЕХОДЫ РАМПЫ (портировано из Texture Forge Pro).
+ *
+ * Проблема старого подхода: значение шума напрямую шло в `ramp()`, а рампа —
+ * это 5 жёстких ступеней. Между ступенями получался «срез», и кора на
+ * дистанции читалась как полосатая заливка, а не как материал.
+ *
+ * В Forge Pro поверх значения кладётся **дизер Байера 4×4** (упорядоченный
+ * шум амплитудой ~0.9 ступени) — граница между ступенями разбивается на
+ * шахматку в 2 пикселя, и глаз читает её как смешанный тон. Это и есть
+ * «pixel-art-градиент»: 5 ступеней выглядят как 8–10.
+ */
+const BAYER4 = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+].map((row) => row.map((v) => v / 16));
+
+/** Значение шума → ступень рампы со сдвигом дизера (одна ступень = 1/len). */
+function rampDithered(r: Ramp, v: number, x: number, y: number, amount = 0.9): RGB {
+  const n = r.length;
+  const d = (BAYER4[y & 3][x & 3] - 0.5) * amount;
+  const idx = Math.round(Math.max(0, Math.min(1, v)) * (n - 1) + d);
+  return r[Math.max(0, Math.min(n - 1, idx))];
+}
+
+/**
+ * Фрактальный шум (fBm) по сетке T×T: 4 октавы value-noise, каждая следующая
+ * вдвое мельче. Считается один раз на тайл в Float32Array — так же, как в
+ * Texture Forge Pro (там `fbm()` с октавами поверх упсемпленной сетки).
+ *
+ * Зачем не старый `makeNoise`: тот даёт ОДИН масштаб. Без мелких октав
+ * поверхность выглядит «мыльной», с ними появляется зерно материала.
+ */
+function fbmGrid(seed: number, octaves: number, persist = 0.5, aspect = 1): Float32Array {
+  const out = new Float32Array(T * T);
+  let norm = 0;
+  let amp = 1;
+  let cells = 2;
+  for (let o = 0; o < octaves; o++) {
+    // aspect > 1 — вытянутость по вертикали (волокна коры тянутся вдоль ствола)
+    const n = makeNoise(seed + o * 7919, cells);
+    for (let y = 0; y < T; y++) {
+      for (let x = 0; x < T; x++) {
+        out[y * T + x] += amp * n(x * aspect, y);
+      }
+    }
+    norm += amp;
+    amp *= persist;
+    cells = Math.min(cells * 2, T);
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= norm;
+  return out;
+}
+
+/** Нормализация Float32-сетки в 0..1 (как norm01 из Forge Pro). */
+function normGrid(a: Float32Array): Float32Array {
+  let mn = Infinity;
+  let mx = -Infinity;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] < mn) mn = a[i];
+    if (a[i] > mx) mx = a[i];
+  }
+  const d = mx - mn + 1e-9;
+  const o = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) o[i] = (a[i] - mn) / d;
+  return o;
+}
+
+/** Перемешать пиксели — ломает периодичность тайла по краям (seam-free волокна). */
+function shuffleGrid(a: Float32Array, seed: number): Float32Array {
+  const rnd = mulberry32(seed);
+  const o = new Float32Array(a.length);
+  const idx = Array.from({ length: a.length }, (_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const t = idx[i];
+    idx[i] = idx[j];
+    idx[j] = t;
+  }
+  for (let i = 0; i < a.length; i++) o[i] = a[idx[i]];
+  return o;
+}
+
 // ---------------------------------------------------------------------------
 // ПАЛИТРЫ (тень → свет). Насыщенность держим в «сочной» зоне, без кислотности.
 // ---------------------------------------------------------------------------
@@ -463,13 +548,19 @@ function logSide(): TileArt {
   const ctx = new Ctx(0.6);
   const rnd = mulberry32(0x1061);
 
-  // тело коры: вертикальные волокна, но с плавным изменением тона по x и y
-  const nW = makeNoise(0x51A1, 5);
+  // ТЕЛО КОРЫ — по мотивам Texture Forge Pro:
+  //   fBm с вытянутостью по X (волокна идут вдоль ствола) + рамповый дизер.
+  // Старый вариант был один масштаб шума + синусовая «гребёнка» grain, из-за
+  // чего на дистанции тайл читался как полосатая заливка. Теперь 4 октавы
+  // дают и крупные пятна, и зерно, а дизер разбивает границы ступеней.
+  const fiber = normGrid(fbmGrid(0x51A1, 4, 0.55, 3.2));
+  const blotch = normGrid(fbmGrid(0x77C3, 2, 0.5, 1));
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      const v = nW(x, y);
-      const grain = Math.sin(x * 1.9 + v * 3.0) * 0.12;
-      ctx.set(x, y, ramp(P_LOG, 0.46 + v * 0.22 + grain), 0.66 + grain * 0.3);
+      const i = y * T + x;
+      // 0.74 волокна + 0.26 крупные пятна: ствол не однородный по высоте
+      const v = fiber[i] * 0.74 + blotch[i] * 0.26;
+      ctx.set(x, y, rampDithered(P_LOG, 0.26 + v * 0.62, x, y), 0.55 + v * 0.4);
     }
   }
 
@@ -495,12 +586,15 @@ function logSide(): TileArt {
       const wide = Math.sin((y / T) * Math.PI * 2 * 2.2 + wob) > 0.2;
       for (let w = 0; w < (wide ? 2 : 1); w++) {
         const xx = ((gx + w) % T + T) % T;
-        // провал, светлеет к низу — не «чёрная линия», а углубление
-        ctx.set(xx, y, ramp(P_LOG, w === 0 ? 0.02 : 0.1), 0.08 + w * 0.06);
+        // провал: самая тёмная ступень, высота почти нулевая — это яма, не линия
+        ctx.set(xx, y, rampDithered(P_LOG, 0.03, xx, y, 0.5), 0.06 + w * 0.05);
       }
-      // валик: МЯГКИЙ, только на 1 ступень светлее тела (было +3 ступени = полосы)
+      // валик: на 2 ступени светлее тела. Дизер по краю не даёт «шва»
       const rx = ((gx + (wide ? 2 : 1)) % T + T) % T;
-      ctx.set(rx, y, ramp(P_LOG, 0.72), 0.76);
+      ctx.set(rx, y, rampDithered(P_LOG, 0.86, rx, y, 0.7), 0.82);
+      // второй валик-«губа» с другой стороны борозды — борозда читается объёмной
+      const lx = ((gx - 1) % T + T) % T;
+      ctx.set(lx, y, rampDithered(P_LOG, 0.68, lx, y, 0.7), 0.74);
     }
   }
 
@@ -528,12 +622,22 @@ function logTop(): TileArt {
   const ctx = new Ctx(0.55);
   const cx = T / 2 - 0.5, cy = T / 2 - 0.5;
   const rnd = mulberry32(0x7091);
+  // ИСКАЖЕНИЕ КОЛЕЦ. Ровные концентрические окружности читались как мишень:
+  // в настоящем спиле годовые кольца неровные (сердцевина смещена, кольца
+  // «плывут»). В Forge Pro это делается fBm-варпом вокруг центра — берём тот
+  // же приём: смещение по радиусу от шума ±1.2 px.
+  const warp = normGrid(fbmGrid(0x7092, 3, 0.55, 1));
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      const d = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
-      const ring = Math.sin(d * 1.05) * 0.5 + 0.5;
-      const t = 0.28 + ring * 0.5;
-      ctx.set(x, y, ramp(P_LOGTOP, t), 0.5 + ring * 0.12);
+      const i = y * T + x;
+      const dx = x - cx;
+      const dy = y - cy;
+      // эллипс: спил не идеально круглый — ствол овальный
+      const d = Math.sqrt(dx * dx * 1.06 + dy * dy * 0.94);
+      const w = (warp[i] - 0.5) * 2.4;
+      const ring = Math.sin((d + w) * 1.05) * 0.5 + 0.5;
+      // дизер: кольца получают мягкую границу, а не «обруч»
+      ctx.set(x, y, rampDithered(P_LOGTOP, 0.26 + ring * 0.56, x, y), 0.45 + ring * 0.2);
     }
   }
   // сердцевина
@@ -1018,20 +1122,31 @@ const P_PINE: Ramp = [[56, 34, 24], [78, 50, 34], [100, 68, 46], [122, 87, 60], 
 function barkOak(): TileArt {
   const ctx = new Ctx(0.5);
   const rnd = mulberry32(0x0A17);
-  const n = makeNoise(0x1A2B, 4);
+  // fBm, вытянутый по вертикали, + дизер: дуб — глубокая грубая кора
+  const fiber = normGrid(fbmGrid(0x1A2B, 4, 0.58, 2.6));
+  const blotch = normGrid(fbmGrid(0x1A2C, 2, 0.5, 1));
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      const v = n(x, y) * 0.6 + n(x * 2.2, y * 0.4) * 0.4;
-      ctx.set(x, y, ramp(P_OAK, 0.35 + v * 0.5), 0.45 + v * 0.3);
+      const i = y * T + x;
+      const v = fiber[i] * 0.72 + blotch[i] * 0.28;
+      ctx.set(x, y, rampDithered(P_OAK, 0.28 + v * 0.6, x, y), 0.45 + v * 0.4);
     }
   }
-  // борозды: ломаные вертикальные линии
+  // борозды: ломаные вертикальные линии, каждая 2px — дуб любит глубокие щели
   for (let i = 0; i < 6; i++) {
     let x = Math.floor(rnd() * T);
     for (let y = 0; y < T; y++) {
-      ctx.set(x, y, ramp(P_OAK, 0.02), 0.12);
+      ctx.set(x, y, rampDithered(P_OAK, 0.02, x, y, 0.4), 0.1);
+      ctx.set((x + 1) % T, y, rampDithered(P_OAK, 0.12, x, y, 0.4), 0.18);
       if (rnd() > 0.7) x = (x + (rnd() > 0.5 ? 1 : -1) + T) % T;
     }
+  }
+  // чешуйки: светлые бугорки между бороздами (объём коры)
+  for (let i = 0; i < 16; i++) {
+    const x = Math.floor(rnd() * T);
+    const y = Math.floor(rnd() * T);
+    ctx.set(x, y, ramp(P_OAK, 0.94), 0.88);
+    if (rnd() < 0.5) ctx.set((x + 1) % T, y, ramp(P_OAK, 0.8), 0.8);
   }
   return ctx.out();
 }
@@ -1040,18 +1155,22 @@ function barkOak(): TileArt {
 function barkMaple(): TileArt {
   const ctx = new Ctx(0.5);
   const rnd = mulberry32(0x0B28);
-  const n = makeNoise(0x2B3C, 3);
+  // Клён — гладкая «кожа»: МАЛО контраста, крупные мягкие пятна, почти без зерна
+  const soft = normGrid(fbmGrid(0x2B3C, 3, 0.45, 1.6));
+  const fine = normGrid(fbmGrid(0x2B3D, 2, 0.5, 1));
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      const v = n(x, y * 0.5) * 0.7 + 0.15;
-      ctx.set(x, y, ramp(P_MAPLE, v), 0.5 + v * 0.1);
+      const i = y * T + x;
+      const v = soft[i] * 0.82 + fine[i] * 0.18;
+      ctx.set(x, y, rampDithered(P_MAPLE, 0.42 + v * 0.44, x, y, 0.7), 0.52 + v * 0.22);
     }
   }
+  // редкие тонкие вертикальные штрихи — чечевички коры
   for (let i = 0; i < 14; i++) {
     const x = Math.floor(rnd() * T);
     const y = Math.floor(rnd() * T);
     const len = 2 + Math.floor(rnd() * 4);
-    for (let k = 0; k < len; k++) ctx.set(x, (y + k) % T, ramp(P_MAPLE, 0.15), 0.35);
+    for (let k = 0; k < len; k++) ctx.set(x, (y + k) % T, rampDithered(P_MAPLE, 0.18, x, y, 0.6), 0.38);
   }
   return ctx.out();
 }
@@ -1059,12 +1178,26 @@ function barkMaple(): TileArt {
 /** Ясень: ровные продольные волокна, светлая кора. */
 function barkAsh(): TileArt {
   const ctx = new Ctx(0.5);
-  const n = makeNoise(0x3C4D, 6);
+  // Ясень — ровные продольные волокна: сильная вытянутость по X (4.5) и
+  // высокая октавность даёт тонкие прямые линии, а не пятна.
+  const fiber = normGrid(fbmGrid(0x3C4D, 5, 0.52, 4.5));
+  const band = normGrid(fbmGrid(0x3C4E, 2, 0.4, 1));
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      // волокно: значение зависит в основном от X (вертикальные полосы)
-      const v = n(x * 3.1, y * 0.25) * 0.6 + 0.2;
-      ctx.set(x, y, ramp(P_ASH, v), 0.5 + v * 0.15);
+      const i = y * T + x;
+      const v = fiber[i] * 0.8 + band[i] * 0.2;
+      ctx.set(x, y, rampDithered(P_ASH, 0.4 + v * 0.5, x, y), 0.55 + v * 0.2);
+    }
+  }
+  // редкие тонкие тёмные волокна
+  const rnd = mulberry32(0x3C4F);
+  for (let i = 0; i < 8; i++) {
+    const x = Math.floor(rnd() * T);
+    const y0 = Math.floor(rnd() * T);
+    const len = 6 + Math.floor(rnd() * 10);
+    for (let k = 0; k < len; k++) {
+      const y = (y0 + k) % T;
+      ctx.set(x, y, rampDithered(P_ASH, 0.14, x, y, 0.5), 0.3);
     }
   }
   return ctx.out();
@@ -1109,13 +1242,16 @@ function barkBirch(): TileArt {
 /** Липа: мелкая сетчатая кора, мягкие тона. */
 function barkLinden(): TileArt {
   const ctx = new Ctx(0.5);
-  const n = makeNoise(0x5E6F, 5);
+  // Липа — мелкая сетчатая кора: мелкие октавы (5) и слабая вытянутость (1.8),
+  // плюс мягкие горизонтальные перетяжки из fBm, а не из синуса (синус давал
+  // регулярные полосы «пилы»).
+  const fine = normGrid(fbmGrid(0x5E6F, 5, 0.55, 1.8));
+  const bands = normGrid(fbmGrid(0x5E70, 2, 0.45, 0.35));
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      const v = n(x, y) * 0.45 + 0.25;
-      // редкие горизонтальные перетяжки
-      const band = Math.sin(y * 1.1) > 0.86 ? -0.2 : 0;
-      ctx.set(x, y, ramp(P_LINDEN, v + band), 0.5 + v * 0.2);
+      const i = y * T + x;
+      const v = fine[i] * 0.74 + bands[i] * 0.26;
+      ctx.set(x, y, rampDithered(P_LINDEN, 0.34 + v * 0.5, x, y), 0.5 + v * 0.28);
     }
   }
   return ctx.out();
@@ -1125,22 +1261,35 @@ function barkLinden(): TileArt {
 function barkPine(): TileArt {
   const ctx = new Ctx(0.5);
   const rnd = mulberry32(0x0D4A);
-  const n = makeNoise(0x6F70, 4);
+  // Сосна — ПЛАСТИНЫ коры: крупный fBm превращаем в «чешую» через |v-0.5|*2
+  // (тот же приём, что plate в старом коде, но с 4 октавами и дизером, поэтому
+  // пластины получают объём и не сливаются в кашу).
+  const big = normGrid(fbmGrid(0x6F70, 3, 0.55, 1.4));
+  const small = normGrid(fbmGrid(0x6F71, 4, 0.5, 3.0));
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      // крупные пластины: value-noise с резким контрастом
-      const v = n(x, y * 0.6);
-      const plate = Math.abs(v - 0.5) * 2;
-      ctx.set(x, y, ramp(P_PINE, 0.15 + plate * 0.8), 0.3 + plate * 0.6);
+      const i = y * T + x;
+      const plate = Math.abs(big[i] - 0.5) * 2;
+      const v = plate * 0.74 + small[i] * 0.26;
+      ctx.set(x, y, rampDithered(P_PINE, 0.14 + v * 0.78, x, y), 0.28 + v * 0.66);
     }
   }
-  // разломы между пластинами
+  // разломы между пластинами: тёмные, изломанные
   for (let i = 0; i < 7; i++) {
     let x = Math.floor(rnd() * T);
     let y = Math.floor(rnd() * T);
-    for (let k = 0; k < 8; k++) {
-      ctx.set(x, y, ramp(P_PINE, 0.0), 0.1);
+    for (let k = 0; k < 10; k++) {
+      ctx.set(x, y, rampDithered(P_PINE, 0.0, x, y, 0.3), 0.06);
       if (rnd() > 0.5) x = (x + 1) % T; else y = (y + 1) % T;
+    }
+  }
+  // смоляные потёки: редкие светлые вертикальные струйки
+  for (let i = 0; i < 3; i++) {
+    const x = Math.floor(rnd() * T);
+    const y0 = Math.floor(rnd() * T);
+    for (let k = 0; k < 6 + Math.floor(rnd() * 8); k++) {
+      const y = (y0 + k) % T;
+      ctx.set(x, y, ramp(P_PINE, 0.98), 0.9);
     }
   }
   return ctx.out();

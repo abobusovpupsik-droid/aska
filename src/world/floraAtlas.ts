@@ -66,15 +66,26 @@ function paintTile(kind: FloraKind, size: number): Uint8ClampedArray {
   };
   const rnd = rng(0x51A7 + kind.length * 977);
 
-  if (kind === 'grass') {
-    // Пучок из 7 травинок разной высоты и наклона
-    const blades = 7;
+  // --- ТРАВА: три вида, различаются числом травинок, высотой и толщиной ---
+  if (kind === 'grassLow' || kind === 'grassMid' || kind === 'grassTall') {
+    // Низкая — 5 коротких травинок, средняя — 7, высокая — 9 длинных и толстых.
+    // Разная плотность нужна, чтобы на лугу читались три «яруса», а не газон
+    // одной высоты (было ровно это).
+    const cfg =
+      kind === 'grassLow'
+        ? { blades: 5, hMin: 0.28, hMax: 0.52, wid: 1, lean: 1.9 }
+        : kind === 'grassMid'
+          ? { blades: 7, hMin: 0.5, hMax: 0.78, wid: 2, lean: 1.6 }
+          : { blades: 9, hMin: 0.72, hMax: 0.99, wid: 2, lean: 1.2 };
+    const blades = cfg.blades;
     for (let b = 0; b < blades; b++) {
       const bx = 3 + Math.floor(rnd() * (size - 6));
-      const h = Math.round(size * (0.5 + rnd() * 0.48));
-      const lean = (rnd() - 0.5) * 1.6;
-      const baseCol: RGBA = [52, 96, 38, 255];
-      const tipCol: RGBA = [126, 178, 84, 255];
+      const h = Math.round(size * (cfg.hMin + rnd() * (cfg.hMax - cfg.hMin)));
+      const lean = (rnd() - 0.5) * cfg.lean;
+      // Высокая трава чуть темнее у основания (тень в глубине пучка) и
+      // светлее на кончиках — так ярус читается на свету.
+      const baseCol: RGBA = kind === 'grassTall' ? [44, 86, 33, 255] : [52, 96, 38, 255];
+      const tipCol: RGBA = kind === 'grassTall' ? [140, 190, 92, 255] : [126, 178, 84, 255];
       for (let i = 0; i < h; i++) {
         const t = i / h;
         const x = Math.round(bx + lean * t * t * 4);
@@ -86,10 +97,14 @@ function paintTile(kind: FloraKind, size: number): Uint8ClampedArray {
           255,
         ];
         put(x, y, c);
-        // Толщина 2..3 px: у основания шире. При 1 px травинка на дистанции
-        // превращается в волос — «мохнатая» трава, а не пучок.
-        put(x + 1, y, c);
-        if (t < 0.5) put(x + 2, y, c);
+        // Толщина: у низкой травы 1–2 px (иначе она «спорит» с высокой),
+        // у средней и высокой 2–3 px у основания.
+        if (cfg.wid >= 2) {
+          put(x + 1, y, c);
+          if (t < 0.5) put(x + 2, y, c);
+        } else if (t < 0.6) {
+          put(x + 1, y, c);
+        }
       }
     }
     return px;

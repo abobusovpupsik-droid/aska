@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../utils/constants';
+import { BlockId } from './BlockRegistry';
 import { floraInRect, makeCrossGeometry, makeBillboardGeometry, LOD_RADIUS_FULL } from './flora';
 import { createFloraMaterial } from './floraMaterial';
 import { buildFloraTexture, floraRects } from './floraAtlas';
@@ -96,6 +97,16 @@ export class FloraLayer {
       x0, z0, x0 + CHUNK_SIZE, z0 + CHUNK_SIZE,
       this.seed, SEA_LEVEL,
       (x, z) => this.terrain.groundHeightAt(x, z),
+      // Тип поверхности: трава сажается только на дёрн. На песке пляжа и в
+      // каменных пустошах флора не появляется вовсе (см. flora.ts).
+      (x, z) => {
+        const g = this.terrain.groundHeightAt(x, z);
+        const id = this.terrain.blockAt(x, g, z);
+        if (id === BlockId.Grass) return 'grass';
+        if (id === BlockId.Sand) return 'sand';
+        if (id === BlockId.Stone || id === BlockId.Cobble || id === BlockId.Gravel) return 'stone';
+        return 'other';
+      },
     );
     if (instances.length === 0) return null;
 
@@ -164,7 +175,11 @@ export class FloraLayer {
       (x, z) => this.terrain.groundHeightAt(x, z),
     );
     // Дальний LOD: только трава и кусты, каждый третий
-    const keep = all.filter((v, i) => i % 3 === 0 && (v.kind === 'grass' || v.kind === 'bush'));
+    // LOD: на дистанции оставляем треть травы (любой высоты) и кусты —
+    // цветы/грибы мельче пикселя, они только жгут overdraw.
+    const keep = all.filter(
+      (v, i) => i % 3 === 0 && (v.kind.startsWith('grass') || v.kind === 'bush'),
+    );
     if (keep.length === 0) return null;
 
     const geo = this.farGeo.clone();
