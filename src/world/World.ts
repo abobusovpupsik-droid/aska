@@ -3,9 +3,11 @@ import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import { CHUNK_SIZE, CHUNK_HEIGHT, GENERATED_CY, RENDER_RADIUS, SEED } from '../utils/constants';
 import { Chunk } from './Chunk';
+import { LocalRelight } from './localLight';
+import type { EditRequest, EditResponse, EditColumnSlice, EditColumnChunk } from '../worker/edit.worker';
 import { LEAF_PLATES } from './leafPlates';
 import { arraysToGeometry, buildSliceArrays, buildFluidArrays, buildLeavesArrays, addLeafPlates, type AtlasUvFn, type ChunkArrays, type CrownInfo } from './Mesher';
-import { BlockId } from './BlockRegistry';
+import { BlockId, blockLightValue } from './BlockRegistry';
 import type { WorkerEdit } from '../worker/terrain.worker';
 import { createPaddedVolume } from './PaddedVolume';
 import { createLightingUniforms, type LightingUniforms } from '../engine/lighting';
@@ -60,9 +62,37 @@ export interface WorldOptions {
  *   Передаётся в воркер при генерации (постройки не исчезают при перезагрузке
  *   чанка) и учитывается в getBlockWorld. Станет основой сохранений в IndexedDB.
  */
+/** Общий нулевой срез 32³: используется вместо копии «нулевого» блочного света */
+const ZERO_SLICE = new Uint8Array(32 * 32 * 32);
+
 export class World {
   private chunks = new Map<string, Chunk>();
   private meshes = new Map<string, THREE.Mesh>();
+  /**
+   * ПУЛ ФОНОВОГО МЕШИНГА (Б-7).
+   *
+   * Правка блока больше не перемешивает колонну в главном потоке. Вместо этого:
+   *   1. воксель меняется сразу (рейкаст и столкновения видят новое состояние);
+   *   2. свет пересчитывается ЛОКАЛЬНО вокруг правки (radius 15);
+   *   3. геометрия пересобирается в edit.worker, ответ применяется по бюджету
+   *      времени, а не «всё сразу».
+   */
+  private editWorker: Worker | null = null;
+  /** Локальный пересчёт света: один экземпляр на мир, буферы переиспользуются */
+  private readonly relight = new LocalRelight(this as unknown as { getChunk: World['getChunk'] });
+  private editSeq = 0;
+  /** Запросы, которые надо отправить воркеру: ключ → последняя правка */
+  private editDirty = new Map<string, { cx: number; cz: number; seq: number }>();
+  /** Готовые меши, ждущие применения (бюджет по времени на кадр) */
+  private editReady: Array<{ res: EditResponse; at: number }> = [];
+  /** Геометрии на утилизацию — dispose не в кадре, а в простое */
+  private trash: THREE.BufferGeometry[] = [];
+  /** Сколько ячеек света пересчитано за последнюю правку (метрика) */
+  readonly lastLightCells = { sky: 0, block: 0 };
+  /** Разбивка времени правки: свет vs постановка задачи воркеру */
+  readonly lastEditPhases = { light: 0, request: 0, lightSky: 0, lightBlock: 0 };
+  /** Включён ли режим «мешинг в воркере» (можно выключить для отладки) */
+  editWorkerEnabled = true;
   /** Glowrock-эмиттеры по чанкам: плоские [x,y,z,...] в мировых координатах */
   private emittersByChunk = new Map<string, number[]>();
   private emittersFlat: number[] = [];
@@ -614,17 +644,83 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     const lx = wx - chunk.originX;
     const ly = wy - chunk.originY;
     const lz = wz - chunk.originZ;
+    // Была ли на этом месте лампа — понадобится и для флага света, и для
+    // выбора стратегии пересчёта.
+    const prevId = chunk.voxels[lx + CHUNK_SIZE * (lz + CHUNK_SIZE * ly)];
+    const removedLightSource = prevId !== 0 && blockLightValue(prevId) > 0;
+    // wasLightSource: ставим источник света (Glowrock) — свет вырастет даже
+    // под непрозрачным перекрытием, поэтому упрощённый путь отключаем.
+    const wasLightSource = id !== 0 && blockLightValue(id) > 0;
     chunk.setBlock(lx, ly, lz, id);
     this.scanChunkGlowrock(chunk.key, chunk);
+    // Флаг «рядом есть блочный свет» обновляем только когда он мог измениться:
+    // поставили источник или убрали источник.
+    if (wasLightSource || removedLightSource) {
+      let any = false;
+      for (let i = 0; i < chunk.blockLight.length; i++) {
+        if (chunk.blockLight[i] !== 0) {
+          any = true;
+          break;
+        }
+      }
+      chunk.hasBlockLight = any;
+    }
 
-    // Умный ремешинг: сам чанк + соседи, если блок на границе
-    this.remeshChunk(chunk);
-    if (lx === 0) this.remeshIfExists(cx - 1, cy, cz);
-    if (lx === CHUNK_SIZE - 1) this.remeshIfExists(cx + 1, cy, cz);
-    if (ly === 0) this.remeshIfExists(cx, cy - 1, cz);
-    if (ly === CHUNK_HEIGHT - 1) this.remeshIfExists(cx, cy + 1, cz);
-    if (lz === 0) this.remeshIfExists(cx, cy, cz - 1);
-    if (lz === CHUNK_SIZE - 1) this.remeshIfExists(cx, cy, cz + 1);
+    // ---- СВЕТ: ЛОКАЛЬНО, ВОКРУГ ПРАВКИ ----
+    // Полный flood-fill по колонне (два BFS по 76 тыс. ячеек) убран: он и был
+    // тем самым «стопом на долю секунды». Радиус 15 — максимальная дистанция,
+    // на которую вообще может распространиться свет уровня 15.
+    const tLight = performance.now();
+    const light = this.relight.apply(wx, wy, wz, wasLightSource);
+    this.lastEditPhases.light = performance.now() - tLight;
+    this.lastEditPhases.lightSky = this.relight.timing.sky;
+    this.lastEditPhases.lightBlock = this.relight.timing.block;
+    this.lastLightCells.sky = light.sky;
+    this.lastLightCells.block = light.block;
+
+    // ---- ГЕОМЕТРИЯ: В ВОРКЕР ----
+    // Оптимистичная латка: сам блок уже изменён в вокселях, рейкаст и
+    // столкновения видят новое состояние сразу. Геометрия приезжает через
+    // 1–3 кадра; если игрок ломает блок — он исчезнет и без пересборки
+    // (грань пропадёт), поэтому задержка не читается как «залипание».
+    const tReq = performance.now();
+    const queueColumn = (qcx: number, qcz: number) => this.requestRemesh(qcx, qcz);
+    if (this.editWorkerEnabled) {
+      queueColumn(cx, cz);
+      if (lx === 0) queueColumn(cx - 1, cz);
+      if (lx === CHUNK_SIZE - 1) queueColumn(cx + 1, cz);
+      if (lz === 0) queueColumn(cx, cz - 1);
+      if (lz === CHUNK_SIZE - 1) queueColumn(cx, cz + 1);
+    } else {
+      // Аварийный путь (отладка): синхронный ремешинг как раньше
+      this.remeshChunk(chunk);
+    }
+    this.lastEditPhases.request = performance.now() - tReq;
+  }
+
+  /**
+   * Доступ к картам света чанков как к единой функции мира.
+   * Позволяет локальному пересчёту работать по мировым координатам и не
+   * знать, что свет лежит в 32³-срезах.
+   */
+  private lightAccessor(): {
+    get: (x: number, y: number, z: number) => number;
+    set: (x: number, y: number, z: number, v: number) => void;
+  } {
+    const chunkAt = (x: number, y: number, z: number) =>
+      this.getChunk(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_HEIGHT), Math.floor(z / CHUNK_SIZE));
+    return {
+      get: (x, y, z) => {
+        const c = chunkAt(x, y, z);
+        if (!c) return 0;
+        return c.sky[Chunk.index(x - c.originX, y - c.originY, z - c.originZ)];
+      },
+      set: (x, y, z, v) => {
+        const c = chunkAt(x, y, z);
+        if (!c) return;
+        c.sky[Chunk.index(x - c.originX, y - c.originY, z - c.originZ)] = v;
+      },
+    };
   }
 
   private remeshIfExists(cx: number, cy: number, cz: number): void {
@@ -640,6 +736,12 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     cy: number,
     cz: number,
     voxels: Uint8Array,
+    /** Небесный свет среза (0..15) — для локального пересчёта после правок */
+    skyLight: Uint8Array,
+    /** Блочный свет среза (0..15) */
+    blockLight: Uint8Array,
+    /** Предвычисленный в воркере флаг наличия блочного света */
+    hasBlockLight: boolean | undefined,
     arrays: {
       positions: Float32Array;
       normals: Float32Array;
@@ -660,6 +762,11 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
 
     const chunk = new Chunk(cx, cy, cz);
     chunk.voxels.set(voxels);
+    if (skyLight) chunk.sky.set(skyLight);
+    if (blockLight) {
+      chunk.blockLight.set(blockLight);
+      chunk.hasBlockLight = hasBlockLight ?? false;
+    }
     this.chunks.set(key, chunk);
     this.scanChunkGlowrock(key, chunk);
 
@@ -732,6 +839,212 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     }
   }
 
+  // ---------- Фоновый мешинг правок (Б-7) ----------
+
+  private ensureEditWorker(): Worker {
+    if (this.editWorker) return this.editWorker;
+    this.editWorker = new Worker(new URL('../worker/edit.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    this.editWorker.onmessage = (e: MessageEvent<EditResponse>) => {
+      const res = e.data;
+      if (res?.type !== 'edited') return;
+      const pending = this.editDirty.get(`${res.cx},${res.cz}`);
+      // Пока воркер мешил, игрок мог успеть сломать ещё блок в этой же
+      // колонне. Такой ответ устарел: результат отбрасываем, запрос уже
+      // стоит в очереди заново (epoch растёт только у свежих правок).
+      if (!pending || pending.seq !== res.seq) return;
+      this.editReady.push({ res, at: performance.now() });
+    };
+    this.editWorker.onerror = (e) => {
+      console.error('[World] edit.worker error:', e.message);
+    };
+    return this.editWorker;
+  }
+
+  /** Поставить колонну в очередь на фоновую пересборку */
+  private requestRemesh(cx: number, cz: number): void {
+    const key = `${cx},${cz}`;
+    const seq = ++this.editSeq;
+    this.editDirty.set(key, { cx, cz, seq });
+    const { req, transfer } = this.buildEditRequest(cx, cz, seq);
+    // Передаём владение буферами: без списка передачи postMessage копировал бы
+    // ещё раз всё, что мы только что нарезали (196 КБ на правку).
+    this.ensureEditWorker().postMessage(req, transfer);
+  }
+
+  /**
+   * Снимок колонны для воркера: воксели + ДВА световых канала по срезам.
+   *
+   * Копируем (slice), а не передаём буферы чанка: чанк живёт дальше и меняется,
+   * а передача владения вырвала бы данные из-под рейкаста. 32³·3 байта на срез —
+   * это 96 КБ на колонну, копирование занимает микросекунды.
+   */
+  private buildEditRequest(
+    cx: number,
+    cz: number,
+    seq: number,
+  ): { req: EditRequest; transfer: ArrayBuffer[] } {
+    const chunks: EditColumnSlice[] = [];
+    const transfer: ArrayBuffer[] = [];
+    for (const cy of [0, 1]) {
+      const chunk = this.getChunk(cx, cy, cz);
+      if (!chunk) continue;
+      const voxels = chunk.voxels.slice();
+      const sky = chunk.sky.slice();
+      transfer.push(voxels.buffer as ArrayBuffer, sky.buffer as ArrayBuffer);
+      // Блочный свет обычно нулевой: не копируем 32 КБ ради нулей, а отдаём
+      // общий пустой буфер (он не в списке передачи и воркер его не меняет).
+      let block: Uint8Array;
+      if (chunk.hasBlockLight) {
+        block = chunk.blockLight.slice();
+        transfer.push(block.buffer as ArrayBuffer);
+      } else {
+        block = ZERO_SLICE;
+      }
+      chunks.push({ cy, voxels, sky, block });
+    }
+    return { req: { type: 'edit', cx, cz, seq, seed: this.seed, chunks }, transfer };
+  }
+
+  /**
+   * Применить готовые меши с бюджетом по времени.
+   *
+   * Вызывать каждый кадр из игрового цикла. Бюджет нужен, чтобы «пачка»
+   * ответов (например, игрок построил стену и пересобралось 5 колонн) не
+   * съела кадр целиком: swap геометрии дешёвый, но не бесплатный.
+   */
+  flushEdits(budgetMs = 2): void {
+    if (this.editReady.length === 0 && this.trash.length === 0) {
+      // Ничего не делаем — не трогаем кадр вовсе
+      if (this.trash.length > 0) this.scheduleTrashFlush();
+      return;
+    }
+    const started = performance.now();
+    while (this.editReady.length > 0) {
+      const item = this.editReady.shift()!;
+      this.applyEditColumn(item.res);
+      if (performance.now() - started > budgetMs) break;
+    }
+    this.scheduleTrashFlush();
+  }
+
+  private applyEditColumn(res: EditResponse): void {
+    const key = `${res.cx},${res.cz}`;
+    const pending = this.editDirty.get(key);
+    if (pending && pending.seq !== res.seq) return; // опоздал
+    this.editDirty.delete(key);
+
+    for (const chunk of res.chunks) {
+      const target = this.getChunk(res.cx, chunk.cy, res.cz);
+      if (!target) continue;
+      const base = target.key;
+      this.detachMeshDeferred(base);
+      this.detachMeshDeferred(base + '#fluid');
+      this.detachMeshDeferred(base + '#leaves');
+      if (!chunk.empty) {
+        this.attachMeshFast(base, chunk);
+      }
+      if (chunk.leaves) this.attachLeavesFast(base, chunk.leaves);
+      if (chunk.fluid) this.attachFluidFast(base, chunk.fluid);
+    }
+    // Подлесок тоже зависит от поверхности: после правки пересаживаем его с
+    // учётом нового рельефа (иначе куст висит над выкопанной ямой).
+    this.floraRebuild?.(res.cx, res.cz);
+  }
+
+  /** Небесный свет в мировых координатах (для тестов и отладки) */
+  skyAtWorld(x: number, y: number, z: number): number {
+    const c = this.getChunk(
+      Math.floor(x / CHUNK_SIZE),
+      Math.floor(y / CHUNK_HEIGHT),
+      Math.floor(z / CHUNK_SIZE),
+    );
+    if (!c) return 0;
+    return c.sky[x - c.originX + CHUNK_SIZE * (z - c.originZ) + CHUNK_SIZE * CHUNK_SIZE * (y - c.originY)];
+  }
+
+  /** Высота поверхности в мировых координатах (по фактическим вокселям) */
+  groundHeightAtWorld(x: number, z: number): number {
+    for (let y = CHUNK_HEIGHT * 2 - 1; y >= 0; y--) {
+      const id = this.getBlockWorld(x, y, z);
+      if (id !== 0) return y;
+    }
+    return 0;
+  }
+
+  /** Снять геометрию, но утилизировать её позже (в простое, не в кадре) */
+  private detachMeshDeferred(key: string): void {
+    const old = this.meshes.get(key);
+    if (!old) return;
+    this.group.remove(old);
+    this.meshes.delete(key);
+    this.trash.push(old.geometry);
+  }
+
+  /**
+   * dispose() вызывает освобождение GL-объектов и может стоить миллисекунды
+   * (а на некоторых драйверах — синхронной работы). В кадре его делать нельзя:
+   * это второй источник «микро-фризов» рядом с GC. Копим и чистим в простое.
+   */
+  private trashScheduled = false;
+  private scheduleTrashFlush(): void {
+    if (this.trashScheduled || this.trash.length === 0) return;
+    this.trashScheduled = true;
+    const flush = () => {
+      this.trashScheduled = false;
+      for (const g of this.trash) g.dispose();
+      this.trash.length = 0;
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void })
+      .requestIdleCallback;
+    if (ric) ric(flush, { timeout: 500 });
+    else setTimeout(flush, 120);
+  }
+
+  private attachMeshFast(key: string, chunk: EditColumnChunk): void {
+    const geo = arraysToGeometry({
+      positions: chunk.positions,
+      normals: chunk.normals,
+      colors: chunk.colors,
+      uvs: chunk.uvs,
+      light: chunk.light,
+      wind: chunk.wind,
+      leafNormal: chunk.leafNormal,
+      flutter: chunk.flutter,
+      tintable: chunk.tintable,
+      indices: chunk.indices,
+    });
+    this.attachMesh(key, geo);
+  }
+
+  private attachLeavesFast(key: string, arrays: ChunkArrays): void {
+    this.attachLeavesMesh(key, arraysToGeometry(arrays));
+  }
+
+  private attachFluidFast(key: string, arrays: ChunkArrays): void {
+    this.attachFluidMesh(key, arraysToGeometry(arrays));
+  }
+
+  /**
+   * Хук пересборки подлеска колонны после правки: ставит ChunkManager
+   * (у него есть FloraLayer и текущий центр LOD).
+   */
+  floraRebuild: ((cx: number, cz: number) => void) | null = null;
+
+  /**
+   * Оптимистичная латка (мгновенное исчезновение блока).
+   *
+   * Когда игрок ломает блок, старая геометрия колонны ещё 1–3 кадра содержит
+   * грань этого блока. Чтобы не выглядело «залипшим», просим пересобрать
+   * колонну сразу (это делает setBlockWorld) — а на случай задержки скрываем
+   * подсветку и трещину (это делает Game).
+   *
+   * Постановку блока показываем мгновенно другой дорогой: грань нового блока
+   * видна, потому что старый меш не перекрывает место воздуха, а новый блок
+   * встаёт «в дырку» уже в первом кадре после правки (см. Game.placeBlock —
+   * там выставляется временный куб-предпросмотр до прихода геометрии).
+   */
   private detachMesh(key: string): void {
     const old = this.meshes.get(key);
     if (old) {

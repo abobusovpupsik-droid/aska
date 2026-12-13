@@ -200,6 +200,8 @@ const inputRouter = new InputRouter({
   disabled: () => headlessMode,
 });
 inputRouterRef.current = inputRouter;
+// Стриминг спрашивает у роутера, куда движется игрок (приоритет загрузки).
+(window as unknown as { __askaMotion?: () => InputRouter }).__askaMotion = () => inputRouter;
 // Game узнаёт о роутере: инвентарь сообщает ему о своих переходах, а оверлей
 // «кликни, чтобы играть» в обычной игре больше не нужен.
 

@@ -21,12 +21,31 @@ export class Chunk {
 
   /** Плоское хранилище вокселей: [x + SIZE*z + SIZE*SIZE*y] */
   readonly voxels: Uint8Array;
+  /**
+   * КАРТЫ СВЕТА (0..15) — та же индексация, что у вокселей.
+   *
+   * Зачем хранить: после правки блока свет надо пересчитать ЛОКАЛЬНО вокруг
+   * изменения. Раньше свет жил только в паддинг-объёме воркера, и единственным
+   * способом его обновить был полный flood-fill по колонне — это и был фриз
+   * на полкадра при каждом ударе кирки.
+   */
+  readonly sky: Uint8Array;
+  readonly blockLight: Uint8Array;
+  /**
+   * Есть ли в срезе ненулевой блочный свет. Флаг нужен локальному пересчёту:
+   * без него он сканирует 6 чанков вокруг правки (196 КБ) на каждое ломание
+   * блока, чтобы понять «а есть ли вообще источник рядом». Замер: 5.9 мс —
+   * больше, чем весь остальной пересчёт света.
+   */
+  hasBlockLight = false;
 
   constructor(cx: number, cy: number, cz: number) {
     this.cx = cx;
     this.cy = cy;
     this.cz = cz;
     this.voxels = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
+    this.sky = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
+    this.blockLight = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
   }
 
   /** Мировая позиция левого нижнего угла чанка (в блоках) */

@@ -27,6 +27,21 @@ export class ChunkManager {
   private seed: number;
   private radius: number;
 
+  /**
+   * НАПРАВЛЕНИЕ ДВИЖЕНИЯ И ВЗГЛЯДА (Б-7).
+   * Раньше очередь грузилась по чистой дистанции, и при беге игрок упирался
+   * в край загруженного мира: колонны ЗА СПИНОЙ имели тот же приоритет, что
+   * и те, в которые он бежит. Теперь приоритет — дистанция минус бонус за
+   * направление: впереди грузим раньше, сзади — позже.
+   */
+  private velocityX = 0;
+  private velocityZ = 0;
+  private lookX = 0;
+  private lookZ = 0;
+  private lastPlayerX = 0;
+  private lastPlayerZ = 0;
+  private hasLastPlayer = false;
+
   private pending: PendingColumn[] = [];
   private inflight = new Set<string>();
   private completed: GenerateResponse[] = [];
@@ -58,9 +73,72 @@ export class ChunkManager {
     };
   }
 
+  /**
+   * Подключить хук пересборки подлеска после правок блока.
+   * FloraLayer живёт здесь, поэтому World не может звать его напрямую.
+   */
+  /** Задать направление взгляда (единичный вектор в плоскости XZ) */
+  setLookDirection(x: number, z: number): void {
+    this.lookX = x;
+    this.lookZ = z;
+  }
+
+  /**
+   * Приоритет колонны: меньше — грузим раньше.
+   *
+   *   score = chebyshev − 2.2·(движение в сторону колонны)
+   *                     − 1.2·(взгляд в сторону колонны)
+   *
+   * Стоя на месте остаётся чистая дистанция (прежнее поведение). Бегу вперёд —
+   * колонны по курсу получают бонус до ~3.4, то есть прыгают вперёд сразу на
+   * несколько колец: ровно это и убирает «бег по пустоте».
+   */
+  private priority(cx: number, cz: number, pcx: number, pcz: number): number {
+    const dx = cx - pcx;
+    const dz = cz - pcz;
+    const cheb = Math.max(Math.abs(dx), Math.abs(dz));
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = dx / len;
+    const nz = dz / len;
+    const along = nx * this.velocityX + nz * this.velocityZ;
+    const look = nx * this.lookX + nz * this.lookZ;
+    return cheb - 2.2 * Math.max(0, along) - 1.2 * Math.max(0, look);
+  }
+
+  /** Отладочный доступ к приоритету (тесты стриминга) */
+  priorityForTest(cx: number, cz: number, pcx: number, pcz: number): number {
+    return this.priority(cx, cz, pcx, pcz);
+  }
+
+  attachFloraRebuild(world: World): void {
+    world.floraRebuild = (cx, cz) => {
+      if (!this.flora) return;
+      this.flora.addChunk(cx, cz, this.lodCx, this.lodCz, (x, z) => {
+        const g = world.groundHeightAtWorld(x, z);
+        return { y: g, block: world.getBlockWorld(x, g, z) };
+      });
+    };
+  }
+
   update(playerX: number, playerY: number, playerZ: number): void {
     const pcx = Math.floor(playerX / CHUNK_SIZE);
     const pcz = Math.floor(playerZ / CHUNK_SIZE);
+
+    // Направление движения: разница позиций со сглаживанием (чтобы держать
+    // курс между кадрами и не дёргаться от одного кадра дрожания).
+    if (this.hasLastPlayer) {
+      const dx = playerX - this.lastPlayerX;
+      const dz = playerZ - this.lastPlayerZ;
+      const len = Math.hypot(dx, dz);
+      if (len > 1e-4) {
+        const k = 0.25;
+        this.velocityX = this.velocityX * (1 - k) + (dx / len) * k;
+        this.velocityZ = this.velocityZ * (1 - k) + (dz / len) * k;
+      }
+    }
+    this.lastPlayerX = playerX;
+    this.lastPlayerZ = playerZ;
+    this.hasLastPlayer = true;
 
     // Центр LOD флоры меняется только при переходе в соседний чанк —
     // пересборка всех InstancedMesh стоит миллисекунды, дёргать её каждый
@@ -99,24 +177,30 @@ export class ChunkManager {
       }
     }
 
-    // 2) Постановка недостающих колонн (по кольцам)
+    // 2) Постановка недостающих колонн.
+    //    Радиус «дышит»: вперёд по движению/взгляду на 1–2 чанка больше,
+    //    назад на 1 меньше — та же стоимость, но игрок не видит край.
     const R = this.radius;
-    for (let ring = 0; ring <= R; ring++) {
-      for (let dx = -ring; dx <= ring; dx++) {
-        for (let dz = -ring; dz <= ring; dz++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
-          const cx = pcx + dx;
-          const cz = pcz + dz;
-          const key = `${cx},${cz}`;
-          if (this.world.hasColumn(cx, cz) || this.requested.has(key) || this.inflight.has(key)) {
-            continue;
-          }
-          this.pending.push({ cx, cz, dist: ring });
-          this.requested.add(key);
+    for (let dx = -R - 1; dx <= R + 1; dx++) {
+      for (let dz = -R - 1; dz <= R + 1; dz++) {
+        const cheb = Math.max(Math.abs(dx), Math.abs(dz));
+        if (cheb > R + 1) continue;
+        const cx = pcx + dx;
+        const cz = pcz + dz;
+        const key = `${cx},${cz}`;
+        if (this.world.hasColumn(cx, cz) || this.requested.has(key) || this.inflight.has(key)) {
+          continue;
         }
+        const score = this.priority(cx, cz, pcx, pcz);
+        // Колонны за пределами радиуса держим только если они «впереди»:
+        // это предзагрузка по курсу, а не расширение мира во все стороны.
+        if (cheb > R && score > R - 0.5) continue;
+        this.pending.push({ cx, cz, dist: score });
+        this.requested.add(key);
       }
     }
 
+    // Сортировка по приоритету (меньше — раньше)
     this.pending.sort((a, b) => a.dist - b.dist);
 
     // 3) Отправка в воркер до лимита inflight
@@ -199,6 +283,9 @@ export class ChunkManager {
         chunk.cy,
         res.cz,
         chunk.voxels,
+        chunk.skyLight,
+        chunk.blockLight,
+        chunk.hasBlockLight,
         chunk.empty
           ? null
           : {

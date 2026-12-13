@@ -31,6 +31,14 @@ interface ChunkFlora {
   far: THREE.InstancedMesh | null;
 }
 
+/** Тип поверхности по блоку: трава сажается только на дёрн */
+function surfaceKind(id: number): 'grass' | 'sand' | 'stone' | 'other' {
+  if (id === BlockId.Grass) return 'grass';
+  if (id === BlockId.Sand) return 'sand';
+  if (id === BlockId.Stone || id === BlockId.Cobble || id === BlockId.Gravel) return 'stone';
+  return 'other';
+}
+
 export class FloraLayer {
   readonly group = new THREE.Group();
   private material: THREE.ShaderMaterial;
@@ -111,33 +119,42 @@ export class FloraLayer {
    * Добавить чанк. LOD выбирается по расстоянию до центра прямо сейчас,
    * а setLodCenter потом переносит чанк между уровнями при движении игрока.
    */
-  addChunk(cx: number, cz: number, centerCx: number, centerCz: number): void {
+  addChunk(
+    cx: number,
+    cz: number,
+    centerCx: number,
+    centerCz: number,
+    /** Если задан — высота/тип поверхности берутся из мира (после правок) */
+    ground?: (x: number, z: number) => { y: number; block: number },
+  ): void {
     const key = `${cx},${cz}`;
     if (this.byChunk.has(key)) this.removeChunk(cx, cz);
     const d = Math.max(Math.abs(cx - centerCx), Math.abs(cz - centerCz));
     const near = d <= LOD_RADIUS_FULL;
     this.byChunk.set(key, {
-      near: near ? this.buildNear(cx, cz) : null,
-      far: near ? null : this.buildFar(cx, cz),
+      near: near ? this.buildNear(cx, cz, ground) : null,
+      far: near ? null : this.buildFar(cx, cz, ground),
     });
   }
 
-  private buildNear(cx: number, cz: number): THREE.InstancedMesh | null {
+  private buildNear(
+    cx: number,
+    cz: number,
+    ground?: (x: number, z: number) => { y: number; block: number },
+  ): THREE.InstancedMesh | null {
     const x0 = cx * CHUNK_SIZE;
     const z0 = cz * CHUNK_SIZE;
+    const heightAt = ground ? (x: number, z: number) => ground(x, z).y : (x: number, z: number) => this.terrain.groundHeightAt(x, z);
     const instances = floraInRect(
       x0, z0, x0 + CHUNK_SIZE, z0 + CHUNK_SIZE,
       this.seed, SEA_LEVEL,
-      (x, z) => this.terrain.groundHeightAt(x, z),
+      heightAt,
       // Тип поверхности: трава сажается только на дёрн. На песке пляжа и в
       // каменных пустошах флора не появляется вовсе (см. flora.ts).
       (x, z) => {
+        if (ground) return surfaceKind(ground(x, z).block);
         const g = this.terrain.groundHeightAt(x, z);
-        const id = this.terrain.blockAt(x, g, z);
-        if (id === BlockId.Grass) return 'grass';
-        if (id === BlockId.Sand) return 'sand';
-        if (id === BlockId.Stone || id === BlockId.Cobble || id === BlockId.Gravel) return 'stone';
-        return 'other';
+        return surfaceKind(this.terrain.blockAt(x, g, z));
       },
       this.densityScale,
     );
@@ -199,13 +216,17 @@ export class FloraLayer {
     return mesh;
   }
 
-  private buildFar(cx: number, cz: number): THREE.InstancedMesh | null {
+  private buildFar(
+    cx: number,
+    cz: number,
+    ground?: (x: number, z: number) => { y: number; block: number },
+  ): THREE.InstancedMesh | null {
     const x0 = cx * CHUNK_SIZE;
     const z0 = cz * CHUNK_SIZE;
     const all = floraInRect(
       x0, z0, x0 + CHUNK_SIZE, z0 + CHUNK_SIZE,
       this.seed, SEA_LEVEL,
-      (x, z) => this.terrain.groundHeightAt(x, z),
+      ground ? (x: number, z: number) => ground(x, z).y : (x: number, z: number) => this.terrain.groundHeightAt(x, z),
     );
     // Дальний LOD: только трава и кусты, каждый третий
     // LOD: на дистанции оставляем треть травы (любой высоты) и кусты —

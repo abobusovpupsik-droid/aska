@@ -380,6 +380,9 @@ export class Game {
     const renderRadius =
       Number.isFinite(radiusParam) && radiusParam > 0 ? radiusParam : this.settings.renderDistance;
     this.chunkManager = new ChunkManager(this.world, SEED, renderRadius);
+    // Правки блоков пересобираются в фоне; подлесок пересаживаем тем же путём,
+    // что и при загрузке колонны (иначе трава остаётся висеть в воздухе).
+    this.chunkManager.attachFloraRebuild(this.world);
     // --- Подлесок (трава, цветы, кусты, грибы) ---
     // ?flora=0 — выключатель: нужен и для отладки, и для дешёвых прогонов
     // (без флоры кадр считается в разы быстрее на SwiftShader).
@@ -1062,8 +1065,16 @@ export class Game {
   /** Один тик стриминга без пользовательского ввода (для экрана загрузки). */
   private streamingPumpForLoad(): void {
     const p = this.camera.position;
+    // Приоритет стриминга: куда смотрит и куда бежит игрок (камера = глаза)
+    {
+      const dir = new THREE.Vector3();
+      this.camera.getWorldDirection(dir);
+      this.chunkManager.setLookDirection(dir.x, dir.z);
+    }
     this.chunkManager.update(p.x, p.y, p.z);
     this.chunkManager.flushLod();
+    // Готовые меши правок применяем с бюджетом 2 мс: пачка ответов не съест кадр
+    this.world.flushEdits(2);
     this.cascades.update(this.camera, computeTimeOfDay(this.dayTime).sunDir);
     this.water.update(1 / 60);
     this.waterSurface.update(1 / 60, this.camera);
@@ -2107,6 +2118,10 @@ export class Game {
         this.chunkManager.update(p.x, p.y, p.z);
         this.chunkManager.flushLod();
       }
+
+      // Готовые меши правок применяем с бюджетом: пачка ответов воркера не
+      // должна съесть кадр (свап геометрии дешёвый, но не бесплатный).
+      this.world.flushEdits(2);
 
       this.updateRaycast();
       this.updateBreaking(dt);

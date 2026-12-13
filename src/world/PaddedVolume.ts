@@ -20,6 +20,14 @@ const LEAF_ATTENUATION = 6; // каждое пройденное «сквозь 
 export interface PaddedVolume extends VolumeLike {
   /** Сериализованные данные для передачи в main thread */
   sliceVoxels(cy: number): Uint8Array;
+  /**
+   * Срез карты небесного света (32³) — нужен main thread'у, чтобы после
+   * правки блока пересчитывать свет ЛОКАЛЬНО, а не flood-fill'ом по всей
+   * колонне (именно этот flood-fill и был фризом при ломании блока).
+   */
+  sliceSky(cy: number): Uint8Array;
+  /** Срез карты блочного света (32³) — то же самое для Glowrock */
+  sliceBlockLight(cy: number): Uint8Array;
 }
 
 export interface PaddedVolumeOptions {
@@ -30,10 +38,37 @@ export interface PaddedVolumeOptions {
   /** Координаты колонны в чанках */
   cx: number;
   cz: number;
+  /**
+   * Быстрый путь для правки блока: пропустить полный flood-fill света.
+   *
+   * Блок в игре меняется на уже сгенерированном и уже освещённом участке.
+   * Полный BFS по 34×34×66 (≈76 тысяч ячеек) — это и есть фриз на полкадра.
+   * С генерацией в воркере свет пересчитывать заново не нужно: мы берём
+   * маску «какие воксели поменялись» и пересчитываем свет ЛОКАЛЬНО вокруг
+   * правки (см. World.applyLocalLight).
+   */
+  noLight?: boolean;
+}
+
+/** Срез 32³ из паддинга (gy 1..32 для cy=0, gy 33..64 для cy=1) */
+function sliceChannel(channel: Uint8Array, sliceCy: number): Uint8Array {
+  const P = VOL_P;
+  const out = new Uint8Array(32 * 32 * 32);
+  const gy0 = sliceCy * 32 + 1;
+  let o = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let z = 0; z < 32; z++) {
+      for (let x = 0; x < 32; x++) {
+        out[o++] = channel[(x + 1) + P * (z + 1) + P * P * (gy0 + y)];
+      }
+    }
+  }
+  return out;
 }
 
 export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
   const { fallback, edits, cx, cz } = options;
+  const noLight = options.noLight === true;
   const P = VOL_P;
   const H = VOL_H;
   const originX = cx * 32;
@@ -79,20 +114,19 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
     sky,
     block,
     sliceVoxels(sliceCy: number): Uint8Array {
-      // Срез 32³ из паддинга (gy 1..32 для cy=0, gy 33..64 для cy=1)
-      const out = new Uint8Array(32 * 32 * 32);
-      const gy0 = sliceCy * 32 + 1;
-      let o = 0;
-      for (let y = 0; y < 32; y++) {
-        for (let z = 0; z < 32; z++) {
-          for (let x = 0; x < 32; x++) {
-            out[o++] = voxels[volIndex(volume, x + 1, gy0 + y, z + 1)];
-          }
-        }
-      }
-      return out;
+      return sliceChannel(voxels, sliceCy);
+    },
+    sliceSky(sliceCy: number): Uint8Array {
+      return sliceChannel(sky, sliceCy);
+    },
+    sliceBlockLight(sliceCy: number): Uint8Array {
+      return sliceChannel(block, sliceCy);
     },
   };
+
+  // Быстрый путь (правка блока): свет не считаем вовсе — его приносит
+  // вызывающая сторона в готовых буферах, меняются только правленые ячейки.
+  if (noLight) return volume;
 
   // --- 3) Sky light: вертикальный проход колонны ---
   // Сверху вниз: воздух сохраняет свет колонны (15), листва ослабляет,

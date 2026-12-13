@@ -39,6 +39,12 @@ export interface ColumnChunk {
   cy: number;
   /** Воксели среза 32³ — main thread хранит их для рейкаста и правок */
   voxels: Uint8Array;
+  /** Небесный свет 32³ (0..15) — для локального пересчёта света после правок */
+  skyLight: Uint8Array;
+  /** Блочный свет 32³ (0..15) — то же для Glowrock */
+  blockLight: Uint8Array;
+  /** Есть ли в срезе блочный свет: главному потоку не нужно это пересчитывать */
+  hasBlockLight?: boolean;
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
@@ -141,6 +147,15 @@ function handleGenerate(req: GenerateRequest): void {
 
   for (const cy of [0, 1]) {
     const sliceVoxels = volume.sliceVoxels(cy);
+    const sliceSky = volume.sliceSky(cy);
+    const sliceBlock = volume.sliceBlockLight(cy);
+    let hasBlockLight = false;
+    for (let i = 0; i < sliceBlock.length; i++) {
+      if (sliceBlock[i] !== 0) {
+        hasBlockLight = true;
+        break;
+      }
+    }
     const arrays = buildSliceArrays(volume, cy, tileUv, crowns);
     const fluid = buildFluidArrays(volume, cy, tileUv);
     const leaves = buildLeavesArrays(volume, cy, tileUv, crowns);
@@ -152,6 +167,9 @@ function handleGenerate(req: GenerateRequest): void {
       chunks.push({
         cy,
         voxels: sliceVoxels,
+        skyLight: sliceSky,
+        blockLight: sliceBlock,
+        hasBlockLight,
         positions: new Float32Array(0),
         normals: new Float32Array(0),
         colors: new Float32Array(0),
@@ -166,7 +184,7 @@ function handleGenerate(req: GenerateRequest): void {
         fluid,
         leaves,
       });
-      transfer.push(sliceVoxels.buffer as ArrayBuffer);
+      transfer.push(sliceVoxels.buffer as ArrayBuffer, sliceSky.buffer as ArrayBuffer, sliceBlock.buffer as ArrayBuffer);
       if (fluid) {
         transfer.push(
           fluid.positions.buffer as ArrayBuffer,
@@ -187,6 +205,9 @@ function handleGenerate(req: GenerateRequest): void {
     chunks.push({
       cy,
       voxels: sliceVoxels,
+      skyLight: sliceSky,
+      blockLight: sliceBlock,
+      hasBlockLight,
       positions: arrays.positions,
       normals: arrays.normals,
       colors: arrays.colors,
@@ -203,6 +224,8 @@ function handleGenerate(req: GenerateRequest): void {
     });
     transfer.push(
       sliceVoxels.buffer as ArrayBuffer,
+      sliceSky.buffer as ArrayBuffer,
+      sliceBlock.buffer as ArrayBuffer,
       arrays.positions.buffer as ArrayBuffer,
       arrays.normals.buffer as ArrayBuffer,
       arrays.colors.buffer as ArrayBuffer,

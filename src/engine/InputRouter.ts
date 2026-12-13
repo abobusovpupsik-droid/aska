@@ -73,6 +73,10 @@ export class InputRouter {
   private lockAcquiredAt = 0;
   private loading = false;
 
+  /** Последняя известная позиция и направление взгляда игрока */
+  lastPos: [number, number, number] = [0, 0, 0];
+  lookDir: [number, number] = [0, 0];
+
   /** Журнал переходов — для автотестов и разбора «почему не открылось» */
   readonly log: string[] = [];
 
@@ -89,6 +93,13 @@ export class InputRouter {
 
   get current(): InputState {
     return this.state;
+  }
+
+  /** Обновляет данные движения для приоритета стриминга */
+  notePlayerMotion(x: number, y: number, z: number, yaw: number): void {
+    this.lastPos = [x, y, z];
+    // Взгляд «вперёд» по YXZ-камере: yaw = 0 смотрит в −Z
+    this.lookDir = [-Math.sin(yaw), -Math.cos(yaw)];
   }
 
   /** Перевод в игру после загрузки мира */
