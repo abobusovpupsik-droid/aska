@@ -5,6 +5,8 @@ import { tileUv } from '../world/atlasLayout';
 import { TerrainGenerator } from '../world/TerrainGenerator';
 import { RENDER_RADIUS, SEED } from '../utils/constants';
 import { loadSettings, applyTier, saveSettings, type GraphicsSettings } from '../game/Settings';
+import { FrameProfiler, formatStats, type FrameStats } from './FrameProfiler';
+import { FsrEasuEffect, FsrRcasEffect } from './FsrUpscaler';
 import type { SaveData } from '../game/SaveCode';
 import { PlayerController } from './PlayerController';
 import { runMesherTests } from '../world/mesherValidation';
@@ -139,14 +141,22 @@ export class Game {
   private envTimer = 0;
   /** Пропуск препасса преломления в этом кадре (через кадр на слабых) */
   private refractSkip = false;
-  /** Какой ratio просит апскейлер (0 — выключен) */
-  private upscalerWanted = 0;
-  /** Флаг наличия FSR-прохода в цепочке */
-  private fsrPass: unknown = null;
   /** Дальность, которую надо применить после перезагрузки мира */
   private pendingRenderDistance: number | null = null;
   /** Печка окружения отложена из-за тяжёлого кадра */
   private envPending = false;
+  /** dt текущего кадра — нужен обёртке композера */
+  private lastDt = 1 / 60;
+  /** FSR-проходы (EASU+RCAS), если апскейлер включён */
+  private fsrPass: EffectPass | null = null;
+  /**
+   * Собственный буфер сцены пониженного разрешения (FSR). Сцена идёт в него,
+   * последний проход композера — EASU+RCAS на экран. Без этого FSR был
+   * фикцией: буфер композера всегда равен drawing buffer, а «низкое
+   * разрешение» реализовывалось через renderer.setPixelRatio, из-за чего
+   * картинку растягивал браузер билинейно (мыло), а не EASU.
+   */
+  private sceneRT: THREE.WebGLRenderTarget | null = null;
   /** Сид текущего мира (для сохранений) */
   private worldSeed = SEED;
   /** Имя мира */
@@ -217,6 +227,8 @@ export class Game {
 
   /** Текущие настройки графики (источник истины для всех переключателей) */
   settings: GraphicsSettings;
+  /** Профилировщик кадра: время каждого прохода против бюджета */
+  readonly profiler = new FrameProfiler();
   /** Откуда взялся стартовый пресет — для меню */
   settingsSource = '';
 
@@ -235,6 +247,13 @@ export class Game {
 
     // --- Параметры качества из URL (нужны до создания renderer) ---
     const params0 = new URLSearchParams(window.location.search);
+    // ??tier=low|medium|high|ultra — принудительный пресет для замеров.
+    // Нужен до сборки композера: состав цепочки (SSGI/SSAO/velocity/normal,
+    // HDR-буферы) решается один раз при создании, на лету не пересобирается.
+    const tierParam = (params0.get('tier') ?? '').toLowerCase();
+    if (tierParam === 'low' || tierParam === 'medium' || tierParam === 'high' || tierParam === 'ultra') {
+      this.settings = applyTier(this.settings, tierParam);
+    }
     const lightMode0 = (params0.get('light') ?? 'high').toLowerCase();
 
     // --- Renderer ---
@@ -246,13 +265,15 @@ export class Game {
     // низкое качество (?light=low) — без композера: ACES на рендерере.
     this.renderer.toneMapping = lightMode0 === 'high' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = LIGHTING.tone.exposure;
-    // renderScale < 1 — самый дешёвый способ поднять FPS: пикселей меньше
-    // линейно по площади. Апскейлер (FSR) потом возвращает резкость.
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, 2) * this.settings.renderScale,
-    );
+    // Холст — полное разрешение; пониженное разрешение сцены считает relayout()
+    // (см. applyUpscaler: сцена идёт в буфер, FSR поднимает её до экрана).
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(this.renderer.domElement);
+    this.profiler.attach(this.renderer as unknown as { getContext: () => WebGL2RenderingContext });
+    // Один сброс счётчиков за кадр — иначе draw calls каждого прохода
+    // затирают предыдущий и в отчёте появляется «draw 1».
+    this.renderer.info.autoReset = false;
 
     // --- ASKA: освещение и параметры качества (Подшаг А) ---
     const params = params0;
@@ -572,10 +593,31 @@ export class Game {
           return Number.isFinite(q) && q >= 0 ? q : 0;
         })(),
       });
-      const velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
-      patchCutoutIntoPass(velocityDepthNormalPass);
-      this.composer.addPass(velocityDepthNormalPass);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      // --- СКОЛЬКО РАЗ СЦЕНА РИСУЕТСЯ ЗА КАДР ---
+      // VelocityDepthNormalPass и NormalPass — это ПОЛНЫЕ перерисовки сцены
+      // своими материалами (свой шейдер на каждый объект). Замер профайлера
+      // при 960×540: fx:velocityDepthNormalPass 3.90 мс (12% бюджета),
+      // fx:NormalPass 1.83 мс (6%). На LOW нет ни SSGI, ни SSAO, ни TRAA —
+      // эти проходы были мёртвым грузом, сцена рисовалась 3 раза вместо одного.
+      // Теперь создаём их только когда они реально кому-то нужны.
+      const ssgiParamEarly = (new URLSearchParams(window.location.search).get('ssgi') ?? '').toLowerCase();
+      const ssgiRuntimeOffEarly = ssgiParamEarly === '0' || ssgiParamEarly === 'off' || ssgiParamEarly === 'false';
+      const ssgiWanted = this.settings.ssgi !== 'off' && !ssgiRuntimeOffEarly;
+      const ssaoParamEarly = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
+      const ssaoWanted = this.settings.ssao && LIGHTING.ssao.enabled && ssaoParamEarly === '';
+      const traaParamEarly = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
+      const traaWanted = traaParamEarly === 'on' || traaParamEarly === '1';
+
+      let velocityDepthNormalPass: VelocityDepthNormalPass | null = null;
+      if (ssgiWanted || traaWanted) {
+        velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
+        patchCutoutIntoPass(velocityDepthNormalPass);
+        (velocityDepthNormalPass as unknown as { name?: string }).name = 'velocity';
+        this.composer.addPass(velocityDepthNormalPass);
+      }
+      const renderPass = new RenderPass(this.scene, this.camera);
+      renderPass.name = 'main';
+      this.composer.addPass(renderPass);
 
       // SSGI (realism-effects поверх postprocessing): диффузный отскок, half-res + temporal SVGF
       // ?ssgi=0 — диагностический выключатель (и запасной путь на слабом GPU)
@@ -600,7 +642,7 @@ export class Game {
           dayFloor: number;
           maxGiRatio: number;
         };
-        this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass, {
+        this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass!, {
           ...preset.options,
           dayGate: h.dayGate,
           dayFloor: h.dayFloor,
@@ -617,15 +659,19 @@ export class Game {
       }
 
       // SSAO (postprocessing SSAOEffect): half-res + depth-aware upsample; нормали от NormalPass
-      const normalPass = new NormalPass(this.scene, this.camera, {
-        resolutionScale: LIGHTING.ssao.resolutionScale,
-      });
+      // NormalPass нужен ТОЛЬКО SSAO. Нет SSAO — нет перерисовки сцены ради
+      // нормалей. Если SSAO когда-нибудь включат на лету, композер
+      // пересобирается (см. applySettings).
+      const normalPass = ssaoWanted
+        ? new NormalPass(this.scene, this.camera, { resolutionScale: LIGHTING.ssao.resolutionScale })
+        : null;
       // ВОДА НЕ УЧАСТВУЕТ В NORMAL-PASS.
       // NormalPass перерисовывает сцену ради нормалей и глубины. У живой
       // поверхности воды — свой ShaderMaterial без атрибута normal, поэтому в
       // буфер нормалей попадает мусор, а SSAO по нему рисует тёмные крапины
       // ПРЯМО НА ВОДЕ (замер: ВЧ-шум на воде 3.20 с SSAO против 1.73 без него).
       // Вода прозрачная и в AO не нуждается вовсе — прячем её на время пасса.
+      if (normalPass) {
       const origNormalRender = normalPass.render.bind(normalPass);
       normalPass.render = ((...args: Parameters<typeof origNormalRender>) => {
         const mirrors = this.waterSurface?.mesh;
@@ -637,6 +683,7 @@ export class Game {
         this.world.setFluidVisible(true);
       }) as typeof normalPass.render;
       this.composer.addPass(normalPass);
+      }
       const { resolutionScale: _rs, ...ssaoOptions } = LIGHTING.ssao;
       // ?ssao=off — отладка: SSAO считается по глубине сцены и накладывается
       // поверх воды, поэтому его шум виден на поверхности, хотя к воде
@@ -648,7 +695,7 @@ export class Game {
         ssaoQ === 'on' || ssaoQ === '1' ||
         (this.settings.ssao && LIGHTING.ssao.enabled && ssaoQ !== 'off' && ssaoQ !== '0');
       if (ssaoOn) {
-        const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
+        const ssaoEffect = new SSAOEffect(this.camera, normalPass!.texture, ssaoOptions);
         this.ssaoPass = new EffectPass(this.camera, ssaoEffect);
         this.composer.addPass(this.ssaoPass);
       }
@@ -662,7 +709,7 @@ export class Game {
       // ?traa=on — включить обратно (для сравнения/будущих пресетов).
       const traaQ = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
       const traaOn = traaQ === 'on' || traaQ === '1';
-      if (traaOn) {
+      if (traaOn && velocityDepthNormalPass) {
         this.traaPass = new EffectPass(this.camera, new TRAAEffect(
           this.scene,
           this.camera,
@@ -704,6 +751,11 @@ export class Game {
         this.composer.addPass(new EffectPass(this.camera, smaa));
       }
     }
+
+    // Первичная раскладка: размер буфера сцены зависит от пресета и
+    // апскейлера, поэтому считаем её после сборки композера.
+    this.relayout();
+    this.applyUpscaler(this.settings);
 
     // --- Подсветка блока под прицелом ---
     const hlGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
@@ -887,9 +939,12 @@ export class Game {
     saveSettings(next);
 
     // --- разрешение рендера ---
-    if (prev.renderScale !== next.renderScale) {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * next.renderScale);
-      this.onResize();
+    if (
+      prev.renderScale !== next.renderScale ||
+      prev.upscaler !== next.upscaler ||
+      prev.upscaleRatio !== next.upscaleRatio
+    ) {
+      this.relayout();
     }
 
     // --- эффекты постобработки ---
@@ -949,6 +1004,11 @@ export class Game {
 
   /** Теневые карты: размер и число каскадов */
   private applyShadowQuality(size: number, cascades: 0 | 1 | 2): void {
+    // ?shadowmax=1024 — ограничитель для headless-замеров: софтверный
+    // рендер (SwiftShader) на карте 4096² роняет процесс по памяти, а нам
+    // нужно снять инвентарь цепочки, где размер карты роли не играет.
+    const cap = Number(new URLSearchParams(window.location.search).get('shadowmax'));
+    if (Number.isFinite(cap) && cap > 0) size = Math.min(size, cap);
     const lights = this.cascades?.lights ?? [];
     lights.forEach((light, i) => {
       light.castShadow = i < cascades;
@@ -962,16 +1022,112 @@ export class Game {
     this.renderer.shadowMap.enabled = cascades > 0;
   }
 
-  /** Апскейлер: FSR-1 в конце цепочки, если включён */
-  private applyUpscaler(next: GraphicsSettings): void {
-    const want = next.upscaler === 'fsr' && next.upscaleRatio < 0.99;
-    if (want === !!this.fsrPass) {
-      // уже есть/уже нет — при изменении ratio пересоберём
-      if (!want) return;
+  /**
+   * Апскейлер: доля разрешения сцены. Истина живёт здесь, а не в меню —
+   * меню только выставляет настройки. 1 = полноэкранное разрешение.
+   */
+  private upscaleRatioOf(s: GraphicsSettings): number {
+    const on = s.upscaler === 'fsr' && s.upscaleRatio < 0.99;
+    return on ? Math.max(0.5, Math.min(1, s.upscaleRatio)) : 1;
+  }
+
+  /** Пересчитать размер сцены и буферов композера под текущий пресет */
+  private relayout(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    const ratio = this.upscaleRatioOf(this.settings);
+    // Холст ВСЕГДА в полном разрешении: FSR поднимает картинку до него, и
+    // только потом рисуется DOM-интерфейс — текст UI не проходит через
+    // апскейлер, он остаётся пиксель-в-пиксель.
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h);
+    const bw = Math.max(2, Math.round(w * dpr * this.settings.renderScale * ratio));
+    const bh = Math.max(2, Math.round(h * dpr * this.settings.renderScale * ratio));
+    if (ratio === 1) {
+      this.sceneRT?.dispose();
+      this.sceneRT = null;
+    } else if (!this.sceneRT) {
+      this.sceneRT = new THREE.WebGLRenderTarget(bw, bh, {
+        type: this.composer ? (this.composer as unknown as { inputBuffer: THREE.WebGLRenderTarget }).inputBuffer.texture.type : THREE.UnsignedByteType,
+        depthBuffer: true,
+        samples: 0,
+      });
+      this.sceneRT.texture.colorSpace = THREE.NoColorSpace;
+    } else if (this.sceneRT.width !== bw || this.sceneRT.height !== bh) {
+      this.sceneRT.setSize(bw, bh);
     }
-    // Реализация — в menu/UpscalerSetup; здесь только флаг, чтобы не тянуть
-    // шейдер в основной бандл, если апскейлер выключен.
-    this.upscalerWanted = want ? next.upscaleRatio : 0;
+    this.resizeComposerBuffers(bw, bh);
+    this.applyUpscalerUniforms();
+  }
+
+  /**
+   * Размер буферов композера. ВАЖНО: нельзя звать `composer.setSize(bw, bh)`
+   * с уменьшенным размером — EffectComposer внутри вызывает
+   * `renderer.setSize()`, и холст съёживается до буфера сцены (проверено:
+   * canvas 643×362 при окне 1280×720, то есть апскейла не было вообще).
+   * Поэтому масштабируем буферы и проходы сами, холст оставляем полным.
+   */
+  private resizeComposerBuffers(bw: number, bh: number): void {
+    const c = this.composer as unknown as {
+      inputBuffer?: THREE.WebGLRenderTarget;
+      outputBuffer?: THREE.WebGLRenderTarget;
+      depthRenderTarget?: THREE.WebGLRenderTarget | null;
+      passes?: Array<{ setSize: (w: number, h: number) => void }>;
+    } | null;
+    if (!c) return;
+    c.inputBuffer?.setSize(bw, bh);
+    c.outputBuffer?.setSize(bw, bh);
+    c.depthRenderTarget?.setSize(bw, bh);
+    for (const p of c.passes ?? []) p.setSize(bw, bh);
+  }
+
+  /** Размер входа/выхода FSR-прохода — после каждого изменения геометрии */
+  private applyUpscalerUniforms(): void {
+    if (!this.fsrPass || !this.sceneRT) return;
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    const outW = Math.round(window.innerWidth * dpr);
+    const outH = Math.round(window.innerHeight * dpr);
+    for (const e of (this.fsrPass as unknown as { effects: unknown[] }).effects) {
+      const u = (e as unknown as { uniforms: Map<string, THREE.Uniform> }).uniforms;
+      u.get('uOutputSize')?.value.set(outW, outH);
+      u.get('uInputSizeInv')?.value.set(1 / this.sceneRT.width, 1 / this.sceneRT.height);
+    }
+  }
+
+  /**
+   * Пересборка хвоста цепочки под апскейлер. Порядок важен: тон-маппинг и
+   * SMAA должны работать в РАЗРЕШЕНИИ СЦЕНЫ (до EASU), иначе резкость RCAS
+   * размазывается по уже сглаженному кадру, а SMAA считает края по
+   * апскейленным пикселям. Финальный проход EASU+RCAS пишет прямо в экран.
+   */
+  private applyUpscaler(settings: GraphicsSettings): void {
+    const want = this.upscaleRatioOf(settings) < 1;
+    const c = this.composer ? (this.composer as unknown as { passes: unknown[] }) : null;
+    if (!c) return;
+    const already = !!this.fsrPass;
+    if (want === already) {
+      this.applyUpscalerUniforms();
+      return;
+    }
+    // renderToScreen принадлежит последнему включённому проходу
+    if (!c) return;
+    const list = c.passes as Array<{ name?: string; enabled: boolean; rtt: boolean }>;
+    const lastEnabled = [...list].reverse().find((p) => p.enabled);
+    if (want) {
+      if (lastEnabled) lastEnabled.rtt = true;
+      const easu = new FsrEasuEffect(new THREE.Vector2(1, 1), new THREE.Vector2(1, 1));
+      const rcas = new FsrRcasEffect(new THREE.Vector2(1, 1), 0.25);
+      this.fsrPass = new EffectPass(this.camera, easu, rcas);
+      this.fsrPass.name = 'fsr';
+      (this.fsrPass as unknown as { rtt: boolean }).rtt = false; // пишем в экран
+      this.composer!.addPass(this.fsrPass);
+    } else {
+      this.composer!.removePass(this.fsrPass!);
+      this.fsrPass = null;
+      if (lastEnabled) lastEnabled.rtt = false;
+    }
+    this.relayout();
   }
 
   /** API для меню: смена пресета целиком */
@@ -1130,10 +1286,73 @@ export class Game {
     const h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
-    if (this.composer) {
-      this.composer.setSize(w, h); // буферы композера — в device-пикселях автоматически
+    this.relayout();
+  }
+
+  /** Прямой проход сцены (когда композера нет / пониженного буфера нет) */
+  private renderSceneDirect(): void {
+    if (this.sceneRT) {
+      const prev = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(this.sceneRT);
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.setRenderTarget(prev);
+      return;
     }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Прогон цепочки композера. Обычный путь — `composer.render()`.
+   * С пониженным буфером (FSR) проходим пассы сами: композер всегда
+   * рендерит в свой буфер размером с холст, а нам нужно, чтобы сцена и все
+   * эффекты жили в маленьком буфере, и только последний проход (EASU+RCAS)
+   * выводил картинку на экран.
+   */
+  private renderComposer(): void {
+    if (!this.sceneRT) {
+      this.composer!.render();
+      return;
+    }
+    const c = this.composer as unknown as {
+      passes: Array<{
+        enabled: boolean;
+        name?: string;
+        render: (r: unknown, i: unknown, o: unknown, dt: number, stencil: boolean) => void;
+      }>;
+      inputBuffer: THREE.WebGLRenderTarget;
+      outputBuffer: THREE.WebGLRenderTarget;
+    };
+    const prevTarget = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.sceneRT);
+    this.renderer.clear();
+    let inputBuffer = c.inputBuffer;
+    let outputBuffer = c.outputBuffer;
+    for (const pass of c.passes) {
+      if (!pass.enabled) continue;
+      // Проход FSR пишет в экран, а не в буфер сцены
+      const isFsr = pass.name === 'fsr';
+      if (isFsr) this.renderer.setRenderTarget(prevTarget);
+      // Имя прохода у EffectPass всегда "EffectPass" — для отчёта подставляем
+      // имена эффектов (ssgi/smaa/tonemap/fsr), иначе все эффекты сливаются.
+      const label = (() => {
+        const eff = (pass as unknown as { effects?: Array<{ constructor: { name: string } }> }).effects;
+        if (!eff?.length) return pass.name || 'pass';
+        return eff
+          .map((e) => e.constructor.name.replace(/Effect$/, '').toLowerCase())
+          .join('+');
+      })();
+      this.profiler.measure(`fx:${pass.name === 'EffectPass' ? label : pass.name || 'pass'}`, () => {
+        pass.render(this.renderer, inputBuffer, outputBuffer, this.lastDt, false);
+      });
+      const p = pass as unknown as { needsSwap: boolean };
+      if (p.needsSwap) {
+        const tmp = inputBuffer;
+        inputBuffer = outputBuffer;
+        outputBuffer = tmp;
+      }
+    }
+    this.renderer.setRenderTarget(prevTarget);
   }
 
   /** Два ближайших Glowrock к камере → динамические точечные света (decay=2) */
@@ -1284,6 +1503,18 @@ export class Game {
   }
 
   /** Половинное разрешение непрозрачной сцены → RT + depthTexture (для рефракции) */
+  /**
+   * Нужен ли препасс преломления в этом кадре. Единственный источник правды:
+   * раньше решение принималось в двух местах (настройки + «через кадр»), и
+   * препасс всё равно вызывался, чтобы тут же выйти — то есть в профайлере
+   * занимал место, а на LOW ничего не давал.
+   */
+  private waterRefractionNeeded(): boolean {
+    if (!this.settings.waterRefraction) return false;
+    if (!LIGHTING.water.refraction) return false;
+    return true;
+  }
+
   private renderRefractionPrepass(): void {
     // НАСТРОЙКИ ГЛАВНЕЕ: препасс — это ВТОРОЙ полный проход сцены без воды
     // (вариация всех мешей + шейдеров). На 1050 это 6–12 мс, поэтому на низких
@@ -1619,6 +1850,10 @@ export class Game {
     // а кадр выдаётся детерминированно через window.__askaRecordStep(dt)
     // (scripts/record-water.mjs: фиксированный шаг симуляции + скриншоты).
     const tick = (dt: number) => {
+      this.profiler.frameStart();
+      this.lastDt = dt;
+      // Счётчики draw calls копятся за кадр целиком (autoReset выключен)
+      this.renderer.info.reset();
       // Реальное время кадра (не dt симуляции: в ?record=1 dt фиксирован)
       const stamp = performance.now();
       if (this.lastFrameStamp > 0) {
@@ -1679,7 +1914,7 @@ export class Game {
       }
       const tod = computeTimeOfDay(this.dayTime);
       applyTimeOfDay(this.lighting, tod);
-      this.cascades.update(this.camera, tod.sunDir);
+      this.profiler.measure('shadows', () => this.cascades.update(this.camera, tod.sunDir));
       this.skyDome.update(this.camera.position, this.elapsed);
       this.envTimer += dt;
       // Низкие: печём редко (раз в 8 с), высокие — раз в 1.5 с. Солнечный
@@ -1772,8 +2007,11 @@ export class Game {
         }
       }
 
-      // Препасс непрозрачной сцены → рефракция воды (default ON)
-      this.renderRefractionPrepass();
+      // Препасс непрозрачной сцены → рефракция воды (default ON).
+      // На LOW, где отражений/преломления нет, он не нужен вовсе.
+      if (this.waterRefractionNeeded()) {
+        this.profiler.measure('refraction', () => this.renderRefractionPrepass());
+      }
 
       // ДИАГНОСТИКА ?skymode=1 — гасим мир, чтобы увидеть только небо/облака.
       if (new URLSearchParams(window.location.search).get('skymode') === '1') {
@@ -1781,8 +2019,7 @@ export class Game {
         if (this.flora) this.flora.group.visible = false;
       }
       if (this.skipRender) return; // прокачка стриминга без отрисовки
-      if (this.composer) this.composer.render();
-      else this.renderer.render(this.scene, this.camera);
+      this.profiler.measure('composer', () => this.renderComposer());
     };
 
     // Отладочные хуки съёмки — ДО ветки recordMode: они нужны и в обычном
@@ -1815,6 +2052,38 @@ export class Game {
         traa: this.traaPass?.enabled ?? null,
       };
     };
+
+    // ПРОФИЛЬ КАДРА (Б-6): снимок профайлера + счётчики рендера.
+    // budgetMs — целевые мс кадра (33.3 для гейта «30 fps», 16.7 для 60).
+    (window as unknown as { __askaProfile?: (budgetMs?: number) => unknown }).__askaProfile = (budgetMs = 33.3) => {
+      const st = this.profiler.snapshot(
+        { render: this.renderer.info.render, memory: this.renderer.info.memory, programs: this.renderer.info.programs },
+        budgetMs,
+      );
+      return { ...st, text: formatStats(st) };
+    };
+    // Текущие настройки графики — чтобы отчёт печатал реальные значения пресета
+    (window as unknown as { __askaSettings?: () => GraphicsSettings }).__askaSettings = () => ({ ...this.settings });
+    // Реальная раскладка: холст (полное разрешение) против буфера сцены (FSR)
+    (window as unknown as { __askaRaster?: () => unknown }).__askaRaster = () => ({
+      canvas: [this.renderer.domElement.width, this.renderer.domElement.height],
+      scene: this.sceneRT ? [this.sceneRT.width, this.sceneRT.height] : null,
+      composer: this.composer
+        ? [
+            (this.composer as unknown as { inputBuffer: THREE.WebGLRenderTarget }).inputBuffer.width,
+            (this.composer as unknown as { inputBuffer: THREE.WebGLRenderTarget }).inputBuffer.height,
+          ]
+        : null,
+      fsr: !!this.fsrPass,
+      ratio: this.upscaleRatioOf(this.settings),
+      renderScale: this.settings.renderScale,
+    });
+    // Смена пресета из скрипта (тот же путь, что у меню)
+    (window as unknown as { __askaSetTier?: (t: 'low' | 'medium' | 'high' | 'ultra') => GraphicsSettings }).__askaSetTier =
+      (t) => {
+        this.setQualityTier(t);
+        return { ...this.settings };
+      };
 
     // Пересборка SWE-сетки вокруг точки (телепорт камеры не двигает её сам:
     // сетка переезжает только при смене 4-блочного ведра в tick). Для съёмок

@@ -25,10 +25,8 @@ import * as THREE from 'three';
 import { Effect, BlendFunction } from 'postprocessing';
 
 const EASU_FRAG = /* glsl */ `
-uniform sampler2D inputBuffer;
 uniform vec2 uOutputSize;
 uniform lowp vec2 uInputSizeInv;
-varying vec2 vUv;
 
 // Веса фазы — набор из спецификации EASU (12 значений)
 vec2 FsrEasuAF(vec2 p) { return vec2(p.x, p.y); }
@@ -39,8 +37,8 @@ vec4 fsrEasuTap(float w, vec4 v, vec2 o) {
 
 vec3 FsrEasuCF(vec3 c) { return pow(c, vec3(1.0 / 2.2)); }
 
-void main() {
-  vec2 ip = vUv * uOutputSize;          // пиксель в выходном разрешении
+void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+  vec2 ip = uv * uOutputSize;          // пиксель в выходном разрешении
   vec2 pp = ip * uInputSizeInv;         // центр в координатах входа
 
   // 12 соседей (шаблон EASU), в единицах входного текселя
@@ -88,24 +86,22 @@ void main() {
   vec3 mx = max(max(max(b, c), max(e, f)), g);
   col = clamp(col, mn * 0.9, mx * 1.1);
 
-  gl_FragColor = vec4(col, 1.0);
+  outputColor = vec4(col, 1.0);
 }
 `;
 
 const RCAS_FRAG = /* glsl */ `
-uniform sampler2D inputBuffer;
 uniform vec2 uInputSizeInv;
 uniform float uSharpness;
-varying vec2 vUv;
 
-void main() {
+void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   // RCAS: усиление локального контраста с ограничением по соседям,
   // чтобы не «пересушить» плоские участки (небо, вода).
-  vec3 c = texture2D(inputBuffer, vUv).rgb;
-  vec3 n = texture2D(inputBuffer, vUv + vec2(0.0, -uInputSizeInv.y)).rgb;
-  vec3 s = texture2D(inputBuffer, vUv + vec2(0.0,  uInputSizeInv.y)).rgb;
-  vec3 w = texture2D(inputBuffer, vUv + vec2(-uInputSizeInv.x, 0.0)).rgb;
-  vec3 e = texture2D(inputBuffer, vUv + vec2( uInputSizeInv.x, 0.0)).rgb;
+  vec3 c = inputColor.rgb;
+  vec3 n = texture2D(inputBuffer, uv + vec2(0.0, -uInputSizeInv.y)).rgb;
+  vec3 s = texture2D(inputBuffer, uv + vec2(0.0,  uInputSizeInv.y)).rgb;
+  vec3 w = texture2D(inputBuffer, uv + vec2(-uInputSizeInv.x, 0.0)).rgb;
+  vec3 e = texture2D(inputBuffer, uv + vec2( uInputSizeInv.x, 0.0)).rgb;
 
   vec3 mn = min(min(min(n, s), min(w, e)), c);
   vec3 mx = max(max(max(n, s), max(w, e)), c);
@@ -113,7 +109,7 @@ void main() {
   vec3 contrast = (n + s + w + e) - 4.0 * c;
   float sharp = max(0.0, 1.0 - uSharpness);
   vec3 res = c + contrast * sharp * 0.25;
-  gl_FragColor = vec4(clamp(res, mn, mx), 1.0);
+  outputColor = vec4(clamp(res, mn, mx), 1.0);
 }
 `;
 
