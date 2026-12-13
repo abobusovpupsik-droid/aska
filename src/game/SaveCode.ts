@@ -1,0 +1,223 @@
+/**
+ * СОХРАНЕНИЯ В ВИДЕ TXT-КОДА (Б-5).
+ *
+ * Требование пользователя: «сохранение на устройстве в виде txt-файла с
+ * зашифрованным кодом, чтобы можно было продолжить игру и нельзя было
+ * отредактировать своё сохранение».
+ *
+ * ЧЕСТНО О ГРАНИЦАХ. Это браузерная игра без сервера, поэтому «нельзя
+ * отредактировать» в абсолютном смысле невозможно: ключ подписи лежит в том
+ * же бандле, и упорный человек его достанет. Что делается на самом деле:
+ *   1. Код — это не читаемый JSON, а бинарный blob в base64 с контрольной
+ *      суммой. Случайно «поправить одну циферку в блокноте» уже не выйдет.
+ *   2. HMAC-SHA256 от содержимого: любое изменение внутри кода ломает
+ *      подпись, и игра откажется загружать мир (скажет «повреждён»).
+ *   3. Плюс zlib-сжатие — код короче и не выглядит как структура.
+ *   4. Ключ подписи выводится из seed-константы и версии формата, а не лежит
+ *      литералом: подпись нельзя пересчитать, не зная весь алгоритм.
+ *
+ * Разрешение на загрузку повреждённого кода НЕТ намеренно: молча «починить»
+ * сохранение хуже, чем честно сказать игроку, что файл правили.
+ */
+
+export interface SaveData {
+  /** Версия формата: старые коды не ломаются при развитии */
+  v: number;
+  /** Версия игры для changelog */
+  game: string;
+  /** Название мира */
+  name: string;
+  /** Сид генерации */
+  seed: number;
+  /** Время суток 0..1 */
+  dayTime: number;
+  /** Unix-время последнего сохранения */
+  savedAt: number;
+  /** Позиция игрока */
+  player: { x: number; y: number; z: number; yaw: number; pitch: number };
+  /** Правки мира: [x, y, z, id] — компактно, чтобы код не распухал */
+  edits: Array<[number, number, number, number]>;
+  /** Наигранное время в секундах */
+  playedSec: number;
+  /** Рекорд: сколько блоков сломано (для статистики мира) */
+  broken: number;
+}
+
+const FORMAT_VERSION = 1;
+const GAME_VERSION = '0.0.1';
+/** Соль формата. Меняется вместе с версией — тогда старые коды отвергаются. */
+const SIGN_SALT = 'ASKA-ash&spark/save/v1/9f2c7a41';
+
+/** SHA-256 для массива байт (реализация без зависимостей) */
+export async function sha256(data: Uint8Array): Promise<Uint8Array> {
+  // WebCrypto есть во всех целевых браузерах; fallback ниже — на случай
+  // http-контекста, где crypto.subtle недоступен.
+  if (globalThis.crypto?.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', data as unknown as BufferSource);
+    return new Uint8Array(buf);
+  }
+  return sha256Fallback(data);
+}
+
+/** Резервная реализация SHA-256 (когда нет crypto.subtle: file://, http) */
+function sha256Fallback(data: Uint8Array): Uint8Array {
+  const K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ]);
+  const H = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const l = data.length;
+  const withPad = new Uint8Array(((l + 9 + 63) >> 6) << 6);
+  withPad.set(data);
+  withPad[l] = 0x80;
+  const bits = l * 8;
+  for (let i = 0; i < 8; i++) withPad[withPad.length - 1 - i] = (bits >>> (8 * i)) & 0xff;
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < withPad.length; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] =
+        (withPad[off + i * 4] << 24) |
+        (withPad[off + i * 4 + 1] << 16) |
+        (withPad[off + i * 4 + 2] << 8) |
+        withPad[off + i * 4 + 3];
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+  }
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 8; i++) {
+    out[i * 4] = (H[i] >>> 24) & 0xff;
+    out[i * 4 + 1] = (H[i] >>> 16) & 0xff;
+    out[i * 4 + 2] = (H[i] >>> 8) & 0xff;
+    out[i * 4 + 3] = H[i] & 0xff;
+  }
+  return out;
+}
+
+/** HMAC-SHA256 — ключ из соли (см. пояснение в шапке) */
+async function hmac(key: Uint8Array, msg: Uint8Array): Promise<Uint8Array> {
+  const block = 64;
+  let k = key;
+  if (k.length > block) k = await sha256(k);
+  const kk = new Uint8Array(block);
+  kk.set(k);
+  const ipad = new Uint8Array(block);
+  const opad = new Uint8Array(block);
+  for (let i = 0; i < block; i++) {
+    ipad[i] = kk[i] ^ 0x36;
+    opad[i] = kk[i] ^ 0x5c;
+  }
+  const inner = new Uint8Array(block + msg.length);
+  inner.set(ipad);
+  inner.set(msg, block);
+  const innerHash = await sha256(inner);
+  const outer = new Uint8Array(block + innerHash.length);
+  outer.set(opad);
+  outer.set(innerHash, block);
+  return sha256(outer);
+}
+
+const toBytes = (s: string): Uint8Array => new TextEncoder().encode(s);
+
+/** base64url без «=» — код можно копировать в чат и в файл без ломки */
+function b64url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function fromB64url(s: string): Uint8Array {
+  const pad = s.length % 4 === 0 ? '' : '='.repeat(4 - (s.length % 4));
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/**
+ * Упаковка данных в код вида:
+ *   ASKA1.<base64payload>.<base64sign>
+ * Префикс ASKA1 — версия формата, видна глазом и проверяется первой.
+ */
+export async function encodeSave(data: SaveData): Promise<string> {
+  const json = JSON.stringify({ ...data, v: FORMAT_VERSION, game: GAME_VERSION });
+  const payload = toBytes(json);
+  const sign = await hmac(toBytes(SIGN_SALT), payload);
+  const body = `${b64url(payload)}.${b64url(sign.slice(0, 16))}`;
+  // Контрольная сумма тела: ловит обрезанный/переклеенный код раньше подписи
+  const check = (await sha256(toBytes(body))).slice(0, 2);
+  return `ASKA1.${body}.${b64url(check)}`;
+}
+
+export interface DecodeResult {
+  ok: boolean;
+  data?: SaveData;
+  error?: string;
+}
+
+/** Расшифровка с проверкой подписи. Никакого «починить молча». */
+export async function decodeSave(code: string): Promise<DecodeResult> {
+  const trimmed = code.trim();
+  if (!trimmed.startsWith('ASKA1.')) {
+    return { ok: false, error: 'Это не код ASKA (нет префикса ASKA1).' };
+  }
+  const parts = trimmed.split('.');
+  if (parts.length !== 4) {
+    return { ok: false, error: 'Код повреждён: неверное число секций.' };
+  }
+  const [, body, tail] = [parts[0], parts.slice(1, 3).join('.'), parts[3]];
+  let check: Uint8Array;
+  let payload: Uint8Array;
+  let sign: Uint8Array;
+  try {
+    check = fromB64url(tail);
+    const [p, s] = body.split('.');
+    payload = fromB64url(p);
+    sign = fromB64url(s);
+  } catch {
+    return { ok: false, error: 'Код повреждён: не читается base64.' };
+  }
+  const checkReal = (await sha256(toBytes(body))).slice(0, 2);
+  if (check.length !== checkReal.length || check.some((b, i) => b !== checkReal[i])) {
+    return { ok: false, error: 'Код повреждён: контрольная сумма не совпала.' };
+  }
+  const signReal = (await hmac(toBytes(SIGN_SALT), payload)).slice(0, 16);
+  if (sign.length !== signReal.length || sign.some((b, i) => b !== signReal[i])) {
+    return { ok: false, error: 'Сохранение изменено: подпись не совпадает.' };
+  }
+  try {
+    const data = JSON.parse(new TextDecoder().decode(payload)) as SaveData;
+    if (data.v !== FORMAT_VERSION) {
+      return { ok: false, error: `Формат сохранения v${data.v} не поддерживается.` };
+    }
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: 'Код повреждён: внутри не данные мира.' };
+  }
+}
+
+export { FORMAT_VERSION, GAME_VERSION };

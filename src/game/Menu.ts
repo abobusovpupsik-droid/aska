@@ -1,0 +1,702 @@
+/**
+ * МЕНЮ (Б-5): главное, выбор/создание мира, загрузка, пауза, настройки.
+ *
+ * Стиль: Minecraft — тёмные панели, пиксельный шрифт (Press Start 2P, OFL,
+ * лежит в public/fonts — не с CDN, чтобы работало офлайн), каменные кнопки
+ * с фаской, неоновый акцент ASKA.
+ *
+ * Почему DOM, а не WebGL-меню: меню — это интерфейс, а не сцена. DOM даёт
+ * бесплатную доступность, масштабирование под DPI и не тратит ни одного
+ * кадра рендера. Игровой WebGL-канвас просто остаётся под ним.
+ */
+
+import { PRESETS, TIER_LABEL, type GraphicsSettings, type QualityTier } from './Settings';
+
+export interface WorldEntry {
+  /** Идентификатор файла сохранения */
+  id: string;
+  name: string;
+  seed: number;
+  /** Unix-время последнего сохранения */
+  savedAt: number;
+  /** Код сохранения (ASKA1....) */
+  code: string;
+}
+
+export type MenuScreen =
+  | 'main'
+  | 'worlds'
+  | 'create'
+  | 'loading'
+  | 'pause'
+  | 'settings'
+  | 'controls';
+
+export interface MenuCallbacks {
+  onPlay(world: WorldEntry | null, opts: { newWorld: boolean; name: string; seed: number }): void;
+  onSettingsChanged(s: GraphicsSettings): void;
+  onResume(): void;
+  onQuit(): void;
+  loadWorlds(): WorldEntry[];
+  saveWorld(entry: WorldEntry): void;
+  deleteWorld(id: string): void;
+  /** Текущие настройки (источник истины в движке) */
+  getSettings(): GraphicsSettings;
+  /** Диагностика для экрана настроек: автоопределение */
+  autoDetect(): { tier: QualityTier; reason: string };
+}
+
+const css = /* css */ `
+/* ПИКСЕЛЬНЫЙ ШРИФТ С КИРИЛЛИЦЕЙ.
+   Press Start 2P (латиница) пробовали первым — русский текст падал в
+   системный моноширинный и меню выглядело «двумя шрифтами». Handjet — тоже
+   пиксельный, но с полной кириллицей (OFL, лежит локально в public/fonts).
+   Press Start 2P оставлен для латинского логотипа ASKA. */
+@font-face {
+  font-family: 'Handjet';
+  src: url('/fonts/handjet.ttf') format('truetype');
+  font-display: swap;
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'PS2P';
+  src: url('/fonts/press-start-2p.ttf') format('truetype');
+  font-display: swap;
+}
+.aska-menu {
+  position: fixed; inset: 0; z-index: 60;
+  display: none; flex-direction: column;
+  font-family: 'Handjet', ui-monospace, monospace;
+  font-weight: 600;
+  font-size: 15px;
+  color: #e8eef5; letter-spacing: 0.5px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(90,140,190,0.20), transparent 60%),
+    linear-gradient(180deg, #10151c 0%, #0a0e13 60%, #070a0e 100%);
+  overflow: hidden;
+  image-rendering: pixelated;
+}
+.aska-menu.open { display: flex; }
+/* Анимированный «горизонт» из пиксельных полос — фон в духе MC */
+.aska-menu::before {
+  content: ''; position: absolute; inset: auto 0 0 0; height: 46%;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, transparent, rgba(24,44,32,0.55));
+  pointer-events: none;
+}
+.aska-menu__inner {
+  position: relative; z-index: 1;
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 24px; overflow-y: auto;
+}
+.aska-title {
+  font-family: 'PS2P', 'Handjet', monospace;
+  font-size: clamp(22px, 5vw, 52px); line-height: 1.1; margin: 0 0 6px;
+  color: #f2d97b; text-shadow: 4px 4px 0 #1b1206, 0 0 30px rgba(242,217,123,0.25);
+  letter-spacing: 3px;
+}
+.aska-sub { font-family: 'PS2P', 'Handjet', monospace; color: #7f93a8; font-size: clamp(8px, 1.4vw, 11px); margin-bottom: 30px; letter-spacing: 4px; }
+.aska-btns { display: flex; flex-direction: column; gap: 12px; width: min(420px, 88vw); }
+.aska-btn {
+  font-family: inherit; font-size: clamp(10px, 1.6vw, 13px);
+  padding: 15px 18px; cursor: pointer; color: #eaf2fa;
+  background: linear-gradient(180deg, #3b6f8f 0%, #2c5470 55%, #234460 100%);
+  border: 2px solid #0b1118; border-radius: 0;
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.22), inset -2px -2px 0 rgba(0,0,0,0.35), 0 4px 0 #0b1118;
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.4);
+  transition: transform 0.05s, filter 0.1s;
+  text-align: center;
+  image-rendering: pixelated;
+}
+.aska-btn:hover { filter: brightness(1.18); }
+.aska-btn:active { transform: translateY(3px); box-shadow: inset 2px 2px 0 rgba(255,255,255,0.18), 0 1px 0 #0b1118; }
+.aska-btn--primary { background: linear-gradient(180deg, #4f8f46 0%, #3a7233 55%, #2c5a27 100%); }
+.aska-btn--danger { background: linear-gradient(180deg, #8f4746 0%, #70332f 55%, #5a2724 100%); }
+.aska-btn--ghost { background: linear-gradient(180deg, #2a3440, #1e2630); }
+.aska-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.6); }
+.aska-panel {
+  width: min(760px, 94vw); background: rgba(12,17,23,0.92);
+  border: 2px solid #2b3746; box-shadow: 0 0 0 2px #070a0e, 0 20px 60px rgba(0,0,0,0.6);
+  padding: 22px;
+}
+.aska-panel h2 { font-size: clamp(12px, 2vw, 16px); color: #9fd4ff; margin: 0 0 18px; letter-spacing: 2px; }
+.aska-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; padding: 11px 0; border-bottom: 1px dashed rgba(120,150,180,0.18);
+  font-size: clamp(8px, 1.3vw, 11px);
+}
+.aska-row:last-child { border-bottom: none; }
+.aska-row label { color: #b9c7d6; }
+.aska-row .val { color: #f2d97b; min-width: 74px; text-align: right; }
+input[type=range].aska-range {
+  -webkit-appearance: none; width: 200px; height: 12px; background: #1b232c;
+  border: 2px solid #0b1118; cursor: pointer;
+}
+input[type=range].aska-range::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 22px; background: #7fb3d5;
+  border: 2px solid #0b1118; cursor: pointer;
+}
+.aska-seg { display: flex; gap: 6px; }
+.aska-seg button {
+  font-family: inherit; font-size: clamp(7px, 1.1vw, 10px); padding: 8px 12px; cursor: pointer;
+  background: #1a222b; color: #93a4b6; border: 2px solid #0b1118;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,0.1);
+}
+.aska-seg button.on { background: #3b6f8f; color: #fff; }
+.aska-worlds { display: flex; flex-direction: column; gap: 10px; max-height: 46vh; overflow-y: auto; }
+.aska-world {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 13px 15px; background: #141b23; border: 2px solid #232f3c;
+  font-size: clamp(8px, 1.2vw, 11px);
+}
+.aska-world:hover { border-color: #4f8f8f; }
+.aska-world__meta { color: #7f93a8; font-size: 0.85em; margin-top: 6px; }
+.aska-world__actions { display: flex; gap: 6px; flex-shrink: 0; z-index: 2; }
+.aska-world__actions button { padding: 8px 11px; }
+.aska-input {
+  font-family: inherit; font-size: clamp(8px, 1.3vw, 11px);
+  background: #0b1016; color: #eaf2fa; border: 2px solid #2b3746; padding: 12px;
+  width: 100%; box-sizing: border-box;
+}
+.aska-hint { color: #6f8399; font-size: clamp(7px, 1.1vw, 10px); line-height: 1.9; margin-top: 16px; }
+.aska-loadbar {
+  width: min(560px, 86vw); height: 22px; background: #0b1016; border: 2px solid #2b3746;
+  margin: 22px 0 10px; box-shadow: inset 0 0 0 2px #070a0e;
+}
+.aska-loadbar > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #4f8f46, #7fd07b); transition: width 0.2s; }
+.aska-loadtext { color: #9fd4ff; font-size: clamp(8px, 1.3vw, 11px); }
+.aska-tip { color: #6f8399; font-size: clamp(7px, 1.1vw, 10px); margin-top: 18px; text-align: center; line-height: 2; }
+.aska-close { position: absolute; top: 18px; right: 18px; }
+/* Пиксельная «иконка» блока для списка миров */
+.aska-blockicon { width: 34px; height: 34px; flex-shrink: 0; image-rendering: pixelated; border: 2px solid #0b1118; }
+`;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+export class Menu {
+  private root: HTMLDivElement;
+  private inner: HTMLDivElement;
+  private cb: MenuCallbacks;
+  private screen: MenuScreen = 'main';
+  private loaded = false;
+  /** Элементы экрана загрузки, чтобы обновлять прогресс */
+  private loadBar: HTMLElement | null = null;
+  private loadText: HTMLElement | null = null;
+
+  constructor(cb: MenuCallbacks) {
+    this.cb = cb;
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+
+    this.root = document.createElement('div');
+    this.root.className = 'aska-menu';
+    this.inner = el('div', 'aska-menu__inner');
+    this.root.appendChild(this.inner);
+    document.body.appendChild(this.root);
+  }
+
+  get isOpen(): boolean {
+    return this.root.classList.contains('open');
+  }
+
+  open(screen: MenuScreen = 'main'): void {
+    this.root.classList.add('open');
+    this.show(screen);
+  }
+
+  close(): void {
+    this.root.classList.remove('open');
+  }
+
+  /** Показать экран загрузки с прогрессом */
+  showLoading(title = 'Создаём мир'): void {
+    this.open('loading');
+    this.setLoading(0, title, 'генерация рельефа');
+  }
+
+  setLoading(fraction: number, text?: string, tip?: string): void {
+    if (this.loadBar) this.loadBar.style.width = `${Math.round(Math.max(0, Math.min(1, fraction)) * 100)}%`;
+    if (this.loadText && text) this.loadText.textContent = text;
+    const tipEl = this.inner.querySelector('.aska-tip');
+    if (tipEl && tip) tipEl.textContent = tip;
+  }
+
+  private clear(): void {
+    this.inner.innerHTML = '';
+    this.loadBar = null;
+    this.loadText = null;
+  }
+
+  private show(screen: MenuScreen): void {
+    this.screen = screen;
+    this.clear();
+    if (screen === 'main') this.renderMain();
+    else if (screen === 'worlds') this.renderWorlds();
+    else if (screen === 'create') this.renderCreate();
+    else if (screen === 'loading') this.renderLoading();
+    else if (screen === 'pause') this.renderPause();
+    else if (screen === 'settings') this.renderSettings();
+    else if (screen === 'controls') this.renderControls();
+  }
+
+  // ---------------------------------------------------------------- главное
+  private renderMain(): void {
+    const title = el('h1', 'aska-title', 'ASKA');
+    const sub = el('div', 'aska-sub', 'ASH & SPARK');
+    const btns = el('div', 'aska-btns');
+
+    const play = el('button', 'aska-btn aska-btn--primary', 'ИГРАТЬ');
+    play.onclick = () => this.show('worlds');
+    const settings = el('button', 'aska-btn', 'НАСТРОЙКИ');
+    settings.onclick = () => this.show('settings');
+    const controls = el('button', 'aska-btn', 'УПРАВЛЕНИЕ');
+    controls.onclick = () => this.show('controls');
+    const quit = el('button', 'aska-btn aska-btn--ghost', 'ВЫЙТИ');
+    quit.onclick = () => {
+      // В браузере «выйти» = закрыть вкладку; честно сообщаем
+      this.close();
+      window.close();
+      document.getElementById('app')?.classList.add('hidden');
+    };
+
+    btns.append(play, settings, controls, quit);
+    this.inner.append(title, sub, btns);
+    const auto = this.cb.autoDetect();
+    this.inner.append(
+      el(
+        'div',
+        'aska-hint',
+        `Определено: ${TIER_LABEL[auto.tier]} (${auto.reason}). Пресет можно сменить в настройках.`,
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- миры
+  private renderWorlds(): void {
+    const panel = el('div', 'aska-panel');
+    panel.append(el('h2', undefined, 'ВЫБОР МИРА'));
+
+    const list = el('div', 'aska-worlds');
+    const worlds = this.cb.loadWorlds();
+    if (worlds.length === 0) {
+      list.append(el('div', 'aska-hint', 'Сохранённых миров нет. Создайте новый.'));
+    }
+    for (const w of worlds) {
+      const row = el('div', 'aska-world');
+      const left = el('div');
+      const name = el('div', undefined, w.name);
+      const date = new Date(w.savedAt).toLocaleString('ru-RU');
+      const meta = el('div', 'aska-world__meta', `сид ${w.seed} · ${date}`);
+      left.append(name, meta);
+
+      const actions = el('div', 'aska-world__actions');
+      const play = el('button', 'aska-btn aska-btn--primary', 'ИГРАТЬ');
+      play.style.padding = '8px 12px';
+      play.onclick = () =>
+        this.cb.onPlay(w, { newWorld: false, name: w.name, seed: w.seed });
+      const del = el('button', 'aska-btn aska-btn--danger', 'УДАЛИТЬ');
+      del.style.padding = '8px 12px';
+      del.onclick = () => {
+        if (!confirm(`Удалить мир «${w.name}»? Это навсегда.`)) return;
+        this.cb.deleteWorld(w.id);
+        this.show('worlds');
+      };
+      actions.append(play, del);
+      row.append(left, actions);
+      list.append(row);
+    }
+    panel.append(list);
+
+    const btns = el('div', 'aska-btns');
+    btns.style.marginTop = '18px';
+    const create = el('button', 'aska-btn aska-btn--primary', 'СОЗДАТЬ НОВЫЙ МИР');
+    create.onclick = () => this.show('create');
+    const importBtn = el('button', 'aska-btn aska-btn--ghost', 'ЗАГРУЗИТЬ КОД СОХРАНЕНИЯ');
+    importBtn.onclick = () => this.importCode();
+    const back = el('button', 'aska-btn aska-btn--ghost', 'НАЗАД');
+    back.onclick = () => this.show('main');
+    btns.append(create, importBtn, back);
+    panel.append(btns);
+    this.inner.append(panel);
+  }
+
+  /** Импорт кода сохранения из файла .txt или буфера обмена */
+  private importCode(): void {
+    const panel = el('div', 'aska-panel');
+    panel.append(el('h2', undefined, 'ЗАГРУЗИТЬ МИР ПО КОДУ'));
+    const ta = el('textarea', 'aska-input') as HTMLTextAreaElement;
+    ta.rows = 7;
+    ta.placeholder = 'ASKA1.…';
+    panel.append(ta);
+    const btns = el('div', 'aska-btns');
+    btns.style.marginTop = '14px';
+    const go = el('button', 'aska-btn aska-btn--primary', 'ЗАГРУЗИТЬ');
+    go.onclick = () => {
+      const code = ta.value.trim();
+      if (!code) return;
+      this.cb.onPlay(
+        { id: `imported-${Date.now()}`, name: 'Импортированный мир', seed: 0, savedAt: Date.now(), code },
+        { newWorld: false, name: 'Импорт', seed: 0 },
+      );
+    };
+    const file = el('button', 'aska-btn aska-btn--ghost', 'ВЫБРАТЬ ФАЙЛ .TXT');
+    file.onclick = () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.txt,text/plain';
+      input.onchange = async () => {
+        const f = input.files?.[0];
+        if (!f) return;
+        ta.value = (await f.text()).trim();
+      };
+      input.click();
+    };
+    const back = el('button', 'aska-btn aska-btn--ghost', 'НАЗАД');
+    back.onclick = () => this.show('worlds');
+    btns.append(go, file, back);
+    panel.append(btns);
+    this.clear();
+    this.inner.append(panel);
+  }
+
+  // ---------------------------------------------------------------- создание
+  private renderCreate(): void {
+    const panel = el('div', 'aska-panel');
+    panel.append(el('h2', undefined, 'НОВЫЙ МИР'));
+
+    const nameRow = el('div', 'aska-row');
+    nameRow.append(el('label', undefined, 'Название'));
+    const nameInput = el('input', 'aska-input') as HTMLInputElement;
+    nameInput.value = `Мир ${new Date().toLocaleDateString('ru-RU')}`;
+    nameInput.style.maxWidth = '320px';
+    nameRow.append(nameInput);
+
+    const seedRow = el('div', 'aska-row');
+    seedRow.append(el('label', undefined, 'Сид'));
+    const seedInput = el('input', 'aska-input') as HTMLInputElement;
+    seedInput.value = String(Math.floor(Math.random() * 1e6));
+    seedInput.style.maxWidth = '220px';
+    const reroll = el('button', 'aska-btn aska-btn--ghost', '🎲');
+    reroll.style.padding = '10px 14px';
+    reroll.onclick = () => {
+      seedInput.value = String(Math.floor(Math.random() * 1e6));
+    };
+    const seedWrap = el('div');
+    seedWrap.style.display = 'flex';
+    seedWrap.style.gap = '8px';
+    seedWrap.append(seedInput, reroll);
+    seedRow.append(seedWrap);
+
+    panel.append(nameRow, seedRow);
+
+    const btns = el('div', 'aska-btns');
+    btns.style.marginTop = '18px';
+    const create = el('button', 'aska-btn aska-btn--primary', 'СОЗДАТЬ И ИГРАТЬ');
+    create.onclick = () => {
+      const seed = Number(seedInput.value) || Math.floor(Math.random() * 1e6);
+      this.cb.onPlay(null, {
+        newWorld: true,
+        name: nameInput.value.trim() || 'Новый мир',
+        seed,
+      });
+    };
+    const back = el('button', 'aska-btn aska-btn--ghost', 'НАЗАД');
+    back.onclick = () => this.show('worlds');
+    btns.append(create, back);
+    panel.append(btns);
+    this.inner.append(panel);
+  }
+
+  // ---------------------------------------------------------------- загрузка
+  private renderLoading(): void {
+    this.inner.append(el('h1', 'aska-title', 'ASKA'));
+    const bar = el('div', 'aska-loadbar');
+    const fill = el('i');
+    bar.append(fill);
+    this.loadBar = fill;
+    const text = el('div', 'aska-loadtext', 'Подготовка…');
+    this.loadText = text;
+    this.inner.append(bar, text);
+    this.inner.append(
+      el(
+        'div',
+        'aska-tip',
+        'WASD — движение · Пробел — прыжок · F — полёт · E — инвентарь\nЛКМ — ломать · ПКМ — поставить · Esc — пауза',
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- пауза
+  private renderPause(): void {
+    const panel = el('div', 'aska-panel');
+    panel.style.width = 'min(420px, 92vw)';
+    panel.append(el('h2', undefined, 'ПАУЗА'));
+    const btns = el('div', 'aska-btns');
+    const resume = el('button', 'aska-btn aska-btn--primary', 'ПРОДОЛЖИТЬ');
+    resume.onclick = () => this.cb.onResume();
+    const settings = el('button', 'aska-btn', 'НАСТРОЙКИ');
+    settings.onclick = () => this.show('settings');
+    const save = el('button', 'aska-btn', 'СОХРАНИТЬ МИР');
+    save.onclick = () => this.quickSave();
+    const quit = el('button', 'aska-btn aska-btn--danger', 'ВЫЙТИ В МЕНЮ');
+    quit.onclick = () => this.cb.onQuit();
+    btns.append(resume, settings, save, quit);
+    panel.append(btns);
+    this.inner.append(panel);
+  }
+
+  /** Быстрое сохранение: пишет код в файл и в список миров */
+  private quickSave(): void {
+    const w = (this as unknown as { currentWorld?: WorldEntry }).currentWorld;
+    if (!w) return;
+    this.cb.saveWorld(w);
+    // Скачать .txt — требование «сохранение файлом»
+    const blob = new Blob([`# ASKA save code. Не редактировать вручную.\n${w.code}\n`], {
+      type: 'text/plain',
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${w.name.replace(/[^\wа-яА-Я -]/g, '') || 'aska'}.aska.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  setCurrentWorld(w: WorldEntry): void {
+    (this as unknown as { currentWorld?: WorldEntry }).currentWorld = w;
+  }
+
+  // ---------------------------------------------------------------- настройки
+  private renderSettings(): void {
+    const s = this.cb.getSettings();
+    const panel = el('div', 'aska-panel');
+    panel.append(el('h2', undefined, 'НАСТРОЙКИ ГРАФИКИ'));
+
+    // --- пресет ---
+    const tierRow = el('div', 'aska-row');
+    tierRow.append(el('label', undefined, 'Пресет'));
+    const seg = el('div', 'aska-seg');
+    (['low', 'medium', 'high', 'ultra'] as QualityTier[]).forEach((t) => {
+      const b = el('button', s.tier === t ? 'on' : '', TIER_LABEL[t]);
+      b.onclick = () => {
+        const ns = { ...s, ...PRESETS[t], tier: t, upscaler: s.upscaler };
+        this.cb.onSettingsChanged(ns);
+        this.show('settings');
+      };
+      seg.append(b);
+    });
+    tierRow.append(seg);
+    panel.append(tierRow);
+
+    // --- дальность ---
+    panel.append(
+      this.slider('Дальность прорисовки', s.renderDistance, 2, 10, 1, (v) => {
+        this.cb.onSettingsChanged({ ...s, renderDistance: v });
+      }, (v) => `${v} чанк.`),
+    );
+
+    // --- разрешение рендера ---
+    panel.append(
+      this.slider('Разрешение рендера', Math.round(s.renderScale * 100), 50, 100, 5, (v) => {
+        this.cb.onSettingsChanged({ ...s, renderScale: v / 100 });
+      }, (v) => `${v}%`),
+    );
+
+    // --- SSGI ---
+    const giRow = el('div', 'aska-row');
+    giRow.append(el('label', undefined, 'Непрямой свет (SSGI)'));
+    const giSeg = el('div', 'aska-seg');
+    (['off', 'low', 'medium', 'high'] as const).forEach((k) => {
+      const b = el('button', s.ssgi === k ? 'on' : '', k === 'off' ? 'ВЫКЛ' : k.toUpperCase());
+      b.onclick = () => {
+        this.cb.onSettingsChanged({ ...s, ssgi: k });
+        this.show('settings');
+      };
+      giSeg.append(b);
+    });
+    giRow.append(giSeg);
+    panel.append(giRow);
+
+    // --- тумблеры ---
+    panel.append(this.toggle('Сглаживание (SMAA)', s.smaa, (v) => ({ ...s, smaa: v })));
+    panel.append(this.toggle('Отражения воды', s.waterReflections, (v) => ({ ...s, waterReflections: v })));
+    panel.append(this.toggle('Преломление воды', s.waterRefraction, (v) => ({ ...s, waterRefraction: v })));
+    panel.append(this.toggle('Облака', s.clouds, (v) => ({ ...s, clouds: v })));
+    panel.append(this.toggle('HDR-буферы', s.hdr, (v) => ({ ...s, hdr: v })));
+    panel.append(this.toggle('SSAO (контактные тени)', s.ssao, (v) => ({ ...s, ssao: v })));
+
+    // --- тени ---
+    panel.append(
+      this.slider('Разрешение теней', s.shadowMapSize, 1024, 4096, 1024, (v) => {
+        this.cb.onSettingsChanged({ ...s, shadowMapSize: v as 1024 | 2048 | 4096 });
+      }, (v) => `${v}px`),
+    );
+
+    // --- флора ---
+    panel.append(
+      this.slider('Плотность травы', Math.round(s.floraDensity * 100), 0, 100, 5, (v) => {
+        this.cb.onSettingsChanged({ ...s, floraDensity: v / 100 });
+      }, (v) => `${v}%`),
+    );
+
+    // --- апскейлер ---
+    const upRow = el('div', 'aska-row');
+    upRow.append(el('label', undefined, 'Апскейлер'));
+    const upSeg = el('div', 'aska-seg');
+    (
+      [
+        ['off', 'ВЫКЛ'],
+        ['fsr', 'FSR'],
+      ] as const
+    ).forEach(([k, label]) => {
+      const b = el('button', s.upscaler === k ? 'on' : '', label);
+      b.onclick = () => {
+        this.cb.onSettingsChanged({ ...s, upscaler: k });
+        this.show('settings');
+      };
+      upSeg.append(b);
+    });
+    upRow.append(upSeg);
+    panel.append(upRow);
+    panel.append(
+      el(
+        'div',
+        'aska-hint',
+        'DLSS в браузере недоступен (нужен DX12 и нативные расширения) — подключим при переходе на WebGPU. FSR-1 работает на любом GPU.',
+      ),
+    );
+
+    const btns = el('div', 'aska-btns');
+    btns.style.marginTop = '18px';
+    const back = el('button', 'aska-btn', 'НАЗАД');
+    back.onclick = () => {
+      if (this.cb.getSettings() && this.screen === 'settings') {
+        // Возврат туда, откуда пришли: в паузу, если игра идёт
+        this.show(document.getElementById('app')?.classList.contains('hidden') ? 'main' : 'pause');
+      }
+    };
+    btns.append(back);
+    panel.append(btns);
+    this.inner.append(panel);
+  }
+
+  private slider(
+    label: string,
+    value: number,
+    min: number,
+    max: number,
+    step: number,
+    onChange: (v: number) => void,
+    fmt: (v: number) => string,
+  ): HTMLElement {
+    const row = el('div', 'aska-row');
+    row.append(el('label', undefined, label));
+    const wrap = el('div');
+    wrap.style.display = 'flex';
+    wrap.style.alignItems = 'center';
+    wrap.style.gap = '10px';
+    const input = el('input', 'aska-range') as HTMLInputElement;
+    input.type = 'range';
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(value);
+    const val = el('span', 'val', fmt(value));
+    input.oninput = () => {
+      val.textContent = fmt(Number(input.value));
+    };
+    input.onchange = () => onChange(Number(input.value));
+    wrap.append(input, val);
+    row.append(wrap);
+    return row;
+  }
+
+  private toggle(
+    label: string,
+    value: boolean,
+    build: (v: boolean) => GraphicsSettings,
+  ): HTMLElement {
+    const row = el('div', 'aska-row');
+    row.append(el('label', undefined, label));
+    const seg = el('div', 'aska-seg');
+    const on = el('button', value ? 'on' : '', 'ВКЛ');
+    on.onclick = () => {
+      this.cb.onSettingsChanged(build(true));
+      this.show('settings');
+    };
+    const off = el('button', value ? '' : 'on', 'ВЫКЛ');
+    off.onclick = () => {
+      this.cb.onSettingsChanged(build(false));
+      this.show('settings');
+    };
+    seg.append(on, off);
+    row.append(seg);
+    return row;
+  }
+
+  // ---------------------------------------------------------------- управление
+  private renderControls(): void {
+    const panel = el('div', 'aska-panel');
+    panel.append(el('h2', undefined, 'УПРАВЛЕНИЕ'));
+    const rows: Array<[string, string]> = [
+      ['WASD', 'движение'],
+      ['Мышь', 'обзор'],
+      ['Пробел', 'прыжок / всплыть в воде'],
+      ['Shift', 'бег (Ctrl) / вниз в полёте'],
+      ['F', 'полёт вкл/выкл'],
+      ['ЛКМ (держать)', 'ломать блок'],
+      ['ПКМ', 'поставить блок'],
+      ['E', 'инвентарь'],
+      ['1–9 / колесо', 'выбор слота'],
+      ['F3', 'показать/скрыть FPS'],
+      ['Esc', 'пауза'],
+    ];
+    for (const [k, v] of rows) {
+      const row = el('div', 'aska-row');
+      row.append(el('label', undefined, k));
+      const val = el('span', 'val', v);
+      val.style.textAlign = 'left';
+      val.style.minWidth = '240px';
+      row.append(val);
+      panel.append(row);
+    }
+    const btns = el('div', 'aska-btns');
+    btns.style.marginTop = '18px';
+    const back = el('button', 'aska-btn', 'НАЗАД');
+    back.onclick = () => this.show('main');
+    btns.append(back);
+    panel.append(btns);
+    this.inner.append(panel);
+  }
+
+  /** Диалог подтверждения выхода в меню из паузы */
+  confirmQuit(): boolean {
+    return confirm('Выйти в меню? Несохранённый прогресс потеряется.');
+  }
+
+  /** Показать ошибку загрузки сохранения */
+  showError(message: string): void {
+    const panel = el('div', 'aska-panel');
+    panel.style.width = 'min(520px, 92vw)';
+    panel.append(el('h2', undefined, 'НЕ УДАЛОСЬ ЗАГРУЗИТЬ'));
+    panel.append(el('div', 'aska-hint', message));
+    const btns = el('div', 'aska-btns');
+    btns.style.marginTop = '16px';
+    const ok = el('button', 'aska-btn', 'ПОНЯТНО');
+    ok.onclick = () => this.show('worlds');
+    btns.append(ok);
+    panel.append(btns);
+    this.clear();
+    this.inner.append(panel);
+  }
+}

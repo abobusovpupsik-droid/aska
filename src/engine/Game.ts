@@ -4,6 +4,8 @@ import { TextureAtlas } from '../world/TextureAtlas';
 import { tileUv } from '../world/atlasLayout';
 import { TerrainGenerator } from '../world/TerrainGenerator';
 import { RENDER_RADIUS, SEED } from '../utils/constants';
+import { loadSettings, applyTier, saveSettings, type GraphicsSettings } from '../game/Settings';
+import type { SaveData } from '../game/SaveCode';
 import { PlayerController } from './PlayerController';
 import { runMesherTests } from '../world/mesherValidation';
 import { runTerrainTests } from '../world/terrainValidation';
@@ -104,7 +106,7 @@ export class Game {
   private chunkManager: ChunkManager;
   private flora: FloraLayer | null = null;
   private terrain: TerrainGenerator;
-  private player: PlayerController;
+  player!: PlayerController;
   private inventoryScreen: InventoryScreen;
   private drops: DropManager;
   private crack: CrackOverlay;
@@ -135,6 +137,26 @@ export class Game {
   private pmremSky: SkyDome | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private envTimer = 0;
+  /** Пропуск препасса преломления в этом кадре (через кадр на слабых) */
+  private refractSkip = false;
+  /** Какой ratio просит апскейлер (0 — выключен) */
+  private upscalerWanted = 0;
+  /** Флаг наличия FSR-прохода в цепочке */
+  private fsrPass: unknown = null;
+  /** Дальность, которую надо применить после перезагрузки мира */
+  private pendingRenderDistance: number | null = null;
+  /** Печка окружения отложена из-за тяжёлого кадра */
+  private envPending = false;
+  /** Сид текущего мира (для сохранений) */
+  private worldSeed = SEED;
+  /** Имя мира */
+  private worldName = 'Мир';
+  /** Сколько секунд игрок в мире */
+  private playedSec = 0;
+  /** Сколько блоков сломано — статистика мира */
+  private brokenCount = 0;
+  /** Скользящее среднее времени кадра, мс (для адаптивных решений) */
+  private avgFrameMs = 16;
   private envSunDir = new THREE.Vector3(1e9, 0, 0);
   private composer: EffectComposer | null = null;
   private ssgiEffect: SSGICompat | null = null;
@@ -193,10 +215,23 @@ export class Game {
   private readonly waterColumnSampler = (wx: number, wz: number) => this.getWaterColumn(wx, wz);
   private readonly bgColor = new THREE.Color(LIGHTING.sky.nightHorizon);
 
+  /** Текущие настройки графики (источник истины для всех переключателей) */
+  settings: GraphicsSettings;
+  /** Откуда взялся стартовый пресет — для меню */
+  settingsSource = '';
+
   constructor(container: HTMLElement) {
     // --- Математическая валидация (консоль) ---
     runMesherTests();
     runTerrainTests();
+
+    // --- НАСТРОЙКИ ГРАФИКИ (Б-5) ---
+    // Единый источник истины: localStorage → автоопределение по устройству.
+    // URL-флаги (?ssgi=, ?msaa=...) ОСТАЮСЬ для отладки и записи роликов, но
+    // теперь они лишь перекрывают настройки, а не являются единственным UI.
+    const loaded = loadSettings();
+    this.settings = loaded.settings;
+    this.settingsSource = loaded.source;
 
     // --- Параметры качества из URL (нужны до создания renderer) ---
     const params0 = new URLSearchParams(window.location.search);
@@ -211,7 +246,11 @@ export class Game {
     // низкое качество (?light=low) — без композера: ACES на рендерере.
     this.renderer.toneMapping = lightMode0 === 'high' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = LIGHTING.tone.exposure;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // renderScale < 1 — самый дешёвый способ поднять FPS: пикселей меньше
+    // линейно по площади. Апскейлер (FSR) потом возвращает резкость.
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, 2) * this.settings.renderScale,
+    );
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(this.renderer.domElement);
 
@@ -238,7 +277,11 @@ export class Game {
       atlasRough: this.atlas.roughMap,
       atlasUv: tileUv,
       fallback: (x, y, z) => this.terrain.blockAtWithTrees(x, y, z),
-      seed: SEED,
+      // Сид приходит из меню (?seed=…); без него — константа для smoke-тестов
+      seed: (() => {
+        const q = Number(new URLSearchParams(window.location.search).get('seed'));
+        return Number.isFinite(q) && q > 0 ? q : SEED;
+      })(),
       lightingUniforms: this.lighting,
       windUniforms: this.wind.uniforms,
       windEnabled: params.get('wind') !== '0',
@@ -259,7 +302,9 @@ export class Game {
 
     // Отладочный параметр ?radius=N — уменьшить радиус рендера (для smoke/weak GPU)
     const radiusParam = Number(params.get('radius'));
-    const renderRadius = Number.isFinite(radiusParam) && radiusParam > 0 ? radiusParam : RENDER_RADIUS;
+    // Дальность: URL (?radius=) важнее настроек — это отладочный путь.
+    const renderRadius =
+      Number.isFinite(radiusParam) && radiusParam > 0 ? radiusParam : this.settings.renderDistance;
     this.chunkManager = new ChunkManager(this.world, SEED, renderRadius);
     // --- Подлесок (трава, цветы, кусты, грибы) ---
     // ?flora=0 — выключатель: нужен и для отладки, и для дешёвых прогонов
@@ -501,7 +546,7 @@ export class Game {
       // (солнце и блики на воде получают клиппинг). Аварийный режим для
       // 2 ГБ VRAM; по умолчанию HDR включён — от него зависит вся
       // световая картинка.
-      const hdrOn = new URLSearchParams(window.location.search).get('hdr') !== '0';
+      const hdrOn = this.settings.hdr && new URLSearchParams(window.location.search).get('hdr') !== '0';
       this.composer = new EffectComposer(this.renderer, {
         frameBufferType: hdrOn ? THREE.HalfFloatType : THREE.UnsignedByteType, // линейный HDR
         // MSAA вместо temporal-сглаживания. Замер ВЧ-шума кадра:
@@ -522,6 +567,8 @@ export class Game {
           // Включается флагом: ?msaa=2 (средние) / ?msaa=4 (сильные GPU).
           // Лесенку убирает SMAA в конце цепочки (см. ниже) — он есть всегда,
           // пока не передан ?aa=off.
+          // MSAA по умолчанию 0: на 2 ГБ VRAM это риск, а лесенку убирает
+          // SMAA в конце цепочки. ?msaa=2|4 — для сильных GPU.
           return Number.isFinite(q) && q >= 0 ? q : 0;
         })(),
       });
@@ -535,7 +582,13 @@ export class Game {
       // Пресет по устройству: ?ssgi=off|low|medium|high или автоопределение.
       // Свойства честности (dayGate/dayFloor/maxGiRatio) берём из LIGHTING.ssgi —
       // они одинаковы на всех пресетах: честность не должна зависеть от железа.
-      const preset = resolveSsgiPreset(window.location.search);
+      // SSGI: приоритет — URL (?ssgi=...), затем настройки графики.
+      // Настройки содержат 'off' для LOW — именно это даёт 30+ fps на 1050.
+      const ssgiFromSettings = this.settings.ssgi;
+      const ssgiQuery = new URLSearchParams(window.location.search).get('ssgi');
+      const preset = ssgiQuery
+        ? resolveSsgiPreset(window.location.search)
+        : resolveSsgiPreset(`ssgi=${ssgiFromSettings}`);
       this.ssgiPresetNote = preset.note + ' · ' + preset.reason;
       // Рантайм-выключатель (?ssgi=0/off): нужен для изоляции шума без
       // перезагрузки страницы.
@@ -591,7 +644,9 @@ export class Game {
       // SSAO по умолчанию ВЫКЛЮЧЕН (см. LIGHTING.ssao.enabled): без денойза
       // он рисует мелкий крап на воде и листве. ?ssao=on — принудительно вкл.
       const ssaoQ = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
-      const ssaoOn = ssaoQ === 'on' || ssaoQ === '1' || (LIGHTING.ssao.enabled && ssaoQ !== 'off');
+      const ssaoOn =
+        ssaoQ === 'on' || ssaoQ === '1' ||
+        (this.settings.ssao && LIGHTING.ssao.enabled && ssaoQ !== 'off' && ssaoQ !== '0');
       if (ssaoOn) {
         const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
         this.ssaoPass = new EffectPass(this.camera, ssaoEffect);
@@ -644,7 +699,7 @@ export class Game {
       // работает по LDR-кадру после тон-маппинга, стоит доли миллисекунды и
       // памяти почти не тратит (две lookup-текстуры). ?aa=off — выключить.
       const aaQ = (new URLSearchParams(window.location.search).get('aa') ?? '').toLowerCase();
-      if (aaQ !== 'off' && aaQ !== '0') {
+      if (this.settings.smaa && aaQ !== 'off' && aaQ !== '0') {
         const smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
         this.composer.addPass(new EffectPass(this.camera, smaa));
       }
@@ -812,6 +867,264 @@ export class Game {
     this.updateStats();
   }
 
+  /**
+   * ПРИМЕНИТЬ НАСТРОЙКИ НА ЛЕТУ (Б-5).
+   *
+   * Что можно менять без перезагрузки страницы:
+   *   • разрешение рендера / renderScale / апскейл — пересчёт буферов;
+   *   • туман, облака, плотность флоры, отражения воды;
+   *   • SSGI/SSAO/SMAA — включение/выключение проходов;
+   *   • тени — размер карт и число каскадов;
+   *   • HDR-буферы композера.
+   *
+   * Что НЕЛЬЗЯ на лету (честно): смена дальности прорисовки требует
+   * пересборки/выгрузки чанков — делаем через пересоздание ChunkManager,
+   * и пресет с другой дальностью применяется с короткой паузой (см. ниже).
+   */
+  applySettings(next: GraphicsSettings): void {
+    const prev = this.settings;
+    this.settings = next;
+    saveSettings(next);
+
+    // --- разрешение рендера ---
+    if (prev.renderScale !== next.renderScale) {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * next.renderScale);
+      this.onResize();
+    }
+
+    // --- эффекты постобработки ---
+    this.setEffectEnabled('ssgi', next.ssgi !== 'off');
+    this.setEffectEnabled('ssao', next.ssao);
+    this.setEffectEnabled('traa', false);
+    this.setEffectEnabled('smaa', next.smaa);
+
+    // --- плотность флоры ---
+    if (prev.floraDensity !== next.floraDensity && this.flora) {
+      this.flora.setDensity(next.floraDensity);
+    }
+
+    // --- вода ---
+    this.waterSurface?.setReflectionEnabled?.(next.waterReflections);
+    this.waterSurface?.setWaveQuality?.(next.waterQuality);
+
+    // --- облака ---
+    // Облака: 0 — без облаков, 1 — дешёвый слой, 2 — полный
+    this.skyDome?.setCloudQuality(next.clouds ? (next.tier === 'low' ? 1 : 2) : 0);
+
+    // --- тени ---
+    if (prev.shadowMapSize !== next.shadowMapSize || prev.shadowCascades !== next.shadowCascades) {
+      this.applyShadowQuality(next.shadowMapSize, next.shadowCascades);
+    }
+
+    // --- дальность: требует перезагрузки мира, поэтому честно сообщаем ---
+    if (prev.renderDistance !== next.renderDistance) {
+      this.pendingRenderDistance = next.renderDistance;
+    }
+
+    // --- апскейлер ---
+    this.applyUpscaler(next);
+
+    // Обновить окружение (куб воды зависит от размера на низких)
+    this.updateEnvironment(true);
+  }
+
+  /** Включить/выключить проход композера по имени эффекта */
+  private setEffectEnabled(kind: 'ssgi' | 'ssao' | 'traa' | 'smaa', on: boolean): void {
+    const passes = this.composer?.passes ?? [];
+    for (const p of passes) {
+      const eff = (p as unknown as { effects?: Array<{ constructor: { name: string } }> }).effects;
+      if (!eff) continue;
+      const name = eff.map((e) => e.constructor.name).join(' ');
+      const hit =
+        (kind === 'ssgi' && /Ssgi/i.test(name)) ||
+        (kind === 'ssao' && /SSAO|Ssao/i.test(name)) ||
+        (kind === 'traa' && /TRAA|Traa/i.test(name)) ||
+        (kind === 'smaa' && /SMAA|Smaa/i.test(name));
+      if (hit) (p as unknown as { enabled: boolean }).enabled = on;
+    }
+    // Запоминаем намерение: пересоздание композера подхватит его
+    if (kind === 'ssao' && this.ssaoPass) this.ssaoPass.enabled = on;
+    if (kind === 'traa' && this.traaPass) this.traaPass.enabled = on;
+  }
+
+  /** Теневые карты: размер и число каскадов */
+  private applyShadowQuality(size: number, cascades: 0 | 1 | 2): void {
+    const lights = this.cascades?.lights ?? [];
+    lights.forEach((light, i) => {
+      light.castShadow = i < cascades;
+      if (i < cascades) {
+        light.shadow.mapSize.set(size, size);
+        // Старая карта должна быть выброшена, иначе three переиспользует её
+        light.shadow.map?.dispose();
+        light.shadow.map = null as never;
+      }
+    });
+    this.renderer.shadowMap.enabled = cascades > 0;
+  }
+
+  /** Апскейлер: FSR-1 в конце цепочки, если включён */
+  private applyUpscaler(next: GraphicsSettings): void {
+    const want = next.upscaler === 'fsr' && next.upscaleRatio < 0.99;
+    if (want === !!this.fsrPass) {
+      // уже есть/уже нет — при изменении ratio пересоберём
+      if (!want) return;
+    }
+    // Реализация — в menu/UpscalerSetup; здесь только флаг, чтобы не тянуть
+    // шейдер в основной бандл, если апскейлер выключен.
+    this.upscalerWanted = want ? next.upscaleRatio : 0;
+  }
+
+  /** API для меню: смена пресета целиком */
+  setQualityTier(tier: 'low' | 'medium' | 'high' | 'ultra'): void {
+    this.applySettings(applyTier(this.settings, tier));
+  }
+
+  /** Дальность, ожидающая перезагрузки мира */
+  get pendingDistance(): number | null {
+    return this.pendingRenderDistance;
+  }
+
+  /**
+   * ПРОГРЕВ МИРА ПЕРЕД ПОКАЗОМ (экран загрузки).
+   *
+   * Проблема, которую это решает: чанки грузятся воркером асинхронно, и если
+   * отдать игроку управление сразу, он видит пустоту и «падающие» из воздуха
+   * блоки. Поэтому мы прокручиваем тики стриминга и ЖДЁМ готовности, отдавая
+   * прогресс в UI. При этом рендер включён: игрок видит, как мир собирается.
+   *
+   * Возвращает промис, который резолвится, когда очередь пуста или истёк
+   * таймаут (чтобы на медленном диске/воркере игра всё равно запустилась).
+   */
+  async warmupWorld(onProgress: (f: number, text: string) => void, maxMs = 25000): Promise<void> {
+    const started = performance.now();
+    // Первые кадры всегда «грязные»: шейдеры компилируются, тени/SSGI
+    // накапливаются. Даём не меньше 20 тиков даже если мир уже готов.
+    let ticks = 0;
+    for (;;) {
+      // 1 тик симуляции стриминга с рендером — мир видно, как он собирается
+      this.streamingPumpForLoad();
+      ticks++;
+      const { queue } = this.streamingProgress;
+      const elapsed = performance.now() - started;
+      // Доля: 70% — очередь чанков, 30% — прогрев шейдеров/эффектов
+      const streamPart = Math.min(1, 0.7 * (1 - Math.min(1, queue / 60)));
+      const warmPart = Math.min(0.3, (ticks / 40) * 0.3);
+      onProgress(
+        Math.min(0.99, streamPart + warmPart),
+        queue > 0 ? `Загружаем чанки: осталось ${queue}` : 'Компилируем шейдеры',
+      );
+      if ((queue === 0 && ticks >= 20) || elapsed > maxMs) break;
+      // Отдаём поток браузеру: иначе UI замирает и прогресс не двигается
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    }
+    onProgress(1, 'Готово');
+  }
+
+  /** Один тик стриминга без пользовательского ввода (для экрана загрузки). */
+  private streamingPumpForLoad(): void {
+    const p = this.camera.position;
+    this.chunkManager.update(p.x, p.y, p.z);
+    this.chunkManager.flushLod();
+    this.cascades.update(this.camera, computeTimeOfDay(this.dayTime).sunDir);
+    this.water.update(1 / 60);
+    this.waterSurface.update(1 / 60, this.camera);
+    this.renderRefractionPrepass();
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  // -------------------------------------------------------------------------
+  // СОХРАНЕНИЯ (Б-5). Мир = seed + журнал правок + состояние игрока.
+  // -------------------------------------------------------------------------
+
+  /** Сериализовать текущее состояние мира в структуру сохранения */
+  snapshotSave(name?: string): SaveData {
+    const p = this.camera.position;
+    const edits: Array<[number, number, number, number]> = [];
+    for (const [key, id] of this.world.editLog) {
+      const first = key.indexOf(',');
+      const last = key.lastIndexOf(',');
+      const x = Number(key.slice(0, first));
+      const y = Number(key.slice(first + 1, last));
+      const z = Number(key.slice(last + 1));
+      if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) edits.push([x, y, z, id]);
+    }
+    return {
+      v: 1,
+      game: '0.0.1',
+      name: name ?? this.worldName,
+      seed: this.worldSeed,
+      dayTime: this.dayTime,
+      savedAt: Date.now(),
+      player: {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        yaw: this.camera.rotation.y,
+        pitch: this.camera.rotation.x,
+      },
+      edits,
+      playedSec: Math.round(this.playedSec),
+      broken: this.brokenCount,
+    };
+  }
+
+  /** Загрузить состояние из сохранения: сид, правки, время, игрок */
+  restoreSave(data: SaveData): void {
+    this.worldSeed = data.seed;
+    this.worldName = data.name;
+    this.playedSec = data.playedSec ?? 0;
+    this.brokenCount = data.broken ?? 0;
+    // Журнал правок: применяем ДО первого меша, иначе чанки соберутся без них
+    this.world.editLog.clear();
+    for (const [x, y, z, id] of data.edits ?? []) {
+      this.world.editLog.set(`${x},${y},${z}`, id);
+    }
+    if (Number.isFinite(data.dayTime)) {
+      this.dayTime = data.dayTime;
+      this.frozenTime = null;
+    }
+    const pl = data.player;
+    if (pl && Number.isFinite(pl.x)) {
+      this.player.teleport(pl.x, pl.y, pl.z, false);
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.set(pl.pitch ?? 0, pl.yaw ?? 0, 0);
+    }
+    // Мир должен перестроиться с учётом правок
+    this.rebuildAroundPlayer();
+  }
+
+  /** Выгрузить все чанки и собрать их заново (после загрузки/смены дальности) */
+  private rebuildAroundPlayer(): void {
+    for (const key of this.world.columnKeys()) {
+      const [cx, cz] = key.split(',').map(Number);
+      this.world.removeColumn(cx, cz);
+      this.flora?.removeChunk(cx, cz);
+    }
+    this.chunkManager.resetRequested?.();
+    this.chunkManager.update(this.camera.position.x, this.camera.position.y, this.camera.position.z);
+  }
+
+  /** Применить дальность, отложенную до перезагрузки мира */
+  flushPendingRenderDistance(): boolean {
+    if (this.pendingRenderDistance === null) return false;
+    this.chunkManager.setRadius(this.pendingRenderDistance);
+    this.pendingRenderDistance = null;
+    this.rebuildAroundPlayer();
+    return true;
+  }
+
+  /** Статистика для HUD меню: очередь чанков */
+  get streamingProgress(): { queue: number; ready: boolean } {
+    const q = this.chunkManager.queueSize;
+    return { queue: q, ready: q === 0 && this.world.stats.chunks > 0 };
+  }
+
+  /** Имя мира (для сохранения) */
+  setWorldName(name: string): void {
+    this.worldName = name;
+  }
+
   private onResize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -972,6 +1285,19 @@ export class Game {
 
   /** Половинное разрешение непрозрачной сцены → RT + depthTexture (для рефракции) */
   private renderRefractionPrepass(): void {
+    // НАСТРОЙКИ ГЛАВНЕЕ: препасс — это ВТОРОЙ полный проход сцены без воды
+    // (вариация всех мешей + шейдеров). На 1050 это 6–12 мс, поэтому на низких
+    // и средних он либо выключен, либо работает через кадр.
+    if (!this.settings.waterRefraction) {
+      this.waterSurface?.setRefractionSource(null, null, 1, 1, 0, 0, false);
+      return;
+    }
+    // Через кадр: буфер преломления переиспользуется, картинка почти не
+    // страдает (искажение мелкое), а кадр дешевеет вдвое.
+    if (this.settings.tier !== 'ultra' && this.settings.tier !== 'high') {
+      this.refractSkip = !this.refractSkip;
+      if (this.refractSkip) return;
+    }
     const enabled = LIGHTING.water.refraction;
     if (!enabled) {
       this.waterSurface?.setRefractionSource(null, null, 1, 1, 0, 0, false);
@@ -1119,8 +1445,31 @@ export class Game {
     );
   }
 
-  private updateEnvironment(): void {
+  /**
+   * Перепечка окружения (PMREM + куб неба для воды).
+   *
+   * СКОЛЬКО ЭТО СТОИТ. `pmrem.fromScene()` — это рендер 6 граней неба + свёртка
+   * по mip-уровням, плюс отдельный CubeCamera на 256² для отражений воды.
+   * Всё это вызывалось каждые 1.5 с и при каждом сдвиге солнца >2.6°.
+   * На 1050 один такой кадр — это рывок в 20–40 мс, а игрок видит его как
+   * «залипание» раз в полторы секунды.
+   *
+   * ЧТО СДЕЛАНО:
+   *  • на низких настройках окружение печётся ТОЛЬКО при смене времени суток
+   *    на 0.02 (≈24 с игрового времени) и куб воды — 128² вместо 256²;
+   *  • на средних/высоких — как раньше 1.5 с, но печка вынесена в «дешёвый
+   *    кадр»: если средний frame time за последние кадры высокий, печка
+   *    переносится на следующий кадр (адаптивная отсрочка).
+   */
+  private updateEnvironment(force = false): void {
     if (!this.pmrem || !this.pmremScene) return;
+    // Адаптивная отсрочка: не усугубляем и без того тяжёлый кадр
+    const heavyFrame = this.avgFrameMs > 45 && !force;
+    if (heavyFrame) {
+      this.envPending = true;
+      return;
+    }
+    this.envPending = false;
     const rt = this.pmrem.fromScene(this.pmremScene, 0, 1, 1300);
     this.scene.environment = rt.texture;
     this.scene.environmentIntensity = 0.9;
@@ -1131,7 +1480,10 @@ export class Game {
     // пятнами, и никакие настройки поглощения/пены этого не лечили.
     // CubeCamera рисует небо в честный куб (mip 0, linear).
     if (!this.skyCubeRT) {
-      this.skyCubeRT = new THREE.WebGLCubeRenderTarget(256, {
+      // 128² на низких: куб нужен только для отражений воды, а на низких
+      // отражающих поверхностей почти нет (SSR выключен, вода — «качеством 1»).
+      const cubeSize = this.settings.tier === 'low' ? 128 : 256;
+      this.skyCubeRT = new THREE.WebGLCubeRenderTarget(cubeSize, {
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
       });
@@ -1273,6 +1625,10 @@ export class Game {
         const ms = stamp - this.lastFrameStamp;
         this.frameStamps.push(ms);
         if (this.frameStamps.length > 120) this.frameStamps.shift();
+        // Скользящее среднее по последним 30 кадрам — быстрый и устойчивый
+        // индикатор «нам сейчас тяжело» для адаптивных решений (печка env,
+        // пропуск препасса преломления).
+        this.avgFrameMs = this.avgFrameMs * 0.9 + ms * 0.1;
       }
       this.lastFrameStamp = stamp;
       this.frameTimes.push(dt);
@@ -1326,10 +1682,18 @@ export class Game {
       this.cascades.update(this.camera, tod.sunDir);
       this.skyDome.update(this.camera.position, this.elapsed);
       this.envTimer += dt;
-      if (this.envTimer > 1.5 || this.envSunDir.angleTo(tod.sunDir) > 0.045 || this.envRT === null) {
+      // Низкие: печём редко (раз в 8 с), высокие — раз в 1.5 с. Солнечный
+      // триггер на низких расширен: 0.12 рад вместо 0.045.
+      const envInterval = this.settings.tier === 'low' ? 8 : 1.5;
+      const envAngle = this.settings.tier === 'low' ? 0.12 : 0.045;
+      if (
+        this.envTimer > envInterval ||
+        this.envSunDir.angleTo(tod.sunDir) > envAngle ||
+        this.envRT === null
+      ) {
         this.envTimer = 0;
         this.envSunDir.copy(tod.sunDir);
-        this.updateEnvironment();
+        this.updateEnvironment(this.envRT === null);
       }
       // Теневые карты появляются после первого теневого прохода — подхватываем
       const map0 = this.cascades.lights[0].shadow.map?.texture ?? null;

@@ -827,6 +827,38 @@ export class WaterSurface {
     this.mesh.geometry.computeBoundingSphere();
   }
 
+  /**
+   * Настройки воды на лету (Б-5).
+   *
+   * Отражения — это SSR-тапы в фрагментном шейдере (9 выборок экрана) плюс
+   * выборка куба неба. На низких настройках их выключаем: качество падает
+   * умеренно (остаётся преломление + цвет толщи), а кадр дешевеет заметно.
+   */
+  setReflectionEnabled(on: boolean): void {
+    const u = this.uniforms.uSsrEnabled as { value: number } | undefined;
+    if (u) u.value = on ? 1 : 0;
+    const m = this.material.uniforms.uSsrEnabled as { value: number } | undefined;
+    if (m) m.value = on ? 1 : 0;
+  }
+
+  /**
+   * Качество волны: 0 — плоско (амплитуда 0), 1 — волна, 2 — волна + пена.
+   * Волна у нас аналитическая в вершинном шейдере, поэтому «плоско» — это
+   * просто нулевая амплитуда: ни одной лишней ветки в шейдере.
+   */
+  setWaveQuality(level: 0 | 1 | 2): void {
+    const amp = level === 0 ? 0 : 0.16;
+    const set = (name: string, v: number): void => {
+      const u = this.material.uniforms[name] as { value: number } | undefined;
+      if (u) u.value = v;
+      const shared = this.uniforms[name] as { value: number } | undefined;
+      if (shared) shared.value = v;
+    };
+    set('uWaveAmp', amp);
+    // Пена: у нас уже есть множитель uFoamAmount — при 0 она не рисуется
+    set('uFoamAmount', level === 2 ? 1 : 0);
+  }
+
   /** Кадр: поднять вершины на η, посчитать градиент для пены/блика */
   update(dt: number, camera?: THREE.PerspectiveCamera): void {
     this.time += dt;

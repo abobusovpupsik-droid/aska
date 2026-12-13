@@ -40,6 +40,12 @@ export class FloraLayer {
   private byChunk = new Map<string, ChunkFlora>();
   private terrain: TerrainGenerator;
   private seed: number;
+  /**
+   * Доля поставляемой флоры (0..1). Меняется настройками графики на лету.
+   * Это НЕ «срезать половину после генерации» (пустая трата CPU), а множитель
+   * плотности до создания инстансов — см. floraInRect(..., density).
+   */
+  private densityScale = 1;
 
   constructor(lighting: LightingUniforms, terrain: TerrainGenerator, seed: number) {
     this.terrain = terrain;
@@ -49,6 +55,32 @@ export class FloraLayer {
     this.material.uniforms.uAtlas.value = this.atlas;
     this.nearGeo = makeCrossGeometry(2);
     this.farGeo = makeBillboardGeometry();
+  }
+
+  /**
+   * Сменить плотность подлеска. Требует пересборки чанков — вызывается из
+   * применения настроек, поэтому пересобираем только уже загруженное.
+   */
+  setDensity(scale: number): void {
+    const next = Math.max(0, Math.min(1, scale));
+    if (Math.abs(next - this.densityScale) < 0.01) return;
+    this.densityScale = next;
+    this.rebuildAll();
+  }
+
+  /** Пересобрать все загруженные чанки (после смены плотности/качества). */
+  private rebuildAll(): void {
+    for (const [key, cf] of this.byChunk) {
+      const [cx, cz] = key.split(',').map(Number);
+      if (cf.near) { this.group.remove(cf.near); cf.near.geometry.dispose(); }
+      if (cf.far) { this.group.remove(cf.far); cf.far.geometry.dispose(); }
+      this.byChunk.delete(key);
+      const d = 0; // при пересборке LOD не важен: пересчитывается по центру
+      this.byChunk.set(key, {
+        near: d <= LOD_RADIUS_FULL ? this.buildNear(cx, cz) : null,
+        far: d <= LOD_RADIUS_FULL ? null : this.buildFar(cx, cz),
+      });
+    }
   }
 
   /** Время для ветра. Вызывается из игрового цикла. */
@@ -107,6 +139,7 @@ export class FloraLayer {
         if (id === BlockId.Stone || id === BlockId.Cobble || id === BlockId.Gravel) return 'stone';
         return 'other';
       },
+      this.densityScale,
     );
     if (instances.length === 0) return null;
 

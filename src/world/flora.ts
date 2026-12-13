@@ -172,6 +172,12 @@ export function floraInRect(
   heightAt: (x: number, z: number) => number,
   /** Тип поверхности колонки: на песке флора не сажается вовсе. */
   groundAt?: (x: number, z: number) => 'sand' | 'grass' | 'stone' | 'other',
+  /**
+   * Множитель плотности 0..1 из настроек графики. Применяется К СЛОТАМ до
+   * генерации экземпляров: 0.5 — сажаем только половину, а не «режем готовый
+   * список», иначе мы всё равно платим за генерацию отброшенного.
+   */
+  density = 1,
 ): FloraInstance[] {
   const out: FloraInstance[] = [];
   for (let x = Math.floor(x0); x < x1; x++) {
@@ -185,7 +191,9 @@ export function floraInRect(
 
       // 4 слота на колонку: трава растёт пучками, а не по одной травинке.
       // Шаг 0.5 блока со сдвигом на хэше — без сетки, но плотно.
-      const slots = 4;
+      // Плотность: 4 слота на колонку при 1.0. При 0.45 остаётся 2 слота —
+      // луг редеет, но не превращается в проплешину.
+      const slots = Math.max(1, Math.round(4 * Math.max(0.15, density)));
       for (let s = 0; s < slots; s++) {
         const rx = hash2D(x * 4 + s, z, seed ^ 0xA1);
         const rz = hash2D(x, z * 4 + s, seed ^ 0xB7);

@@ -145,6 +145,27 @@ export class ChunkManager {
     this.flora.setLodCenter(this.lodCx, this.lodCz);
   }
 
+  /**
+   * Сменить радиус прорисовки на лету (настройки графики).
+   * Дальние колонны выгрузятся на следующем update(): он сравнивает
+   * расстояние до игрока и сносит всё за пределами нового радиуса.
+   */
+  setRadius(r: number): void {
+    this.radius = Math.max(1, Math.min(10, Math.floor(r)));
+    // Список запрошенных надо почистить, иначе новые колонны не запросятся
+    this.pending = this.pending.filter(
+      (p) => Math.max(Math.abs(p.cx), Math.abs(p.cz)) <= this.radius * 2,
+    );
+  }
+
+  /** Забыть поставленные в очередь запросы (после полной перезагрузки мира) */
+  resetRequested(): void {
+    this.pending = [];
+    this.completed = [];
+    this.requested.clear();
+    // inflight не трогаем: ответы на летящие запросы придут и будут проигнорированы
+  }
+
   get queueSize(): number {
     return this.pending.length + this.inflight.size;
   }
