@@ -82,7 +82,10 @@ for (let i = 0; i < 120; i++) {
 console.log('стриминг завершён, очередь:', await queueLen());
 
 const FRAMES = Number(process.env.FRAMES) || 16;
-const tiers = ['low', 'medium', 'high', 'ultra'];
+// TIERS=low,medium — прогон по подмножеству: SwiftShader на 2 ГБ физической
+// памяти не выдерживает четыре пресета в одном процессе (страница падает
+// после medium). Раздельные процессы = честные числа без «закрытой страницы».
+const tiers = (process.env.TIERS || 'low,medium,high,ultra').split(',').filter(Boolean);
 const results = {};
 
 for (const tier of tiers) {
@@ -111,6 +114,13 @@ for (const tier of tiers) {
     }, FRAMES);
   } catch (e) {
     console.log(`(${tier}) кадры не сняты:`, String(e).slice(0, 160));
+    // Страница умерла (кончилась память SwiftShader) — дальше пресеты в этом
+    // процессе снять невозможно, честно выходим с тем, что есть.
+    writeFileSync('/tmp/profile.json', JSON.stringify(results, null, 2));
+    console.log('\nJSON (частично): /tmp/profile.json');
+    await browser.close().catch(() => {});
+    vite.kill('SIGTERM');
+    process.exit(0);
   }
   // Размер буфера сцены и наличие FSR — доказательство, что апскейл реальный
   const raster = await page.evaluate(() => window.__askaRaster?.() ?? null).catch(() => null);

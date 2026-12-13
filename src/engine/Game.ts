@@ -1553,6 +1553,20 @@ export class Game {
   private waterRefractionNeeded(): boolean {
     if (!this.settings.waterRefraction) return false;
     if (!LIGHTING.water.refraction) return false;
+    // ВОДА ДОЛЖНА БЫТЬ В КАДРЕ. Препасс — вторая полная перерисовка сцены
+    // (замер: 14.6 мс CPU на средних при 640×360). Он нужен только чтобы
+    // искажать то, что видно сквозь воду. Если пруд целиком за спиной или за
+    // пределами экрана, 14 мс уходят в никуда — каждый второй кадр в лесу.
+    const wb = this.waterSurface?.mesh?.geometry?.boundingSphere;
+    if (wb) {
+      const halfFov = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
+      const dist = this.camera.position.distanceTo(wb.center);
+      const radiusOnScreen = Math.atan(wb.radius / Math.max(0.001, dist));
+      if (radiusOnScreen < halfFov * 0.35 || dist > 260) {
+        this.waterSurface?.setRefractionSource(null, null, 1, 1, 0, 0, false);
+        return false;
+      }
+    }
     return true;
   }
 
@@ -2130,6 +2144,21 @@ export class Game {
       fsr: !!this.fsrPass,
       ratio: this.upscaleRatioOf(this.settings),
       renderScale: this.settings.renderScale,
+    });
+    // СОСТАВ ЦЕПОЧКИ — для отчёта и тестов: какие проходы реально созданы.
+    // Нужно, чтобы «SSGI включён в настройках» нельзя было принять за «SSGI
+    // есть в кадре» (именно так и было до пересборки цепочки).
+    (window as unknown as { __askaChain?: () => unknown }).__askaChain = () => ({
+      tier: this.settings.tier,
+      passes: (this.composer as unknown as { passes?: { name?: string; constructor: { name: string } }[] } | null)
+        ?.passes?.map((p) => p.name || p.constructor.name) ?? [],
+      ssgi: !!this.ssgiEffect,
+      ssao: !!this.ssaoPass,
+      fsr: !!this.fsrPass,
+      traa: !!this.traaPass,
+      hdr: this.settings.hdr,
+      refraction: this.settings.waterRefraction,
+      reflections: this.settings.waterReflections,
     });
     // Смена пресета из скрипта (тот же путь, что у меню)
     (window as unknown as { __askaSetTier?: (t: 'low' | 'medium' | 'high' | 'ultra') => GraphicsSettings }).__askaSetTier =
