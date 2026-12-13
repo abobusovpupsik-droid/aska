@@ -58,6 +58,19 @@ for (const { w, h } of SIZES) {
 
   await shot('main');
 
+  // Создание мира и список миров — самые плотные экраны, кегли там выросли.
+  for (const [label, name] of [['ИГРАТЬ', 'worlds'], ['СОЗДАТЬ МИР', 'create']]) {
+    await page.evaluate((t) => {
+      const b = [...document.querySelectorAll('.aska-btn')].find((x) => x.textContent.trim() === t);
+      b?.click();
+    }, label);
+    await delay(900);
+    await shot(name);
+    if (name === 'create') break;
+  }
+  await page.evaluate(() => window.__askaMenu?.open?.('main'));
+  await delay(600);
+
   // Настройки: клик по «НАСТРОЙКИ» на главном экране.
   await page.evaluate(() => {
     const b = [...document.querySelectorAll('.aska-btn')].find((x) => x.textContent.trim() === 'НАСТРОЙКИ');
@@ -73,6 +86,25 @@ for (const { w, h } of SIZES) {
   });
   await delay(500);
   await shot('settings-bottom');
+
+  // Пауза: она рисуется поверх кадра игры, поэтому проверяем её отдельно —
+  // именно здесь раньше «съезжали» кнопки после увеличения кеглей.
+  await page.goto(`${BASE}/?autostart=1&tier=low`, { waitUntil: 'domcontentloaded', timeout: 240000 });
+  for (let i = 0; i < 120; i++) {
+    if (await page.evaluate(() => typeof window.__askaMenu?.open === 'function')) break;
+    await delay(300);
+  }
+  await page.evaluate(() => {
+    window.__askaMenu?.open('pause');
+    document.getElementById('lock-overlay')?.classList.add('hidden');
+  });
+  await delay(1200);
+  await shot('pause');
+  await page.evaluate(() => {
+    window.__askaMenu?.open('settings');
+  });
+  await delay(900);
+  await shot('settings-pause');
 
   await page.close();
 }
