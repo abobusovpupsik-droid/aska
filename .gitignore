@@ -32,3 +32,13 @@ scripts/tmp/
 .DS_Store
 Thumbs.db
 *.swp
+
+# --- одноразовые отладочные скрипты (не часть продукта) ---
+scripts/probe*.mjs
+scripts/check-water*.mjs
+scripts/shot-water.mjs
+scripts/shot-forest.mjs
+scripts/shot-batch.mjs
+scripts/record-*.mjs
+scripts/encode-film.mjs
+scripts/gen-atlas-preview.mjs
