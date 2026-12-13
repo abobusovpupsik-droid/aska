@@ -68,7 +68,9 @@ const css = /* css */ `
   display: none; flex-direction: column;
   font-family: 'Handjet', ui-monospace, monospace;
   font-weight: 600;
-  font-size: 15px;
+  /* Handjet рисует глиф заметно ниже кегля: 15px читается как 8px.
+     Базовый размер задан с поправкой. */
+  font-size: 18px;
   color: #e8eef5; letter-spacing: 0.5px;
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(90,140,190,0.20), transparent 60%),
@@ -88,17 +90,29 @@ const css = /* css */ `
 .aska-menu__inner {
   position: relative; z-index: 1;
   flex: 1; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; padding: 24px; overflow-y: auto;
+  /* safe center: обычный center при содержимом выше контейнера
+     выталкивает верх НАРУЖУ и обрезает его — заголовок «Настройки графики»
+     уезжал за верхний край и до него было не доскроллить. */
+  justify-content: safe center; padding: 24px; overflow-y: auto;
 }
 .aska-title {
   font-family: 'PS2P', 'Handjet', monospace;
-  font-size: clamp(22px, 5vw, 52px); line-height: 1.1; margin: 0 0 6px;
+  font-size: clamp(25px, 5vw, 55px); line-height: 1.1; margin: 0 0 6px;
   color: #f2d97b; text-shadow: 4px 4px 0 #1b1206, 0 0 30px rgba(242,217,123,0.25);
   letter-spacing: 3px;
 }
-.aska-sub { font-family: 'PS2P', 'Handjet', monospace; color: #7f93a8; font-size: clamp(8px, 1.4vw, 11px); margin-bottom: 30px; letter-spacing: 4px; }
+.aska-sub { font-family: 'PS2P', 'Handjet', monospace; color: #7f93a8; font-size: clamp(14px, 1.4vw, 14px); margin-bottom: 30px; letter-spacing: 4px; }
 .aska-btns { display: flex; flex-direction: column; gap: 12px; width: min(420px, 88vw); }
 .aska-btns--wide { width: min(560px, 92vw); }
+/* Настройки: ряды прокручиваются, кнопки навигации всегда на виду */
+.aska-panel--tall {
+  display: flex; flex-direction: column;
+  max-height: calc(100vh - 48px); box-sizing: border-box;
+}
+.aska-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.aska-scroll::-webkit-scrollbar { width: 10px; }
+.aska-scroll::-webkit-scrollbar-thumb { background: #2b3746; }
+.aska-btns--sticky { position: sticky; bottom: 0; background: linear-gradient(180deg, transparent, rgba(12,17,23,0.98) 30%); padding-top: 10px; }
 /* Внутри панели кнопки идут во всю её ширину: иначе зелёная кнопка
    заканчивалась там, где начинались поля, и блок читался как лестница. */
 .aska-panel .aska-btns { width: 100%; }
@@ -107,7 +121,7 @@ const css = /* css */ `
 .aska-footer {
   position: absolute; left: 0; right: 0; bottom: 16px;
   display: flex; justify-content: center; align-items: baseline; gap: 4px;
-  font-size: clamp(9px, 1.2vw, 12px); color: #6f8399; letter-spacing: 1px;
+  font-size: clamp(14px, 1.2vw, 15px); color: #8ea3b8; letter-spacing: 1px;
   pointer-events: none;
 }
 .aska-footer__tier { color: #f2d97b; }
@@ -118,7 +132,7 @@ const css = /* css */ `
   /* Все кнопки одной ширины даже внутри flex-строки: иначе «СОЗДАТЬ И ИГРАТЬ»
      и «НАЗАД» выходили разной длины и блок выглядел ступенькой. */
   width: 100%; box-sizing: border-box;
-  font-family: inherit; font-size: clamp(10px, 1.6vw, 13px);
+  font-family: inherit; font-size: clamp(15px, 1.6vw, 17px);
   padding: 15px 18px; cursor: pointer; color: #eaf2fa;
   background: linear-gradient(180deg, #3b6f8f 0%, #2c5470 55%, #234460 100%);
   border: 2px solid #0b1118; border-radius: 0;
@@ -139,15 +153,19 @@ const css = /* css */ `
   border: 2px solid #2b3746; box-shadow: 0 0 0 2px #070a0e, 0 20px 60px rgba(0,0,0,0.6);
   padding: 22px 26px 26px;
 }
-.aska-panel h2 { font-size: clamp(12px, 2vw, 16px); color: #9fd4ff; margin: 0 0 18px; letter-spacing: 2px; }
+.aska-panel h2 { font-size: clamp(15px, 2vw, 19px); color: #9fd4ff; margin: 0 0 18px; letter-spacing: 2px; }
 .aska-row {
   display: flex; align-items: center; justify-content: space-between;
   gap: 14px; padding: 11px 0; border-bottom: 1px dashed rgba(120,150,180,0.18);
-  font-size: clamp(8px, 1.3vw, 11px);
+  font-size: clamp(14px, 1.3vw, 16px);
 }
 .aska-row:last-child { border-bottom: none; }
 .aska-row label { color: #b9c7d6; }
 .aska-row .val { color: #f2d97b; min-width: 74px; text-align: right; }
+/* Кнопки-сегменты настроек тоже не должны ужиматься до 7px */
+.aska-seg button { min-height: 34px; }
+/* Заголовки панелей не обрезаем: держим их в потоке с отступом */
+.aska-panel h2 { position: static; }
 input[type=range].aska-range {
   -webkit-appearance: none; width: 200px; height: 12px; background: #1b232c;
   border: 2px solid #0b1118; cursor: pointer;
@@ -158,7 +176,7 @@ input[type=range].aska-range::-webkit-slider-thumb {
 }
 .aska-seg { display: flex; gap: 6px; }
 .aska-seg button {
-  font-family: inherit; font-size: clamp(7px, 1.1vw, 10px); padding: 8px 12px; cursor: pointer;
+  font-family: inherit; font-size: clamp(13px, 1.1vw, 14px); padding: 8px 12px; cursor: pointer;
   background: #1a222b; color: #93a4b6; border: 2px solid #0b1118;
   box-shadow: inset 1px 1px 0 rgba(255,255,255,0.1);
 }
@@ -167,11 +185,11 @@ input[type=range].aska-range::-webkit-slider-thumb {
   display: grid; grid-template-columns: 120px 1fr; gap: 14px 18px;
   align-items: center;
 }
-.aska-label { color: #b9c7d6; font-size: clamp(9px, 1.3vw, 12px); }
+.aska-label { color: #c6d3e0; font-size: clamp(14px, 1.3vw, 16px); }
 .aska-field { display: flex; gap: 10px; align-items: stretch; min-width: 0; }
 .aska-field .aska-input { min-width: 0; }
 .aska-field--seed .aska-input { flex: 1 1 160px; }
-.aska-dice { width: auto; flex: 0 0 auto; padding: 12px 16px; font-size: clamp(9px, 1.2vw, 11px); }
+.aska-dice { width: auto; flex: 0 0 auto; padding: 12px 16px; font-size: clamp(14px, 1.2vw, 15px); }
 @media (max-width: 640px) {
   .aska-form { grid-template-columns: 1fr; gap: 6px 0; }
   .aska-label { margin-top: 8px; }
@@ -180,25 +198,28 @@ input[type=range].aska-range::-webkit-slider-thumb {
 .aska-world {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 13px 15px; background: #141b23; border: 2px solid #232f3c;
-  font-size: clamp(8px, 1.2vw, 11px);
+  font-size: clamp(14px, 1.2vw, 16px);
 }
 .aska-world:hover { border-color: #4f8f8f; }
 .aska-world__meta { color: #7f93a8; font-size: 0.85em; margin-top: 6px; }
 .aska-world__actions { display: flex; gap: 6px; flex-shrink: 0; z-index: 2; }
 .aska-world__actions button { padding: 8px 11px; }
 .aska-input {
-  font-family: inherit; font-size: clamp(8px, 1.3vw, 11px);
+  /* line-height: normal обрезал текст внутри поля (17 > 12) — поле ввода
+     выглядело «срезанным» и сверху, и снизу. */
+  line-height: 1.5;
+  font-family: inherit; font-size: clamp(14px, 1.3vw, 16px);
   background: #0b1016; color: #eaf2fa; border: 2px solid #2b3746; padding: 12px;
   width: 100%; box-sizing: border-box;
 }
-.aska-hint { color: #6f8399; font-size: clamp(7px, 1.1vw, 10px); line-height: 1.9; margin-top: 16px; }
+.aska-hint { color: #8ea3b8; font-size: clamp(14px, 1.1vw, 15px); line-height: 1.9; margin-top: 16px; }
 .aska-loadbar {
   width: min(560px, 86vw); height: 22px; background: #0b1016; border: 2px solid #2b3746;
   margin: 22px 0 10px; box-shadow: inset 0 0 0 2px #070a0e;
 }
 .aska-loadbar > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #4f8f46, #7fd07b); transition: width 0.2s; }
-.aska-loadtext { color: #9fd4ff; font-size: clamp(8px, 1.3vw, 11px); }
-.aska-tip { color: #6f8399; font-size: clamp(7px, 1.1vw, 10px); margin-top: 18px; text-align: center; line-height: 2; }
+.aska-loadtext { color: #9fd4ff; font-size: clamp(14px, 1.3vw, 16px); }
+.aska-tip { color: #8ea3b8; font-size: clamp(14px, 1.1vw, 15px); margin-top: 18px; text-align: center; line-height: 2; }
 .aska-close { position: absolute; top: 18px; right: 18px; }
 /* Пиксельная «иконка» блока для списка миров */
 .aska-blockicon { width: 34px; height: 34px; flex-shrink: 0; image-rendering: pixelated; border: 2px solid #0b1118; }
@@ -266,6 +287,9 @@ export class Menu {
 
   private clear(): void {
     this.inner.innerHTML = '';
+    // Сброс прокрутки: при переходе с длинного экрана (настройки) новый
+    // экран открывался уже прокрученным, и его заголовок был за кадром.
+    this.inner.scrollTop = 0;
     this.loadBar = null;
     this.loadText = null;
   }
@@ -542,8 +566,11 @@ export class Menu {
   // ---------------------------------------------------------------- настройки
   private renderSettings(): void {
     const s = this.cb.getSettings();
-    const panel = el('div', 'aska-panel');
+    const panel = el('div', 'aska-panel aska-panel--tall');
     panel.append(el('h2', undefined, 'НАСТРОЙКИ ГРАФИКИ'));
+    // Ряды — в прокручиваемой области: экран настроек длиннее любого
+    // разумного окна, а кнопка «НАЗАД» должна остаться доступной.
+    const scrollBox = el('div', 'aska-scroll');
 
     // --- пресет ---
     const tierRow = el('div', 'aska-row');
@@ -559,17 +586,17 @@ export class Menu {
       seg.append(b);
     });
     tierRow.append(seg);
-    panel.append(tierRow);
+    scrollBox.append(tierRow);
 
     // --- дальность ---
-    panel.append(
+    scrollBox.append(
       this.slider('Дальность прорисовки', s.renderDistance, 2, 10, 1, (v) => {
         this.cb.onSettingsChanged({ ...s, renderDistance: v });
       }, (v) => `${v} чанк.`),
     );
 
     // --- разрешение рендера ---
-    panel.append(
+    scrollBox.append(
       this.slider('Разрешение рендера', Math.round(s.renderScale * 100), 50, 100, 5, (v) => {
         this.cb.onSettingsChanged({ ...s, renderScale: v / 100 });
       }, (v) => `${v}%`),
@@ -588,25 +615,25 @@ export class Menu {
       giSeg.append(b);
     });
     giRow.append(giSeg);
-    panel.append(giRow);
+    scrollBox.append(giRow);
 
     // --- тумблеры ---
-    panel.append(this.toggle('Сглаживание (SMAA)', s.smaa, (v) => ({ ...s, smaa: v })));
-    panel.append(this.toggle('Отражения воды', s.waterReflections, (v) => ({ ...s, waterReflections: v })));
-    panel.append(this.toggle('Преломление воды', s.waterRefraction, (v) => ({ ...s, waterRefraction: v })));
-    panel.append(this.toggle('Облака', s.clouds, (v) => ({ ...s, clouds: v })));
-    panel.append(this.toggle('HDR-буферы', s.hdr, (v) => ({ ...s, hdr: v })));
-    panel.append(this.toggle('SSAO (контактные тени)', s.ssao, (v) => ({ ...s, ssao: v })));
+    scrollBox.append(this.toggle('Сглаживание (SMAA)', s.smaa, (v) => ({ ...s, smaa: v })));
+    scrollBox.append(this.toggle('Отражения воды', s.waterReflections, (v) => ({ ...s, waterReflections: v })));
+    scrollBox.append(this.toggle('Преломление воды', s.waterRefraction, (v) => ({ ...s, waterRefraction: v })));
+    scrollBox.append(this.toggle('Облака', s.clouds, (v) => ({ ...s, clouds: v })));
+    scrollBox.append(this.toggle('HDR-буферы', s.hdr, (v) => ({ ...s, hdr: v })));
+    scrollBox.append(this.toggle('SSAO (контактные тени)', s.ssao, (v) => ({ ...s, ssao: v })));
 
     // --- тени ---
-    panel.append(
+    scrollBox.append(
       this.slider('Разрешение теней', s.shadowMapSize, 1024, 4096, 1024, (v) => {
         this.cb.onSettingsChanged({ ...s, shadowMapSize: v as 1024 | 2048 | 4096 });
       }, (v) => `${v}px`),
     );
 
     // --- флора ---
-    panel.append(
+    scrollBox.append(
       this.slider('Плотность травы', Math.round(s.floraDensity * 100), 0, 100, 5, (v) => {
         this.cb.onSettingsChanged({ ...s, floraDensity: v / 100 });
       }, (v) => `${v}%`),
@@ -630,8 +657,8 @@ export class Menu {
       upSeg.append(b);
     });
     upRow.append(upSeg);
-    panel.append(upRow);
-    panel.append(
+    scrollBox.append(upRow);
+    scrollBox.append(
       el(
         'div',
         'aska-hint',
@@ -639,7 +666,12 @@ export class Menu {
       ),
     );
 
-    const btns = el('div', 'aska-btns');
+    // Настройки длиннее экрана: ряды живут в своей прокручиваемой области, а
+    // «НАЗАД» ЗАКРЕПЛЁН ВНИЗУ ПАНЕЛИ. Иначе на 800×600 кнопка выхода
+    // оказывалась за кадром, и до неё было не доскроллить (аудит ловил это
+    // как «за экраном: НАЗАД»).
+    panel.append(scrollBox);
+    const btns = el('div', 'aska-btns aska-btns--sticky');
     btns.style.marginTop = '18px';
     const back = el('button', 'aska-btn', 'НАЗАД');
     back.onclick = () => {

@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import net from 'node:net';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const OUT = process.env.MENU_OUT ?? 'screenshots/menu';
 mkdirSync(OUT, { recursive: true });
@@ -22,7 +22,11 @@ for (let i = 0; i < 80; i++) { try { if ((await fetch(BASE)).ok) break; } catch 
 
 const b = await chromium.launch({ headless: true,
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+// Меньшее окно = быстрее кадр в софтверном рендере (иначе page.screenshot
+// не успевает за таймаут). Размер задаётся через WIDTH/HEIGHT.
+const VW = Number(process.env.WIDTH) || 1280;
+const VH = Number(process.env.HEIGHT) || 720;
+const p = await b.newPage({ viewport: { width: VW, height: VH } });
 const errs = [];
 p.on('pageerror', (e) => errs.push('PE ' + String(e).slice(0, 200)));
 p.on('console', (m) => { if (m.type() === 'error') errs.push('CE ' + m.text().slice(0, 200)); });
@@ -68,7 +72,12 @@ for (let i = 0; i < 90; i++) {
 console.log('5 мир готов:', ok);
 await delay(1500);
 // Скриншот может не успеть под софтверным рендером — не валим тест
-await p.screenshot({ path: `${OUT}/5-game.png`, timeout: 180000 }).catch((e) => console.log('5 скрин пропущен:', String(e).slice(0, 60)));
+// Кадр самой игры здесь НЕ снимаем: живой rAF + софтверный SwiftShader дают
+// кадр по ~200 мс, page.screenshot не дожидается «стабильного кадра» и висит
+// до таймаута (а на 1280x720 рендерер вообще падал по памяти). Игровые кадры
+// снимает scripts/qa.mjs — там рендер идёт через __askaPump по кадрам, а не
+// живым циклом, и берётся ровно нужный кадр.
+console.log('5 кадр игры пропущен намеренно (см. scripts/qa.mjs)');
 
 const stats = await p.evaluate(() => document.getElementById('stats')?.textContent ?? '');
 console.log('stats:', stats.slice(0, 120));
