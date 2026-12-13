@@ -9,6 +9,7 @@ import { FrameProfiler, formatStats, type FrameStats } from './FrameProfiler';
 import { FsrEasuEffect, FsrRcasEffect } from './FsrUpscaler';
 import type { SaveData } from '../game/SaveCode';
 import { PlayerController } from './PlayerController';
+import { InputRouter } from './InputRouter';
 import { runMesherTests } from '../world/mesherValidation';
 import { runTerrainTests } from '../world/terrainValidation';
 import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
@@ -99,6 +100,51 @@ function patchCutoutIntoPass(pass: unknown): void {
   };
 }
 
+/**
+ * ИСКЛЮЧИТЬ ФЛОРУ ИЗ СЛУЖЕБНЫХ ПРОХОДОВ.
+ *
+ * Зачем: флора — инстансные скрещённые квады с discard. В основном проходе она
+ * обязана писать глубину (иначе сквозь листву видно то, что за ней), но в
+ * служебных перерисовках она приносит только вред:
+ *   • VelocityDepthNormal и MRT-проход SSGI перекладывают сцену своими
+ *     материалами, и у инстансных квадов там нет согласованных нормалей —
+ *     GI получал глубину без нормалей и выдавал чёрно-белую кашу (именно
+ *     поэтому когда-то отключили depthWrite у флоры, разменяв мерцание
+ *     листвы на корректный GI);
+ *   • это ещё и целая перерисовка сотен инстансов в каждом служебном проходе.
+ *
+ * Лечение: на время служебного прохода группа флоры прячется целиком. Земля
+ * под травой там всё равно есть, поэтому SSGI видит плоскость грунта — ровно
+ * как до появления флоры. В основном проходе группа снова видима.
+ */
+function excludeFloraFromServicePasses(pass: unknown, floraGroup: THREE.Object3D | null): void {
+  if (!floraGroup) return;
+  const p = pass as {
+    setVelocityDepthNormalMaterialInScene?: () => void;
+    unsetVelocityDepthNormalMaterialInScene?: () => void;
+    setMRTMaterialInScene?: () => void;
+    unsetMRTMaterialInScene?: () => void;
+  };
+  if (p.setVelocityDepthNormalMaterialInScene) {
+    const original = p.setVelocityDepthNormalMaterialInScene.bind(p);
+    p.setVelocityDepthNormalMaterialInScene = function patched(): void {
+      const wasVisible = floraGroup.visible;
+      floraGroup.visible = false;
+      original();
+      floraGroup.visible = wasVisible;
+    };
+  }
+  if (p.setMRTMaterialInScene) {
+    const original = p.setMRTMaterialInScene.bind(p);
+    p.setMRTMaterialInScene = function patched(): void {
+      const wasVisible = floraGroup.visible;
+      floraGroup.visible = false;
+      original();
+      floraGroup.visible = wasVisible;
+    };
+  }
+}
+
 export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -109,7 +155,14 @@ export class Game {
   private flora: FloraLayer | null = null;
   private terrain: TerrainGenerator;
   player!: PlayerController;
-  private inventoryScreen: InventoryScreen;
+  /**
+   * Маршрутизатор ввода (Esc/Pointer Lock). Ставится извне (main.ts), потому
+   * что именно он знает про меню. Game не открывает паузу сам — он только
+   * сообщает роутеру, что произошло.
+   */
+  inputRouter: InputRouter | null = null;
+  /** Публично: роутеру ввода нужно знать, открыт ли инвентарь */
+  inventoryScreen!: InventoryScreen;
   private drops: DropManager;
   private crack: CrackOverlay;
   private inventoryOpen = false;
@@ -609,6 +662,10 @@ export class Game {
         this.overlay.classList.remove('hidden');
       }
       this.cancelBreak();
+      // Роутер ввода должен знать, что инвентарь открылся/закрылся, иначе
+      // следующий Esc «съест» нажатие (было: Esc в инвентаре закрывал его,
+      // а пауза требовала второго нажатия).
+      this.inputRouter?.noteInventoryChange(open);
     };
     this.drops = new DropManager();
     this.scene.add(this.drops.group);
@@ -644,16 +701,20 @@ export class Game {
     this.overlay.addEventListener('click', () => this.player.lock());
     this.player.controls.addEventListener('lock', () => this.overlay.classList.add('hidden'));
     this.player.controls.addEventListener('unlock', () => {
-      // Оверлей «Кликни, чтобы играть» не показываем, пока открыт инвентарь
+      // Оверлей-подсказка нужна только в отладочных режимах (без меню).
+      // В обычной игре потерю lock обрабатывает InputRouter: он открывает
+      // паузу, и оверлей поверх меню выглядел бы мусором.
+      if (this.inputRouter) return;
       if (!this.inventoryOpen) this.overlay.classList.remove('hidden');
     });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyE') {
         e.preventDefault();
         this.inventoryScreen.toggle();
-      } else if (e.code === 'Escape' && this.inventoryScreen.isOpen) {
-        this.inventoryScreen.close();
       }
+      // Esc здесь НЕ обрабатываем: этим занимается единый InputRouter
+      // (src/engine/InputRouter.ts). Раньше тут был второй обработчик, и
+      // порядок срабатывания с main.ts решал, откроется пауза или нет.
     });
 
     // --- Редактирование: ЛКМ — сломать, ПКМ — поставить выбранный блок ---
@@ -1181,6 +1242,10 @@ export class Game {
     if (ssgiWanted || traaWanted) {
       velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
       patchCutoutIntoPass(velocityDepthNormalPass);
+      // Флора не участвует в перерисовке служебных буферов (см. комментарий
+      // у функции): иначе у SSGI нет согласованных нормалей, а листва,
+      // чтобы не мерцать, вынуждена не писать глубину в основном проходе.
+      excludeFloraFromServicePasses(velocityDepthNormalPass, this.flora?.group ?? null);
       (velocityDepthNormalPass as unknown as { name?: string }).name = 'velocity';
       this.composer.addPass(velocityDepthNormalPass);
     }
@@ -1224,6 +1289,9 @@ export class Game {
       // но следующий update() отменяет его — useDirectLight никогда не выставляется,
       // и SSGI выдаёт только GI (террейн чёрный). Выставляем define явно.
       (this.ssgiEffect as any).updateUsingRenderPass?.();
+      // Внутри SSGI-пасса сцена перерисовывается MRT-материалами — флору туда
+      // тоже не пускаем, по той же причине.
+      excludeFloraFromServicePasses(this.ssgiEffect as unknown, this.flora?.group ?? null);
       this.composer.addPass(new EffectPass(this.camera, this.ssgiEffect));
     }
 

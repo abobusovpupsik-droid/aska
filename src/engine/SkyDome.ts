@@ -19,10 +19,18 @@ import type { WindUniforms } from './wind';
  * модели при θ_s → 90° (усиление e^{D·γ}). Если нужно прижечь сильнее —
  * крутить T (мутность) и экспозицию в LightingConfig.
  */
+/**
+ * Во сколько раз часы облаков медленнее игровых. Подобрано так, чтобы при
+ * базовой скорости ветра полный проход тучи занимал 4–6 минут.
+ */
+const CLOUD_TIME_SCALE = 0.06;
+
 export class SkyDome {
   readonly mesh: THREE.Mesh;
   private uniforms: Record<string, THREE.IUniform>;
   private windUniforms: WindUniforms | null;
+  /** Прошлое значение игрового времени — для дельты часов облаков */
+  private lastTime = 0;
 
   constructor(lightingUniforms: {
     uSunDir: { value: THREE.Vector3 };
@@ -61,6 +69,11 @@ export class SkyDome {
       uCloudBase: { value: 420 },
       uCloudTop: { value: 980 },
       uCloudSpeed: { value: 0.9 },
+      // Отдельные часы облаков. Раньше uCloudTime был равен общему elapsed, и
+      // при uCloudScale = 0.0016 (метры → UV) туча проходила экран за секунды:
+      // «Made in Heaven». Теперь время облаков идёт медленнее в CLOUD_TIME_SCALE
+      // раз, а скорость ветра добавляет вариацию поверх этого базового хода.
+      uCloudClock: { value: 0 },
       uCloudWind: { value: new THREE.Vector2(0.82, 0.57) },
       uCloudTime: { value: 0 },
       uCloudSteps: { value: 10 },
@@ -221,10 +234,19 @@ export class SkyDome {
     this.mesh.position.copy(cameraPosition);
     this.uniforms.uTime.value = time;
     // Облака дрейфуют тем быстрее, чем сильнее ветер — тот же WindState.
-    this.uniforms.uCloudTime.value = time;
+    // Свои часы: копим приращение, а не берём абсолютное elapsed — иначе при
+    // смене скорости облака «прыгают» на накопленную разницу.
+    const prevTime = this.lastTime;
+    this.lastTime = time;
+    const dt = prevTime > 0 && time >= prevTime ? time - prevTime : 0;
+    const clock = (this.uniforms.uCloudClock.value as number) + dt * CLOUD_TIME_SCALE;
+    this.uniforms.uCloudClock.value = clock;
+    this.uniforms.uCloudTime.value = clock;
     if (this.windUniforms) {
       const w = this.windUniforms.uWindStrength.value;
-      this.uniforms.uCloudSpeed.value = 0.35 + w * 0.75;
+      // Скорость подобрана по кадру: полный проход типичной тучи — 4–6 минут
+      // (как в Valheim), а не секунды. Ветер её только слегка разгоняет.
+      this.uniforms.uCloudSpeed.value = 0.55 + w * 0.45;
       const d = this.windUniforms.uWindDir.value;
       (this.uniforms.uCloudWind.value as THREE.Vector2).set(d.x, d.y);
     }

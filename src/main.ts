@@ -13,6 +13,7 @@
  */
 
 import { Game } from './engine/Game';
+import { InputRouter } from './engine/InputRouter';
 import { Menu, type WorldEntry } from './game/Menu';
 import { loadSettings } from './game/Settings';
 import {
@@ -33,6 +34,13 @@ let game: Game | null = null;
 let currentWorld: WorldEntry | null = null;
 let autosaveTimer: number | null = null;
 
+/**
+ * Ссылка на роутер ввода. Нужна потому, что ensureGame объявлен раньше
+ * (и используется колбэками меню), а роутер создаётся позже — уже с доступом
+ * к menu и setGameUiVisible.
+ */
+const inputRouterRef: { current: InputRouter | null } = { current: null };
+
 /** Заглушить игровые оверлеи, пока открыто меню */
 function setGameUiVisible(visible: boolean): void {
   for (const id of ['crosshair', 'hud', 'break-progress']) {
@@ -46,6 +54,9 @@ function setGameUiVisible(visible: boolean): void {
 function ensureGame(): Game {
   if (!game) {
     game = new Game(container);
+    // Роутер создаётся ниже, но на момент вызова он уже инициализирован:
+    // ensureGame вызывается только из обработчиков меню и отложенных колбэков.
+    game.inputRouter = inputRouterRef.current;
     game.start();
   }
   return game;
@@ -116,6 +127,8 @@ const menu = new Menu({
 
     menu.showLoading(saveData ? 'Загружаем мир' : 'Создаём мир');
     setGameUiVisible(false);
+    // Пока идёт загрузка, Esc игнорируется (иначе пауза поверх прогресса).
+    inputRouterRef.current?.beginLoading();
 
     // Даём браузеру отрисовать экран загрузки до тяжёлой работы
     await new Promise((r) => setTimeout(r, 50));
@@ -138,15 +151,18 @@ const menu = new Menu({
       : null;
     if (currentWorld) menu.setCurrentWorld(currentWorld);
 
-    menu.close();
-    setGameUiVisible(true);
     startAutosave(g, () => currentWorld?.id ?? null);
+    // Единый переход в игру: закрывает меню, показывает HUD и ставит
+    // pointer lock через rAF (Chrome не даёт брать lock из обработчика клика,
+    // если перед этим был exitPointerLock).
+    inputRouterRef.current?.startPlaying();
   },
 
   onResume: () => {
-    menu.close();
-    setGameUiVisible(true);
-    game?.player.lock();
+    // Тот же путь, что и Esc в паузе: иначе после «Продолжить» из меню
+    // pointer lock иногда не возвращался (кнопка не считается жестом для
+    // отложенного запроса, а прямой запрос отклонялся).
+    inputRouterRef.current?.startPlaying();
   },
 
   onQuit: () => {
@@ -158,22 +174,34 @@ const menu = new Menu({
     }
     if (autosaveTimer !== null) window.clearInterval(autosaveTimer);
     autosaveTimer = null;
+    inputRouterRef.current?.toMenu();
     menu.open('main');
     setGameUiVisible(false);
   },
 });
 
-// ---- Esc: пауза. В отладочных режимах Esc не перехватываем ----
-window.addEventListener('keydown', (e) => {
-  if (headlessMode || !game) return;
-  if (e.code === 'Escape' && !menu.isOpen) {
-    // Не открываем паузу, пока открыт инвентарь
-    if (document.pointerLockElement) document.exitPointerLock();
-    e.preventDefault();
-    menu.open('pause');
-    setGameUiVisible(false);
-  }
+/**
+ * ЕДИНЫЙ АВТОМАТ ВВОДА вместо отдельного обработчика Esc.
+ *
+ * Здесь раньше жил собственный keydown на Escape, а второй такой же был внутри
+ * Game (закрывал инвентарь). Из-за двух слушателей Esc «иногда» не открывал
+ * паузу, а иногда требовал второго нажатия. Теперь одно место решает, что
+ * значит Esc в каждом состоянии, и само управляет pointer lock.
+ */
+const inputRouter = new InputRouter({
+  hasGame: () => game !== null,
+  lock: () => game?.player.lock(),
+  inventoryOpen: () => game?.inventoryScreen.isOpen ?? false,
+  closeInventory: () => game?.inventoryScreen.close(),
+  menuOpen: () => menu.isOpen,
+  openMenu: (screen) => menu.open(screen),
+  closeMenu: () => menu.close(),
+  setGameUiVisible,
+  disabled: () => headlessMode,
 });
+inputRouterRef.current = inputRouter;
+// Game узнаёт о роутере: инвентарь сообщает ему о своих переходах, а оверлей
+// «кликни, чтобы играть» в обычной игре больше не нужен.
 
 // Оверлей «кликни, чтобы играть» остаётся внутри игры: он появляется только
 // когда игрок теряет pointer lock, а это нормальное состояние после загрузки.
@@ -188,5 +216,22 @@ if (headlessMode) {
   menu.open('main');
 }
 
-// Экспорт для отладки из консоли
-(window as unknown as { __askaMenu?: Menu }).__askaMenu = menu;
+// Экспорт для отладки из консоли и автотестов (scripts/esc-test.mjs)
+const dbg = window as unknown as {
+  __askaMenu?: Menu;
+  __askaInput?: () => string;
+  __askaGameRef?: () => Game | null;
+  __askaForcePlay?: () => void;
+  __askaInventory?: () => Game['inventoryScreen'];
+};
+dbg.__askaMenu = menu;
+dbg.__askaInput = () => inputRouter.current;
+(window as unknown as { __askaInputLog?: () => string[] }).__askaInputLog = () => inputRouter.log;
+dbg.__askaGameRef = () => game;
+dbg.__askaInventory = () => ensureGame().inventoryScreen;
+// Программный вход в игру без мыши: headless-браузер не может взять
+// pointer lock, а проверять переходы автомата надо.
+dbg.__askaForcePlay = () => {
+  ensureGame();
+  inputRouter.startPlaying();
+};
