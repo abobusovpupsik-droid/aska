@@ -27,7 +27,11 @@ const errs = [];
 p.on('pageerror', (e) => errs.push('PE ' + String(e).slice(0, 200)));
 p.on('console', (m) => { if (m.type() === 'error') errs.push('CE ' + m.text().slice(0, 200)); });
 
-await p.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 240000 });
+// ?tier= — пресет для проверки. SwiftShader (софтверный рендер) на medium
+// упирается в ~120 мс/кадр, и page.screenshot таймаутит; меню и раскладку
+// это не затрагивает, поэтому аудит UI идёт на low, а игровые кадры — отдельно.
+const TIER = process.env.TIER || 'low';
+await p.goto(`${BASE}/?tier=${TIER}`, { waitUntil: 'domcontentloaded', timeout: 240000 });
 await delay(2500);
 await p.screenshot({ path: `${OUT}/1-main.png`, timeout: 120000 });
 console.log('1 главное меню');
@@ -64,7 +68,7 @@ for (let i = 0; i < 90; i++) {
 console.log('5 мир готов:', ok);
 await delay(1500);
 // Скриншот может не успеть под софтверным рендером — не валим тест
-await p.screenshot({ path: `${OUT}/5-game.png`, timeout: 60000 }).catch((e) => console.log('5 скрин пропущен:', String(e).slice(0, 60)));
+await p.screenshot({ path: `${OUT}/5-game.png`, timeout: 180000 }).catch((e) => console.log('5 скрин пропущен:', String(e).slice(0, 60)));
 
 const stats = await p.evaluate(() => document.getElementById('stats')?.textContent ?? '');
 console.log('stats:', stats.slice(0, 120));
@@ -75,7 +79,7 @@ await p.evaluate(() => {
   if (m) m.open('pause');
 });
 await delay(900);
-await p.screenshot({ path: `${OUT}/6-pause.png`, timeout: 120000 });
+await p.screenshot({ path: `${OUT}/6-pause.png`, timeout: 180000 });
 console.log('6 пауза');
 
 // Настройки
@@ -85,7 +89,7 @@ await p.evaluate(() => {
   b?.click();
 });
 await delay(900);
-await p.screenshot({ path: `${OUT}/7-settings.png`, timeout: 120000 });
+await p.screenshot({ path: `${OUT}/7-settings.png`, timeout: 180000 });
 console.log('7 настройки');
 
 // соскроллить настройки — второй скриншот

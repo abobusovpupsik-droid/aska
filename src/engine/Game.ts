@@ -561,196 +561,8 @@ export class Game {
     // --- Постобработка (high): линейный HDR → SSGI → SSAO → TRAA → экспозиция/ACES ---
     // Рендерер не тон-мепит (NoToneMapping): ToneMappingEffect делает ACES в конце цепочки.
     // Velocity/Normal проходы нужны SSGI (лучи + темпоральный репроекшн), SSAO и TRAA.
-    if (lightMode === 'high') {
-      // ?hdr=0 — буферы композера в 8 бит вместо half-float: вдвое меньше
-      // видеопамяти, но тон-маппинг работает на уже обрезанных значениях
-      // (солнце и блики на воде получают клиппинг). Аварийный режим для
-      // 2 ГБ VRAM; по умолчанию HDR включён — от него зависит вся
-      // световая картинка.
-      const hdrOn = this.settings.hdr && new URLSearchParams(window.location.search).get('hdr') !== '0';
-      this.composer = new EffectComposer(this.renderer, {
-        frameBufferType: hdrOn ? THREE.HalfFloatType : THREE.UnsignedByteType, // линейный HDR
-        // MSAA вместо temporal-сглаживания. Замер ВЧ-шума кадра:
-        //   вода 3.00 с TRAA → 2.26 без TRAA (при полностью выключенных
-        //   эффектах — 1.82). TRAA джиттерит субпиксельно и копит кадры по
-        //   velocity, а у moving-воды и листвы репроекция ошибается — джиттер
-        //   не сходится и превращается в «соль с перцем» на статичной картинке.
-        // MSAA 4× шумит нулём, потому что это пространственное сглаживание
-        // краёв, а не накопление. Цена — память на буферы, не FPS.
-        // ?msaa=0|2|4|8 — переопределение (на записи 720p в SwiftShader
-        // MSAA 4× упирается в память и роняет скорость в 15 раз).
-        multisampling: (() => {
-          const q = Number(new URLSearchParams(window.location.search).get('msaa'));
-          // ДЕФОЛТ БЕЗ MSAA. Целевая машина — GTX 1050 с 2 ГБ видеопамяти.
-          // Композер держит 2 half-float буфера в R11G11B10/RGBA16F плюс
-          // буферы эффектов; MSAA 2×…4× умножает это на число сэмплов и на
-          // 2 ГБ легко упирается в лимит (браузер начинает терять контекст).
-          // Включается флагом: ?msaa=2 (средние) / ?msaa=4 (сильные GPU).
-          // Лесенку убирает SMAA в конце цепочки (см. ниже) — он есть всегда,
-          // пока не передан ?aa=off.
-          // MSAA по умолчанию 0: на 2 ГБ VRAM это риск, а лесенку убирает
-          // SMAA в конце цепочки. ?msaa=2|4 — для сильных GPU.
-          return Number.isFinite(q) && q >= 0 ? q : 0;
-        })(),
-      });
-      // --- СКОЛЬКО РАЗ СЦЕНА РИСУЕТСЯ ЗА КАДР ---
-      // VelocityDepthNormalPass и NormalPass — это ПОЛНЫЕ перерисовки сцены
-      // своими материалами (свой шейдер на каждый объект). Замер профайлера
-      // при 960×540: fx:velocityDepthNormalPass 3.90 мс (12% бюджета),
-      // fx:NormalPass 1.83 мс (6%). На LOW нет ни SSGI, ни SSAO, ни TRAA —
-      // эти проходы были мёртвым грузом, сцена рисовалась 3 раза вместо одного.
-      // Теперь создаём их только когда они реально кому-то нужны.
-      const ssgiParamEarly = (new URLSearchParams(window.location.search).get('ssgi') ?? '').toLowerCase();
-      const ssgiRuntimeOffEarly = ssgiParamEarly === '0' || ssgiParamEarly === 'off' || ssgiParamEarly === 'false';
-      const ssgiWanted = this.settings.ssgi !== 'off' && !ssgiRuntimeOffEarly;
-      const ssaoParamEarly = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
-      const ssaoWanted = this.settings.ssao && LIGHTING.ssao.enabled && ssaoParamEarly === '';
-      const traaParamEarly = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
-      const traaWanted = traaParamEarly === 'on' || traaParamEarly === '1';
-
-      let velocityDepthNormalPass: VelocityDepthNormalPass | null = null;
-      if (ssgiWanted || traaWanted) {
-        velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
-        patchCutoutIntoPass(velocityDepthNormalPass);
-        (velocityDepthNormalPass as unknown as { name?: string }).name = 'velocity';
-        this.composer.addPass(velocityDepthNormalPass);
-      }
-      const renderPass = new RenderPass(this.scene, this.camera);
-      renderPass.name = 'main';
-      this.composer.addPass(renderPass);
-
-      // SSGI (realism-effects поверх postprocessing): диффузный отскок, half-res + temporal SVGF
-      // ?ssgi=0 — диагностический выключатель (и запасной путь на слабом GPU)
-      // Пресет по устройству: ?ssgi=off|low|medium|high или автоопределение.
-      // Свойства честности (dayGate/dayFloor/maxGiRatio) берём из LIGHTING.ssgi —
-      // они одинаковы на всех пресетах: честность не должна зависеть от железа.
-      // SSGI: приоритет — URL (?ssgi=...), затем настройки графики.
-      // Настройки содержат 'off' для LOW — именно это даёт 30+ fps на 1050.
-      const ssgiFromSettings = this.settings.ssgi;
-      const ssgiQuery = new URLSearchParams(window.location.search).get('ssgi');
-      const preset = ssgiQuery
-        ? resolveSsgiPreset(window.location.search)
-        : resolveSsgiPreset(`ssgi=${ssgiFromSettings}`);
-      this.ssgiPresetNote = preset.note + ' · ' + preset.reason;
-      // Рантайм-выключатель (?ssgi=0/off): нужен для изоляции шума без
-      // перезагрузки страницы.
-      const ssgiParam = (new URLSearchParams(window.location.search).get('ssgi') ?? '').toLowerCase();
-      const ssgiRuntimeOff = ssgiParam === '0' || ssgiParam === 'off' || ssgiParam === 'false';
-      if (preset.enabled && !ssgiRuntimeOff) {
-        const h = LIGHTING.ssgi as unknown as {
-          dayGate: number;
-          dayFloor: number;
-          maxGiRatio: number;
-        };
-        this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass!, {
-          ...preset.options,
-          dayGate: h.dayGate,
-          dayFloor: h.dayFloor,
-          maxGiRatio: h.maxGiRatio,
-          // sunRef: опорная интенсивность солнца в полдень — SSGI по ней считает
-          // долю дневного света (ночью отскок гаснет, а не светится)
-          sunRef: { value: LIGHTING.sun.intensity },
-        } as never);
-        // realism-effects ожидает переключения isUsingRenderPass через свой rAF,
-        // но следующий update() отменяет его — useDirectLight никогда не выставляется,
-        // и SSGI выдаёт только GI (террейн чёрный). Выставляем define явно.
-        (this.ssgiEffect as any).updateUsingRenderPass?.();
-        this.composer.addPass(new EffectPass(this.camera, this.ssgiEffect));
-      }
-
-      // SSAO (postprocessing SSAOEffect): half-res + depth-aware upsample; нормали от NormalPass
-      // NormalPass нужен ТОЛЬКО SSAO. Нет SSAO — нет перерисовки сцены ради
-      // нормалей. Если SSAO когда-нибудь включат на лету, композер
-      // пересобирается (см. applySettings).
-      const normalPass = ssaoWanted
-        ? new NormalPass(this.scene, this.camera, { resolutionScale: LIGHTING.ssao.resolutionScale })
-        : null;
-      // ВОДА НЕ УЧАСТВУЕТ В NORMAL-PASS.
-      // NormalPass перерисовывает сцену ради нормалей и глубины. У живой
-      // поверхности воды — свой ShaderMaterial без атрибута normal, поэтому в
-      // буфер нормалей попадает мусор, а SSAO по нему рисует тёмные крапины
-      // ПРЯМО НА ВОДЕ (замер: ВЧ-шум на воде 3.20 с SSAO против 1.73 без него).
-      // Вода прозрачная и в AO не нуждается вовсе — прячем её на время пасса.
-      if (normalPass) {
-      const origNormalRender = normalPass.render.bind(normalPass);
-      normalPass.render = ((...args: Parameters<typeof origNormalRender>) => {
-        const mirrors = this.waterSurface?.mesh;
-        const mirrorVisible = mirrors ? mirrors.visible : false;
-        if (mirrors) mirrors.visible = false;
-        this.world.setFluidVisible(false);
-        origNormalRender(...args);
-        if (mirrors) mirrors.visible = mirrorVisible;
-        this.world.setFluidVisible(true);
-      }) as typeof normalPass.render;
-      this.composer.addPass(normalPass);
-      }
-      const { resolutionScale: _rs, ...ssaoOptions } = LIGHTING.ssao;
-      // ?ssao=off — отладка: SSAO считается по глубине сцены и накладывается
-      // поверх воды, поэтому его шум виден на поверхности, хотя к воде
-      // отношения не имеет.
-      // SSAO по умолчанию ВЫКЛЮЧЕН (см. LIGHTING.ssao.enabled): без денойза
-      // он рисует мелкий крап на воде и листве. ?ssao=on — принудительно вкл.
-      const ssaoQ = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
-      const ssaoOn =
-        ssaoQ === 'on' || ssaoQ === '1' ||
-        (this.settings.ssao && LIGHTING.ssao.enabled && ssaoQ !== 'off' && ssaoQ !== '0');
-      if (ssaoOn) {
-        const ssaoEffect = new SSAOEffect(this.camera, normalPass!.texture, ssaoOptions);
-        this.ssaoPass = new EffectPass(this.camera, ssaoEffect);
-        this.composer.addPass(this.ssaoPass);
-      }
-
-      // TRAA (realism-effects): темпоральное AA в линейном HDR — subpixel джиттер +
-      // репроекция по velocity (пасс уже есть для SSGI). Лестницы на горизонте уходят,
-      // в отличие от spatial-сглаживания (FXAA убран — мылил и дублировал TRAA).
-      // ?traa=off — для отладки: на неподвижной воде TRAA копит джиттер и
-      // даёт характерное «зерно»; нужно уметь выключить и сравнить.
-      // TRAA по умолчанию ВЫКЛЮЧЕН: см. комментарий у multisampling выше.
-      // ?traa=on — включить обратно (для сравнения/будущих пресетов).
-      const traaQ = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
-      const traaOn = traaQ === 'on' || traaQ === '1';
-      if (traaOn && velocityDepthNormalPass) {
-        this.traaPass = new EffectPass(this.camera, new TRAAEffect(
-          this.scene,
-          this.camera,
-          velocityDepthNormalPass,
-        ));
-        this.composer.addPass(this.traaPass);
-      }
-
-      // Экспозиция (линейный HDR) → колор-грейдинг (stylized Minecraft) → AGX
-      // (AGX держит солнце без белого блэкаута; грейдинг возвращает сочность:
-      // тёплый WB, vibrance, холодные тени — до тон-маппинга, в линейном HDR)
-      const exposureEffect = new ExposureEffect(LIGHTING.tone.exposure);
-      const wb = whiteBalanceFromKelvin(LIGHTING.grading.temperatureK);
-      const gradingEffect = new ColorGradingEffect({
-        whiteBalance: wb,
-        vibrance: LIGHTING.grading.vibrance,
-        saturation: LIGHTING.grading.saturation,
-        contrast: LIGHTING.grading.contrast,
-        pivot: LIGHTING.grading.pivot,
-        shadowTint: [
-          ((LIGHTING.grading.shadowTint >> 16) & 255) / 255,
-          ((LIGHTING.grading.shadowTint >> 8) & 255) / 255,
-          (LIGHTING.grading.shadowTint & 255) / 255,
-        ],
-        shadowRange: LIGHTING.grading.shadowRange,
-        shadowStrength: LIGHTING.grading.shadowStrength,
-      });
-      const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-      this.composer.addPass(new EffectPass(this.camera, exposureEffect, gradingEffect, toneMappingEffect));
-
-      // СГЛАЖИВАНИЕ КРАЁВ В КОНЦЕ ЦЕПОЧКИ.
-      // TRAA выключен (он давал зерно), MSAA по умолчанию 0 (память на 2 ГБ
-      // VRAM) — значит без этого прохода блоки остаются с лесенкой. SMAA
-      // работает по LDR-кадру после тон-маппинга, стоит доли миллисекунды и
-      // памяти почти не тратит (две lookup-текстуры). ?aa=off — выключить.
-      const aaQ = (new URLSearchParams(window.location.search).get('aa') ?? '').toLowerCase();
-      if (this.settings.smaa && aaQ !== 'off' && aaQ !== '0') {
-        const smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
-        this.composer.addPass(new EffectPass(this.camera, smaa));
-      }
-    }
+    // Постобработка: собирается по текущим настройкам (см. buildComposer)
+    this.buildComposer();
 
     // Первичная раскладка: размер буфера сцены зависит от пресета и
     // апскейлера, поэтому считаем её после сборки композера.
@@ -948,8 +760,18 @@ export class Game {
     }
 
     // --- эффекты постобработки ---
-    this.setEffectEnabled('ssgi', next.ssgi !== 'off');
-    this.setEffectEnabled('ssao', next.ssao);
+    // СОСТАВ ЦЕПОЧКИ ЗАВИСИТ ОТ ПРЕСЕТА: SSGI ≠ 'off' требует velocity-прохода,
+    // SSAO — normal-прохода. Включить «на лету» проход, которого нет в
+    // композере, невозможно, поэтому при смене пресета цепочка
+    // пересобирается целиком (кэш шейдеров у three делает это дешёвым после
+    // первого раза). Иначе настройка «SSGI: ВКЛ» в меню ничего не меняла —
+    // ровно на это и указывал аудит.
+    if (prev.tier !== next.tier || prev.ssgi !== next.ssgi || prev.ssao !== next.ssao) {
+      this.buildComposer();
+    } else {
+      this.setEffectEnabled('ssgi', next.ssgi !== 'off');
+      this.setEffectEnabled('ssao', next.ssao);
+    }
     this.setEffectEnabled('traa', false);
     this.setEffectEnabled('smaa', next.smaa);
 
@@ -1279,6 +1101,225 @@ export class Game {
   /** Имя мира (для сохранения) */
   setWorldName(name: string): void {
     this.worldName = name;
+  }
+
+  /**
+   * Освободить предыдущую цепочку: буферы, проходы, текстуры. Без этого
+   * пересборка пресета текла бы видеопамятью (на 2 ГБ это фатально).
+   */
+  private disposeComposer(): void {
+    this.fsrPass = null;
+    this.ssaoPass = null;
+    this.traaPass = null;
+    this.ssgiEffect = null;
+    if (!this.composer) return;
+    for (const pass of this.composer.passes) pass.dispose?.();
+    this.composer.dispose();
+    this.composer = null;
+    this.sceneRT?.dispose();
+    this.sceneRT = null;
+  }
+
+  /**
+   * СБОРКА ЦЕПОЧКИ ПОСТОБРАБОТКИ по текущим настройкам.
+   *
+   * Вынесено из конструктора, потому что состав цепочки зависит от пресета:
+   * SSGI требует velocity/normal, SSAO — normal, FSR — своего буфера. Раньше
+   * цепочка собиралась один раз при старте мира, и смена пресета из паузы
+   * включала SSGI в настройках, но в кадре его не было (проход не создан) —
+   * настройка врала. Теперь applySettings пересобирает цепочку.
+   */
+  private buildComposer(): void {
+    this.disposeComposer();
+    // ?hdr=0 — буферы композера в 8 бит вместо half-float: вдвое меньше
+    // видеопамяти, но тон-маппинг работает на уже обрезанных значениях
+    // (солнце и блики на воде получают клиппинг). Аварийный режим для
+    // 2 ГБ VRAM; по умолчанию HDR включён — от него зависит вся
+    // световая картинка.
+    const hdrOn = this.settings.hdr && new URLSearchParams(window.location.search).get('hdr') !== '0';
+    this.composer = new EffectComposer(this.renderer, {
+      frameBufferType: hdrOn ? THREE.HalfFloatType : THREE.UnsignedByteType, // линейный HDR
+      // MSAA вместо temporal-сглаживания. Замер ВЧ-шума кадра:
+      //   вода 3.00 с TRAA → 2.26 без TRAA (при полностью выключенных
+      //   эффектах — 1.82). TRAA джиттерит субпиксельно и копит кадры по
+      //   velocity, а у moving-воды и листвы репроекция ошибается — джиттер
+      //   не сходится и превращается в «соль с перцем» на статичной картинке.
+      // MSAA 4× шумит нулём, потому что это пространственное сглаживание
+      // краёв, а не накопление. Цена — память на буферы, не FPS.
+      // ?msaa=0|2|4|8 — переопределение (на записи 720p в SwiftShader
+      // MSAA 4× упирается в память и роняет скорость в 15 раз).
+      multisampling: (() => {
+        const q = Number(new URLSearchParams(window.location.search).get('msaa'));
+        // ДЕФОЛТ БЕЗ MSAA. Целевая машина — GTX 1050 с 2 ГБ видеопамяти.
+        // Композер держит 2 half-float буфера в R11G11B10/RGBA16F плюс
+        // буферы эффектов; MSAA 2×…4× умножает это на число сэмплов и на
+        // 2 ГБ легко упирается в лимит (браузер начинает терять контекст).
+        // Включается флагом: ?msaa=2 (средние) / ?msaa=4 (сильные GPU).
+        // Лесенку убирает SMAA в конце цепочки (см. ниже) — он есть всегда,
+        // пока не передан ?aa=off.
+        // MSAA по умолчанию 0: на 2 ГБ VRAM это риск, а лесенку убирает
+        // SMAA в конце цепочки. ?msaa=2|4 — для сильных GPU.
+        return Number.isFinite(q) && q >= 0 ? q : 0;
+      })(),
+    });
+    // --- СКОЛЬКО РАЗ СЦЕНА РИСУЕТСЯ ЗА КАДР ---
+    // VelocityDepthNormalPass и NormalPass — это ПОЛНЫЕ перерисовки сцены
+    // своими материалами (свой шейдер на каждый объект). Замер профайлера
+    // при 960×540: fx:velocityDepthNormalPass 3.90 мс (12% бюджета),
+    // fx:NormalPass 1.83 мс (6%). На LOW нет ни SSGI, ни SSAO, ни TRAA —
+    // эти проходы были мёртвым грузом, сцена рисовалась 3 раза вместо одного.
+    // Теперь создаём их только когда они реально кому-то нужны.
+    const ssgiParamEarly = (new URLSearchParams(window.location.search).get('ssgi') ?? '').toLowerCase();
+    const ssgiRuntimeOffEarly = ssgiParamEarly === '0' || ssgiParamEarly === 'off' || ssgiParamEarly === 'false';
+    const ssgiWanted = this.settings.ssgi !== 'off' && !ssgiRuntimeOffEarly;
+    const ssaoParamEarly = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
+    const ssaoWanted = this.settings.ssao && LIGHTING.ssao.enabled && ssaoParamEarly === '';
+    const traaParamEarly = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
+    const traaWanted = traaParamEarly === 'on' || traaParamEarly === '1';
+
+    let velocityDepthNormalPass: VelocityDepthNormalPass | null = null;
+    if (ssgiWanted || traaWanted) {
+      velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
+      patchCutoutIntoPass(velocityDepthNormalPass);
+      (velocityDepthNormalPass as unknown as { name?: string }).name = 'velocity';
+      this.composer.addPass(velocityDepthNormalPass);
+    }
+    const renderPass = new RenderPass(this.scene, this.camera);
+    renderPass.name = 'main';
+    this.composer.addPass(renderPass);
+
+    // SSGI (realism-effects поверх postprocessing): диффузный отскок, half-res + temporal SVGF
+    // ?ssgi=0 — диагностический выключатель (и запасной путь на слабом GPU)
+    // Пресет по устройству: ?ssgi=off|low|medium|high или автоопределение.
+    // Свойства честности (dayGate/dayFloor/maxGiRatio) берём из LIGHTING.ssgi —
+    // они одинаковы на всех пресетах: честность не должна зависеть от железа.
+    // SSGI: приоритет — URL (?ssgi=...), затем настройки графики.
+    // Настройки содержат 'off' для LOW — именно это даёт 30+ fps на 1050.
+    const ssgiFromSettings = this.settings.ssgi;
+    const ssgiQuery = new URLSearchParams(window.location.search).get('ssgi');
+    const preset = ssgiQuery
+      ? resolveSsgiPreset(window.location.search)
+      : resolveSsgiPreset(`ssgi=${ssgiFromSettings}`);
+    this.ssgiPresetNote = preset.note + ' · ' + preset.reason;
+    // Рантайм-выключатель (?ssgi=0/off): нужен для изоляции шума без
+    // перезагрузки страницы.
+    const ssgiParam = (new URLSearchParams(window.location.search).get('ssgi') ?? '').toLowerCase();
+    const ssgiRuntimeOff = ssgiParam === '0' || ssgiParam === 'off' || ssgiParam === 'false';
+    if (preset.enabled && !ssgiRuntimeOff) {
+      const h = LIGHTING.ssgi as unknown as {
+        dayGate: number;
+        dayFloor: number;
+        maxGiRatio: number;
+      };
+      this.ssgiEffect = new SsgiEffectCompat(this.scene, this.camera, velocityDepthNormalPass!, {
+        ...preset.options,
+        dayGate: h.dayGate,
+        dayFloor: h.dayFloor,
+        maxGiRatio: h.maxGiRatio,
+        // sunRef: опорная интенсивность солнца в полдень — SSGI по ней считает
+        // долю дневного света (ночью отскок гаснет, а не светится)
+        sunRef: { value: LIGHTING.sun.intensity },
+      } as never);
+      // realism-effects ожидает переключения isUsingRenderPass через свой rAF,
+      // но следующий update() отменяет его — useDirectLight никогда не выставляется,
+      // и SSGI выдаёт только GI (террейн чёрный). Выставляем define явно.
+      (this.ssgiEffect as any).updateUsingRenderPass?.();
+      this.composer.addPass(new EffectPass(this.camera, this.ssgiEffect));
+    }
+
+    // SSAO (postprocessing SSAOEffect): half-res + depth-aware upsample; нормали от NormalPass
+    // NormalPass нужен ТОЛЬКО SSAO. Нет SSAO — нет перерисовки сцены ради
+    // нормалей. Если SSAO когда-нибудь включат на лету, композер
+    // пересобирается (см. applySettings).
+    const normalPass = ssaoWanted
+      ? new NormalPass(this.scene, this.camera, { resolutionScale: LIGHTING.ssao.resolutionScale })
+      : null;
+    // ВОДА НЕ УЧАСТВУЕТ В NORMAL-PASS.
+    // NormalPass перерисовывает сцену ради нормалей и глубины. У живой
+    // поверхности воды — свой ShaderMaterial без атрибута normal, поэтому в
+    // буфер нормалей попадает мусор, а SSAO по нему рисует тёмные крапины
+    // ПРЯМО НА ВОДЕ (замер: ВЧ-шум на воде 3.20 с SSAO против 1.73 без него).
+    // Вода прозрачная и в AO не нуждается вовсе — прячем её на время пасса.
+    if (normalPass) {
+    const origNormalRender = normalPass.render.bind(normalPass);
+    normalPass.render = ((...args: Parameters<typeof origNormalRender>) => {
+      const mirrors = this.waterSurface?.mesh;
+      const mirrorVisible = mirrors ? mirrors.visible : false;
+      if (mirrors) mirrors.visible = false;
+      this.world.setFluidVisible(false);
+      origNormalRender(...args);
+      if (mirrors) mirrors.visible = mirrorVisible;
+      this.world.setFluidVisible(true);
+    }) as typeof normalPass.render;
+    this.composer.addPass(normalPass);
+    }
+    const { resolutionScale: _rs, ...ssaoOptions } = LIGHTING.ssao;
+    // ?ssao=off — отладка: SSAO считается по глубине сцены и накладывается
+    // поверх воды, поэтому его шум виден на поверхности, хотя к воде
+    // отношения не имеет.
+    // SSAO по умолчанию ВЫКЛЮЧЕН (см. LIGHTING.ssao.enabled): без денойза
+    // он рисует мелкий крап на воде и листве. ?ssao=on — принудительно вкл.
+    const ssaoQ = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
+    const ssaoOn =
+      ssaoQ === 'on' || ssaoQ === '1' ||
+      (this.settings.ssao && LIGHTING.ssao.enabled && ssaoQ !== 'off' && ssaoQ !== '0');
+    if (ssaoOn) {
+      const ssaoEffect = new SSAOEffect(this.camera, normalPass!.texture, ssaoOptions);
+      this.ssaoPass = new EffectPass(this.camera, ssaoEffect);
+      this.composer.addPass(this.ssaoPass);
+    }
+
+    // TRAA (realism-effects): темпоральное AA в линейном HDR — subpixel джиттер +
+    // репроекция по velocity (пасс уже есть для SSGI). Лестницы на горизонте уходят,
+    // в отличие от spatial-сглаживания (FXAA убран — мылил и дублировал TRAA).
+    // ?traa=off — для отладки: на неподвижной воде TRAA копит джиттер и
+    // даёт характерное «зерно»; нужно уметь выключить и сравнить.
+    // TRAA по умолчанию ВЫКЛЮЧЕН: см. комментарий у multisampling выше.
+    // ?traa=on — включить обратно (для сравнения/будущих пресетов).
+    const traaQ = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
+    const traaOn = traaQ === 'on' || traaQ === '1';
+    if (traaOn && velocityDepthNormalPass) {
+      this.traaPass = new EffectPass(this.camera, new TRAAEffect(
+        this.scene,
+        this.camera,
+        velocityDepthNormalPass,
+      ));
+      this.composer.addPass(this.traaPass);
+    }
+
+    // Экспозиция (линейный HDR) → колор-грейдинг (stylized Minecraft) → AGX
+    // (AGX держит солнце без белого блэкаута; грейдинг возвращает сочность:
+    // тёплый WB, vibrance, холодные тени — до тон-маппинга, в линейном HDR)
+    const exposureEffect = new ExposureEffect(LIGHTING.tone.exposure);
+    const wb = whiteBalanceFromKelvin(LIGHTING.grading.temperatureK);
+    const gradingEffect = new ColorGradingEffect({
+      whiteBalance: wb,
+      vibrance: LIGHTING.grading.vibrance,
+      saturation: LIGHTING.grading.saturation,
+      contrast: LIGHTING.grading.contrast,
+      pivot: LIGHTING.grading.pivot,
+      shadowTint: [
+        ((LIGHTING.grading.shadowTint >> 16) & 255) / 255,
+        ((LIGHTING.grading.shadowTint >> 8) & 255) / 255,
+        (LIGHTING.grading.shadowTint & 255) / 255,
+      ],
+      shadowRange: LIGHTING.grading.shadowRange,
+      shadowStrength: LIGHTING.grading.shadowStrength,
+    });
+    const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+    this.composer.addPass(new EffectPass(this.camera, exposureEffect, gradingEffect, toneMappingEffect));
+
+    // СГЛАЖИВАНИЕ КРАЁВ В КОНЦЕ ЦЕПОЧКИ.
+    // TRAA выключен (он давал зерно), MSAA по умолчанию 0 (память на 2 ГБ
+    // VRAM) — значит без этого прохода блоки остаются с лесенкой. SMAA
+    // работает по LDR-кадру после тон-маппинга, стоит доли миллисекунды и
+    // памяти почти не тратит (две lookup-текстуры). ?aa=off — выключить.
+    const aaQ = (new URLSearchParams(window.location.search).get('aa') ?? '').toLowerCase();
+    if (this.settings.smaa && aaQ !== 'off' && aaQ !== '0') {
+      const smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
+      this.composer.addPass(new EffectPass(this.camera, smaa));
+    }
+
   }
 
   private onResize(): void {
@@ -1879,6 +1920,10 @@ export class Game {
         const [x, y, z, yaw, pitch] = this.debugCamPose;
         this.camera.position.set(x, y, z);
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        // Камера съёмки — источник истины и для игрока: без пересадки
+        // PlayerController в следующем кадре отскокивал камеру по коллизиям к
+        // своей старой позиции, и все проверки воды шли из спавна.
+        this.player.teleport(x, y, z);
       }
 
       // --- ASKA: сутки, небо, тени, свечение ---
@@ -2085,6 +2130,48 @@ export class Game {
         return { ...this.settings };
       };
 
+    // Камера и время суток из скрипта. Раньше эти два хука жили ТОЛЬКО в
+    // ветке ?record, и все проверки воды/света в обычной игре молча снимали
+    // один и тот же кадр со спавна (камера не двигалась).
+    (window as unknown as { __askaSetCam?: (x: number, y: number, z: number, yaw: number, pitch: number) => void }).__askaSetCam =
+      (x, y, z, yaw, pitch) => {
+        this.debugCamPose = [x, y, z, yaw, pitch];
+      };
+    (window as unknown as { __askaSetClock?: (t: number) => void }).__askaSetClock = (t) => {
+      this.frozenTime = ((t % 1) + 1) % 1;
+      this.dayTime = this.frozenTime;
+    };
+
+    // Крупнейший водоём вокруг точки. Нужен проверкам воды (scripts/qa.mjs):
+    // раньше он жил только в ветке ?record, и в обычной игре камера для
+    // съёмки воды молча вставала на траву.
+    (window as unknown as { __askaPond?: (cx: number, cz: number, r: number) => unknown }).__askaPond = (
+      cx: number, cz: number, r: number,
+    ) => {
+      const cells: number[][] = [];
+      // Шаг 2 м: на шаге 3 небольшой пруд попадал в одну точку выборки,
+      // и «лучший водоём» оставался пустым.
+      for (let x = cx - r; x <= cx + r; x += 2) {
+        for (let z = cz - r; z <= cz + r; z += 2) {
+          const wl = this.terrain.waterLevelAt(x, z);
+          if (wl > 0) cells.push([x, z, wl]);
+        }
+      }
+      let best = { n: 0, x: 0, z: 0, y: 0 };
+      for (const c of cells) {
+        let n = 0;
+        let sy = 0;
+        for (const d of cells) {
+          if (Math.abs(d[0] - c[0]) <= 10 && Math.abs(d[1] - c[1]) <= 10) {
+            n++;
+            sy += d[2];
+          }
+        }
+        if (n > best.n) best = { n, x: c[0], z: c[1], y: Math.round(sy / n) };
+      }
+      return { cells: cells.length, best, around: cells.slice(0, 12) };
+    };
+
     // Пересборка SWE-сетки вокруг точки (телепорт камеры не двигает её сам:
     // сетка переезжает только при смене 4-блочного ведра в tick). Для съёмок
     // и для будущих телепортов игрока это нужно явно.
@@ -2104,7 +2191,10 @@ export class Game {
       return (document.querySelector('canvas') as HTMLCanvasElement).toDataURL('image/jpeg', 0.92);
     };
 
-    if (recordMode) {
+    // ??autostart=1 — обычная игра без меню (профилировщик, аудит картинки):
+    // нужен тот же отладочный API, что и в записи (__askaPump и пр.), но с
+    // живым rAF-циклом.
+    if (recordMode || params0.has('autostart')) {
       // Прогрев: продвигаем таймлайн назад на recordWarmup кадров, прокручиваем
       // их без съёмки и возвращаем таймлайн туда, где стоит камера. Иначе
       // смена сцены (переезд воды, стриминг чанков) попадает в первый кадр.
@@ -2223,8 +2313,11 @@ export class Game {
         cx: number, cz: number, r: number,
       ) => {
         const cells: number[][] = [];
-        for (let x = cx - r; x <= cx + r; x += 3) {
-          for (let z = cz - r; z <= cz + r; z += 3) {
+        // Шаг 2 м, а не 3: на шаге 3 небольшой пруд (10×14 м) попадал в одну
+        // точку, `best` оставался пустым, и все проверки воды молча уезжали
+        // «в спавн» — камера смотрела на траву вместо воды.
+        for (let x = cx - r; x <= cx + r; x += 2) {
+          for (let z = cz - r; z <= cz + r; z += 2) {
             const wl = this.terrain.waterLevelAt(x, z);
             if (wl > 0) cells.push([x, z, wl]);
           }
@@ -2336,7 +2429,9 @@ export class Game {
       };
       (window as unknown as { __askaSetCam?: (x: number, y: number, z: number, yaw: number, pitch: number) => void }).__askaSetCam =
         (x, y, z, yaw, pitch) => { this.debugCamPose = [x, y, z, yaw, pitch]; };
-      return; // кадр выдаёт только scripts/record-water.mjs — rAF не крутится
+      // Кадры выдаёт скрипт (__askaPump / __askaRecordStep). При ??autostart=1
+      // цикл rAF, наоборот, должен жить — это обычная игра без меню.
+      if (recordMode) return;
     }
 
     const loop = () => {

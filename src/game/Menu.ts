@@ -98,7 +98,26 @@ const css = /* css */ `
 }
 .aska-sub { font-family: 'PS2P', 'Handjet', monospace; color: #7f93a8; font-size: clamp(8px, 1.4vw, 11px); margin-bottom: 30px; letter-spacing: 4px; }
 .aska-btns { display: flex; flex-direction: column; gap: 12px; width: min(420px, 88vw); }
+.aska-btns--wide { width: min(560px, 92vw); }
+/* Внутри панели кнопки идут во всю её ширину: иначе зелёная кнопка
+   заканчивалась там, где начинались поля, и блок читался как лестница. */
+.aska-panel .aska-btns { width: 100%; }
+.aska-world__actions .aska-btn { width: auto; }
+/* Подвал главного меню: приглушённая техническая строка, читаемая */
+.aska-footer {
+  position: absolute; left: 0; right: 0; bottom: 16px;
+  display: flex; justify-content: center; align-items: baseline; gap: 4px;
+  font-size: clamp(9px, 1.2vw, 12px); color: #6f8399; letter-spacing: 1px;
+  pointer-events: none;
+}
+.aska-footer__tier { color: #f2d97b; }
+.aska-btn:focus-visible, .aska-seg button:focus-visible, .aska-input:focus-visible {
+  outline: 3px solid #9fd4ff; outline-offset: 2px;
+}
 .aska-btn {
+  /* Все кнопки одной ширины даже внутри flex-строки: иначе «СОЗДАТЬ И ИГРАТЬ»
+     и «НАЗАД» выходили разной длины и блок выглядел ступенькой. */
+  width: 100%; box-sizing: border-box;
   font-family: inherit; font-size: clamp(10px, 1.6vw, 13px);
   padding: 15px 18px; cursor: pointer; color: #eaf2fa;
   background: linear-gradient(180deg, #3b6f8f 0%, #2c5470 55%, #234460 100%);
@@ -118,7 +137,7 @@ const css = /* css */ `
 .aska-panel {
   width: min(760px, 94vw); background: rgba(12,17,23,0.92);
   border: 2px solid #2b3746; box-shadow: 0 0 0 2px #070a0e, 0 20px 60px rgba(0,0,0,0.6);
-  padding: 22px;
+  padding: 22px 26px 26px;
 }
 .aska-panel h2 { font-size: clamp(12px, 2vw, 16px); color: #9fd4ff; margin: 0 0 18px; letter-spacing: 2px; }
 .aska-row {
@@ -144,6 +163,19 @@ input[type=range].aska-range::-webkit-slider-thumb {
   box-shadow: inset 1px 1px 0 rgba(255,255,255,0.1);
 }
 .aska-seg button.on { background: #3b6f8f; color: #fff; }
+.aska-form {
+  display: grid; grid-template-columns: 120px 1fr; gap: 14px 18px;
+  align-items: center;
+}
+.aska-label { color: #b9c7d6; font-size: clamp(9px, 1.3vw, 12px); }
+.aska-field { display: flex; gap: 10px; align-items: stretch; min-width: 0; }
+.aska-field .aska-input { min-width: 0; }
+.aska-field--seed .aska-input { flex: 1 1 160px; }
+.aska-dice { width: auto; flex: 0 0 auto; padding: 12px 16px; font-size: clamp(9px, 1.2vw, 11px); }
+@media (max-width: 640px) {
+  .aska-form { grid-template-columns: 1fr; gap: 6px 0; }
+  .aska-label { margin-top: 8px; }
+}
 .aska-worlds { display: flex; flex-direction: column; gap: 10px; max-height: 46vh; overflow-y: auto; }
 .aska-world {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -272,14 +304,28 @@ export class Menu {
 
     btns.append(play, settings, controls, quit);
     this.inner.append(title, sub, btns);
-    const auto = this.cb.autoDetect();
-    this.inner.append(
-      el(
-        'div',
-        'aska-hint',
-        `Определено: ${TIER_LABEL[auto.tier]} (${auto.reason}). Пресет можно сменить в настройках.`,
-      ),
-    );
+    this.inner.append(this.graphicsFooter());
+  }
+
+  /**
+   * Подвал главного меню: одной строкой — что сейчас за графика.
+   * Было: «Определено: Низкое (browser WARP…)» — сырой текст драйвера на
+   * пол-экрана, который ничего не говорит игроку. Стало: пресет + разрешение
+   * сцены относительно экрана + апскейлер, то есть ровно те три вещи,
+   * которые влияют на картинку и FPS.
+   */
+  private graphicsFooter(): HTMLElement {
+    const wrap = el('div', 'aska-footer');
+    const s = this.cb.getSettings();
+    const tier = TIER_LABEL[s.tier] ?? s.tier;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(window.innerWidth * dpr * s.renderScale * (s.upscaler === 'fsr' ? s.upscaleRatio : 1));
+    const h = Math.round(window.innerHeight * dpr * s.renderScale * (s.upscaler === 'fsr' ? s.upscaleRatio : 1));
+    const outW = Math.round(window.innerWidth * dpr);
+    const outH = Math.round(window.innerHeight * dpr);
+    const scale = s.upscaler === 'fsr' ? `FSR ${w}×${h} → ${outW}×${outH}` : `нативно ${outW}×${outH}`;
+    wrap.append(el('span', 'aska-footer__tier', tier), el('span', undefined, ` · ${scale}`));
+    return wrap;
   }
 
   // ---------------------------------------------------------------- миры
@@ -375,30 +421,34 @@ export class Menu {
     const panel = el('div', 'aska-panel');
     panel.append(el('h2', undefined, 'НОВЫЙ МИР'));
 
-    const nameRow = el('div', 'aska-row');
-    nameRow.append(el('label', undefined, 'Название'));
+    // Поле и подпись — по одной сетке: подписи слева одной колонкой, поля
+    // справа одной ширины. Раньше «Название» было 320 px, «Сид» 220 px, а
+    // кнопки — во всю панель, и блок читался как лестница.
+    const grid = el('div', 'aska-form');
     const nameInput = el('input', 'aska-input') as HTMLInputElement;
     nameInput.value = `Мир ${new Date().toLocaleDateString('ru-RU')}`;
-    nameInput.style.maxWidth = '320px';
-    nameRow.append(nameInput);
-
-    const seedRow = el('div', 'aska-row');
-    seedRow.append(el('label', undefined, 'Сид'));
+    nameInput.maxLength = 40;
     const seedInput = el('input', 'aska-input') as HTMLInputElement;
     seedInput.value = String(Math.floor(Math.random() * 1e6));
-    seedInput.style.maxWidth = '220px';
-    const reroll = el('button', 'aska-btn aska-btn--ghost', '🎲');
-    reroll.style.padding = '10px 14px';
+    seedInput.inputMode = 'numeric';
+    const reroll = el('button', 'aska-btn aska-btn--ghost aska-dice', 'СЛУЧАЙНЫЙ');
+    reroll.title = 'Сгенерировать новый сид';
     reroll.onclick = () => {
       seedInput.value = String(Math.floor(Math.random() * 1e6));
+      seedInput.focus();
     };
-    const seedWrap = el('div');
-    seedWrap.style.display = 'flex';
-    seedWrap.style.gap = '8px';
-    seedWrap.append(seedInput, reroll);
-    seedRow.append(seedWrap);
-
-    panel.append(nameRow, seedRow);
+    const nameField = el('div', 'aska-field');
+    nameField.append(nameInput);
+    const seedField = el('div', 'aska-field aska-field--seed');
+    seedField.append(seedInput, reroll);
+    const nameLabel = el('label', 'aska-label', 'Название');
+    nameLabel.htmlFor = 'aska-world-name';
+    nameInput.id = 'aska-world-name';
+    const seedLabel = el('label', 'aska-label', 'Сид');
+    seedLabel.htmlFor = 'aska-world-seed';
+    seedInput.id = 'aska-world-seed';
+    grid.append(nameLabel, nameField, seedLabel, seedField);
+    panel.append(grid);
 
     const btns = el('div', 'aska-btns');
     btns.style.marginTop = '18px';
@@ -448,12 +498,25 @@ export class Menu {
     const settings = el('button', 'aska-btn', 'НАСТРОЙКИ');
     settings.onclick = () => this.show('settings');
     const save = el('button', 'aska-btn', 'СОХРАНИТЬ МИР');
-    save.onclick = () => this.quickSave();
+    const saveLabel = 'СОХРАНИТЬ МИР';
+    save.onclick = () => {
+      this.quickSave();
+      // Отклик обязателен: без него игрок жмёт ещё раз и не понимает,
+      // сохранилось ли вообще (в браузере файл мог уйти в «Загрузки» молча).
+      save.textContent = 'СОХРАНЕНО ✓';
+      save.disabled = true;
+      setTimeout(() => {
+        save.textContent = saveLabel;
+        save.disabled = false;
+      }, 1400);
+    };
     const quit = el('button', 'aska-btn aska-btn--danger', 'ВЫЙТИ В МЕНЮ');
     quit.onclick = () => this.cb.onQuit();
     btns.append(resume, settings, save, quit);
     panel.append(btns);
     this.inner.append(panel);
+    // Фокус на «Продолжить»: Enter после Esc возвращает в игру, как в MC.
+    requestAnimationFrame(() => resume.focus());
   }
 
   /** Быстрое сохранение: пишет код в файл и в список миров */
