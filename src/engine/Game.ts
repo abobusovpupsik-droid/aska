@@ -1944,6 +1944,14 @@ export class Game {
         const ud = this.waterSurface.material.uniforms.uDaySunIntensity as { value: number };
         if (!ud.value || ud.value < 1e-3) ud.value = Math.max(1e-3, this.lighting.uSunIntensity.value as number);
         else ud.value = Math.max(ud.value, this.lighting.uSunIntensity.value as number);
+        // Цвет «неба» для воды: ambient + зарево. Считается здесь, потому что
+        // именно в этом месте уже известны и цвет неба, и цвет/сила солнца
+        // текущего времени суток.
+        this.waterSurface.setSkyTint(
+          this.lighting.uSkyAmbient.value as THREE.Color,
+          this.lighting.uSunColor.value as THREE.Color,
+          (this.lighting.uSunIntensity.value as number) / Math.max(1e-3, LIGHTING.sun.intensity),
+        );
       }
       // Ветер: продвигаем время порывов и плавно подтягиваем силу к погоде
       this.wind.update(dt);
@@ -2137,9 +2145,17 @@ export class Game {
       (x, y, z, yaw, pitch) => {
         this.debugCamPose = [x, y, z, yaw, pitch];
       };
-    (window as unknown as { __askaSetClock?: (t: number) => void }).__askaSetClock = (t) => {
+    // Смена времени суток БЕЗ перезагрузки мира. Важный нюанс: applyTimeOfDay
+    // живёт в цикле кадра, поэтому одного присваивания dayTime мало — свет,
+    // небо, PMREM-окружение и тени пересчитываются только следующим тиком.
+    // Возвращаем уже применённое состояние, чтобы проверки не гадали.
+    // ВАЖНО: имя __askaSetClock уже занято кинематическими часами (ниже, в
+    // ветке ?record), поэтому время суток живёт под отдельным именем —
+    // иначе скриншоты «на закате» молча снимали полдень.
+    (window as unknown as { __askaSetTimeOfDay?: (t: number) => unknown }).__askaSetTimeOfDay = (t) => {
       this.frozenTime = ((t % 1) + 1) % 1;
       this.dayTime = this.frozenTime;
+      return { dayTime: this.dayTime, sun: this.lighting.uSunIntensity.value as number };
     };
 
     // Крупнейший водоём вокруг точки. Нужен проверкам воды (scripts/qa.mjs):

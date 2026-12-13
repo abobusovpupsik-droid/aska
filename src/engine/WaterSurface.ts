@@ -103,6 +103,7 @@ uniform float uSsrEnabled;
 uniform float uWaveAmp;
 // Опорная интенсивность солнца в полдень: нужна, чтобы понять «сколько сейчас света»
 uniform float uDaySunIntensity;
+uniform float uDaySunLum;
 uniform vec2 uScreenSize;
 uniform float uRefractScale;
 uniform float uRefractStrength;
@@ -244,7 +245,14 @@ void main() {
   // и рассеяние приходящего света. Ночью солнца нет, поэтому каустика, дно и
   // рассеяние обязаны гаснуть вместе с ним, иначе пруд светится сам (баг:
   // ночью вода была бирюзовой при чёрной суше).
-  float dayLitW = clamp(uSunIntensity / max(1e-4, uDaySunIntensity), 0.0, 1.0);
+  // ВАЖНО: доля считается и по СИЛЕ, и по ЦВЕТУ солнца. Низкое солнце почти
+  // так же «ярко» по интенсивности, но даёт втрое меньше света (красный
+  // канал уходит в тепло, зелёный с синим гаснут) — по одной интенсивности
+  // вода на закате считала себя дневной и оставалась бирюзовой.
+  float sunLum = dot(uSunColor, vec3(0.2126, 0.7152, 0.0722));
+  float dayLitW = clamp(
+    (uSunIntensity / max(1e-4, uDaySunIntensity)) * (sunLum / max(1e-4, uDaySunLum)),
+    0.0, 1.0);
   // Мягкая кривая: даже в сумерки вода остаётся живой, но не светится.
   dayLitW = pow(dayLitW, 0.75);
 
@@ -269,6 +277,18 @@ void main() {
   // больше, чем приходит от неба и солнца. Пока dayLitW≈1 — как было, ночью
   // остаётся лишь холодная лунная примесь.
   inscatter *= mix(0.045, 1.0, dayLitW);
+  // ЦВЕТ РАССЕЯНИЯ ЗАВИСИТ ОТ ЦВЕТА СВЕТА. Свет внутри толщи — это тот же
+  // солнечный свет, только прошедший воду, поэтому на закате он обязан
+  // краснеть вместе с солнцем. Раньше бирюза была константой, и в закатном
+  // кадре пруд светился дневным цианом при оранжевом небе и чёрной траве.
+  // Тинт включается только когда солнце реально ушло от белого (warm → 0 в
+  // полдень), чтобы не портить основной дневной цвет воды.
+  {
+    vec3 lumW = vec3(0.2126, 0.7152, 0.0722);
+    vec3 sunTint = uSunColor / max(1e-4, dot(uSunColor, lumW));
+    float warm = clamp((1.0 - sunTint.g) * 2.5, 0.0, 1.0);
+    inscatter *= mix(vec3(1.0), sunTint, warm * 0.6);
+  }
   inscatter += vec3(0.008, 0.016, 0.028) * (1.0 - dayLitW) * uSkyColor;
   // ---------- ДНО (Б-3.3f): каустика + подводный тинт ----------
   // Каустика — это сфокусированный свет: узкие светлые нити на дне.
@@ -690,6 +710,7 @@ export class WaterSurface {
       uFogBaseY: { value: number };
       uFogHeight: { value: number };
       uFogMin: { value: number };
+      uSkyAmbient: { value: THREE.Color };
     },
   ) {
     this.size = sim.size;
@@ -733,7 +754,10 @@ export class WaterSurface {
         uFogBaseY: lighting.uFogBaseY,
         uFogHeight: lighting.uFogHeight,
         uFogMin: lighting.uFogMin,
-        uSkyColor: { value: new THREE.Color(0x8fb4d9) },
+        // Живой цвет «неба для воды»: своя копия, а не алиас ambient —
+        // в неё подмешивается зарево солнца (см. setSkyTint). Раньше здесь
+        // была константа 0x8fb4d9, и закатный пруд оставался дневным цианом.
+        uSkyColor: { value: (lighting.uSkyAmbient.value as THREE.Color).clone() },
         uNightFog: { value: new THREE.Color(0x101a30) },
         uTime: { value: 0 },
         uRefractMap: { value: WaterSurface.getPlaceholder() },
@@ -762,6 +786,14 @@ export class WaterSurface {
         uDebugMode: { value: 0.0 },
         uHasSurfaceAttrs: { value: 1 },
         uDaySunIntensity: { value: (lighting.uSunIntensity.value as number) || 1 },
+        // Опорная СВЕТИМОСТЬ цвета солнца в полдень: нужна, чтобы закат
+        // честно считался сумерками (см. dayLitW в шейдере).
+        uDaySunLum: {
+          value: (() => {
+            const c = lighting.uSunColor.value as THREE.Color;
+            return Math.max(1e-3, 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+          })(),
+        },
     };
 
     this.material = new THREE.ShaderMaterial({
@@ -891,6 +923,24 @@ export class WaterSurface {
   }
 
   /** Кадр: поднять вершины на η, посчитать градиент для пены/блика */
+  /**
+   * Цвет неба, который видит вода: рассеянный свет неба + зарево солнца.
+   *
+   * Зачем: на «Низких» отражения воды выключены, и единственное «небо» в
+   * шейдере — этот uniform. Будучи просто ambient-цветом, он давал на закате
+   * синевато-серую воду посреди оранжевого кадра. Физически вода отражает
+   * НЕБО, а небо у горизонта красит солнце, поэтому добавляем его вклад с
+   * весом, растущим по мере опускания солнца (голубой час → зарево).
+   */
+  setSkyTint(skyAmbient: THREE.Color, sunColor: THREE.Color, sunRatio: number): void {
+    const c = this.material.uniforms.uSkyColor.value as THREE.Color;
+    const warm = 0.10 + 0.55 * Math.max(0, 1 - Math.min(1, sunRatio * 1.6));
+    c.copy(skyAmbient).multiplyScalar(0.92);
+    c.r += sunColor.r * warm;
+    c.g += sunColor.g * warm * 0.85;
+    c.b += sunColor.b * warm * 0.7;
+  }
+
   update(dt: number, camera?: THREE.PerspectiveCamera): void {
     this.time += dt;
     this.material.uniforms.uTime.value = this.time;

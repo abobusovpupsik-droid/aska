@@ -63,7 +63,7 @@ const SHOTS = (process.env.TIMES || '0.31,0.5,0.735,0.92').split(',').map(Number
 // ?autostart=1 — живая игра без меню (rAF крутится, чанки стримятся сами).
 // ?record=1 для съёмки не годится: там цикл кадров не запускается вовсе, и
 // мир остаётся пустым — на снимке получался «парящий остров» без чанков.
-await page.goto(`${BASE}/?autostart=1&drain&warmup=0&tier=${TIER}&fps=1&shadowmax=1024`, {
+await page.goto(`${BASE}/?autostart=1&drain&warmup=0&tier=${TIER}${process.env.EXTRA ?? ''}&fps=1&shadowmax=1024`, {
   waitUntil: 'domcontentloaded',
   timeout: 240000,
 });
@@ -90,7 +90,14 @@ for (let i = 0; i < 120; i++) {
 }
 console.log('стриминг:', await page.evaluate(() => document.getElementById('stats')?.textContent));
 
-// Камера на берег: ищем водоём рядом со спавном и ставим точку чуть выше воды
+// Камера на берег: ищем водоём рядом со спавном и ставим точку чуть выше воды.
+// Сначала ставим ВРЕМЯ: пока идёт поиск пруда, игра живёт своим rAF-циклом и
+// при frozenTime = null солнце успевает уйти с полудня на закат — кадры
+// «noon» получались вечерними, а «sunset» вообще ночными.
+await page.evaluate((t) => window.__askaSetTimeOfDay?.(t), SHOTS[0].time);
+await page.evaluate(() => window.__askaPump?.(1 / 60, 3, true));
+await delay(600);
+
 const pose = await page.evaluate(() => {
   const g = window.__game;
   const cam = g.camera;
@@ -123,7 +130,7 @@ for (const s of SHOTS) {
   for (const a of pose.angles) {
   await page.evaluate(
     (o) => {
-      window.__askaSetClock?.(o.time);
+      window.__askaSetTimeOfDay?.(o.time);
       window.__askaSetCam?.(o.x, o.y, o.z, o.yaw, o.pitch);
       // Оверлей «Кликни, чтобы играть» затемняет кадр — для аудита картинки
       // он вреден, поэтому прячем его и подсказки HUD.
