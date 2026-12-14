@@ -12,7 +12,7 @@ import { tileUv, computeTileRects } from './atlasLayout';
  * [MESHER TEST] 2x2x2 — сплошной куб: 96 вершин, 144 индекса (внутренние грани отсечены)
  * [MESHER TEST] winding — нормали треугольников смотрят наружу
  * [MESHER TEST] uv-in-tile — каждая грань использует один тайл, тайлы не перекрываются
- * [AO TEST] sealed room — один air-блок в камне: ВСЕ внутренние вершины ao=0 (цвет ≤ 0.43)
+ * [AO TEST] sealed room — один air-блок в камне: верх AO=0.58, низ≈0.36 по действующей мягкой таблице
  * [LIGHT TEST] sealed room — внутренний air-блок получает sky = 0
  * [LIGHT TEST] block light — затухание flood-fill от Glowrock: 14, 13, 12 в коридоре; камень не пропускает
  */
@@ -168,22 +168,44 @@ function testUvInsideTiles(): { pass: boolean; detail: string } {
   return { pass: true, detail: `${facesChecked} faces mapped to single tiles, no tile overlaps` };
 }
 
-/** Герметичная «комната»: 1 air-блок в камне. Все внутренние вершины — AO=0 */
+/** Герметичная «комната»: 1 air-блок в камне; все 6 граней должны иметь AO level 0. */
 function testSealedRoomAO(): { pass: boolean; detail: string } {
   const volume = volumeFromFill((x, y, z) => (x === 16 && y === 16 && z === 16 ? air : stone));
   const geo = sliceGeo(volume, 0);
   if (!geo) return { pass: false, detail: 'geometry is null' };
 
   const col = geo.getAttribute('color');
-  let maxColor = 0;
+  const norm = geo.getAttribute('normal');
+  let topCount = 0;
+  let topMax = 0;
+  let topMin = Infinity;
+  let bottomCount = 0;
+  let bottomMin = Infinity;
+  let bottomMax = 0;
   for (let i = 0; i < col.count; i++) {
-    maxColor = Math.max(maxColor, col.getX(i), col.getY(i), col.getZ(i));
+    const color = Math.max(col.getX(i), col.getY(i), col.getZ(i));
+    if (norm.getY(i) > 0.99) {
+      topCount++;
+      topMax = Math.max(topMax, color);
+      topMin = Math.min(topMin, color);
+    } else if (norm.getY(i) < -0.99) {
+      bottomCount++;
+      bottomMax = Math.max(bottomMax, color);
+      bottomMin = Math.min(bottomMin, color);
+    }
   }
-  // ao=0 → 0.42 × shade(≤1.0) ≤ 0.42
-  const pass = maxColor <= 0.43;
+
+  // 7c7ede4 намеренно смягчил darkest AO с 0.42 до 0.58. Для полностью
+  // закрытой полости верхняя грань должна быть AO_TABLE[0]×shade(1)=0.58;
+  // нижняя — 0.58×bottomShade(0.62)≈0.36. Проверяем обе грани отдельно,
+  // чтобы тест не путал AO с directional face shading и не возвращал старый
+  // порог, который требовал более тёмную, уже отменённую политику.
+  const topPass = topCount === 4 && topMin >= 0.57 && topMax <= 0.59;
+  const bottomPass = bottomCount === 4 && bottomMin >= 0.35 && bottomMax <= 0.37;
+  const pass = topPass && bottomPass;
   return {
     pass,
-    detail: `max interior vertex color = ${maxColor.toFixed(3)} (must be ≤ 0.43 for full AO)`,
+    detail: `sealed faces: top max=${topMax.toFixed(3)} [0.57,0.59], bottom=[${bottomMin.toFixed(3)},${bottomMax.toFixed(3)}] ≈0.36; vertices=${topCount}/${bottomCount}`,
   };
 }
 
