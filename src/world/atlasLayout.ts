@@ -38,7 +38,11 @@ export type TileName =
   | 'leaves_ash'
   | 'leaves_birch'
   | 'leaves_linden'
-  | 'leaves_pine';
+  | 'leaves_pine'
+  // --- Ф5-1: руды и факел ---
+  | 'coal_ore'
+  | 'iron_ore'
+  | 'torch';
 
 export const TILE_ORDER: TileName[] = [
   'grass_top',
@@ -59,6 +63,8 @@ export const TILE_ORDER: TileName[] = [
   // Б-4: сначала все коры, потом вся листва — так проще сверять глазами
   'bark_oak', 'bark_maple', 'bark_ash', 'bark_birch', 'bark_linden', 'bark_pine',
   'leaves_oak', 'leaves_maple', 'leaves_ash', 'leaves_birch', 'leaves_linden', 'leaves_pine',
+  // Ф5-1: руды и факел — только в конец, UV прежних тайлов не сдвигаются
+  'coal_ore', 'iron_ore', 'torch',
 ];
 
 export interface TileRect {

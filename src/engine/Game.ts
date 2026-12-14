@@ -18,8 +18,9 @@ import { BlockId } from '../world/BlockRegistry';
 import { ChunkManager } from './ChunkManager';
 import { FloraLayer } from '../world/FloraLayer';
 import { InventoryScreen } from '../game/InventoryScreen';
-import { hardnessOf } from '../game/items';
-import { DropManager } from './DropEntity';
+import { breakTimeSeconds, costsDurability, dropOfBlock } from '../game/items';
+import { ItemEntities } from './ItemEntities';
+import { ToolItemId } from '../game/items';
 import { CrackOverlay } from './CrackOverlay';
 import { SunCascades } from './cascades';
 import {
@@ -164,11 +165,14 @@ export class Game {
   inputRouter: InputRouter | null = null;
   /** Публично: роутеру ввода нужно знать, открыт ли инвентарь */
   inventoryScreen!: InventoryScreen;
-  private drops: DropManager;
+  private drops: ItemEntities;
   private crack: CrackOverlay;
   private inventoryOpen = false;
   private breakHeld = false;
   private breaking: { x: number; y: number; z: number; progress: number } | null = null;
+  /** Перенос незавершённого удара (отпустили ЛКМ / прицел мигнул) */
+  private breakCarry = 0;
+  private breakCarryBlock: { x: number; y: number; z: number } | null = null;
   private breakFill: HTMLElement | null = null;
   private breakBar: HTMLElement | null = null;
   private clock = new THREE.Clock();
@@ -691,8 +695,16 @@ export class Game {
       // а пауза требовала второго нажатия).
       this.inputRouter?.noteInventoryChange(open);
     };
-    this.drops = new DropManager();
-    this.scene.add(this.drops.group);
+    // Стартовый набор (Ф5-1): деревянные кирка, топор и лопата — чтобы игрок
+    // мог сразу ломать камень и дерево и крафтить новые инструменты.
+    this.inventoryScreen.onCraft = () => this.playCraft();
+    this.inventoryScreen.addItem(ToolItemId.WoodPickaxe, 1);
+    this.inventoryScreen.addItem(ToolItemId.WoodAxe, 1);
+    this.inventoryScreen.addItem(ToolItemId.WoodShovel, 1);
+
+    this.drops = new ItemEntities();
+    this.drops.setAtlas(this.atlas.texture);
+    this.scene.add(this.drops.mesh);
     this.crack = new CrackOverlay();
     this.scene.add(this.crack.mesh);
     this.breakFill = document.getElementById('break-fill');
@@ -710,11 +722,11 @@ export class Game {
       this.inventoryScreen.addItem(BlockId.Glowrock, 8);
     } else if (shotMode === 'drops') {
       const gy = Math.floor(this.terrain.heightAt(16, 66));
-      this.drops.spawn(BlockId.Stone, 13.5, gy + 2.5, 66, 2);
-      this.drops.spawn(BlockId.Dirt, 15.5, gy + 3.5, 63.5, 1);
+      this.drops.spawn(BlockId.Cobble, 13.5, gy + 2.5, 66, 2);
+      this.drops.spawn(BlockId.IronOre, 15.5, gy + 3.5, 63.5, 1);
       this.drops.spawn(BlockId.Glowrock, 17.5, gy + 4.5, 65, 1);
       this.drops.spawn(BlockId.Log, 19.5, gy + 3.0, 67.5, 1);
-      this.drops.spawn(BlockId.Grass, 15.0, gy + 2.0, 69.5, 1);
+      this.drops.spawn(BlockId.CoalOre, 15.0, gy + 2.0, 69.5, 3);
       this.drops.spawn(BlockId.Planks, 18.0, gy + 2.8, 63.0, 1);
     }
 
@@ -2074,8 +2086,105 @@ export class Game {
     this.breakHeld = true;
   }
 
+  /** Ленивый WebAudio: контекст создаём по первому звуку (иначе Chrome ругается) */
+  private audioCtx: AudioContext | null = null;
+  private ensureAudio(): AudioContext | null {
+    if (this.audioCtx) return this.audioCtx;
+    try {
+      this.audioCtx = new AudioContext();
+    } catch {
+      return null;
+    }
+    return this.audioCtx;
+  }
+
+  /**
+   * Звук сломанного инструмента: короткий «хруст» — шум с падающей огибающей
+   * и низким тоном, чтобы поломка читалась на слух, а не только по пустому слоту.
+   */
+  playToolBreak(): void {
+    const ctx = this.ensureAudio();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.22);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      // шум + «дребезг» палки
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.2) * 0.5 +
+        Math.sin(t * 240 * Math.PI * 2) * Math.pow(1 - t, 4) * 0.25;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.5, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1400;
+    filter.Q.value = 0.8;
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.24);
+  }
+
+  /** Звук крафта: короткий «стук» двух тонов — не мешает, но подтверждает действие */
+  playCraft(): void {
+    const ctx = this.ensureAudio();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    const now = ctx.currentTime;
+    for (const [freq, delay] of [[520, 0], [780, 0.07]] as const) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + delay + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.16);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.18);
+    }
+  }
+
+  /**
+   * Шаг физики дропов с настоящими колбэками мира/инвентаря.
+   * Вынесено из tick, чтобы тесты могли прокрутить ту же логику без кадров
+   * (в headless SwiftShader кадр стоит ~1 с, а подбирать надо сотни предметов).
+   */
+  private updateDrops(dt: number): void {
+    this.drops.update(
+      dt,
+      this.camera.position,
+      (x, y, z) => {
+        const b = this.world.getBlockWorld(x, y, z);
+        return b !== BlockId.Air && b !== BlockId.Water;
+      },
+      (x, y, z) => this.world.getBlockWorld(x, y, z) === BlockId.Water,
+      (id, count, durability) => {
+        // Сколько реально влезло — остаток остаётся лежать в мире
+        const leftover = this.inventoryScreen.addItem(id, count, durability);
+        return count - leftover;
+      },
+    );
+  }
+
+  /** Отладка для тестов: прокрутить N шагов физики дропов тем же кодом, что в тике */
+  debugAdvanceDrops(steps: number, dt = 1 / 60): void {
+    for (let i = 0; i < steps; i++) this.updateDrops(dt);
+  }
+
   /** Прервать ломание (отпустили ЛКМ / Esc / открыли инвентарь) */
   private cancelBreak(): void {
+    // Запоминаем незавершённый удар по блоку: при возврате к нему прогресс
+    // продолжится (канон: рука не «остывает» мгновенно).
+    if (this.breaking && this.breaking.progress > 0.02) {
+      this.breakCarry = this.breaking.progress;
+      this.breakCarryBlock = { x: this.breaking.x, y: this.breaking.y, z: this.breaking.z };
+    }
     this.breakHeld = false;
     this.breaking = null;
     this.crack.hide();
@@ -2089,11 +2198,15 @@ export class Game {
    */
   private updateBreaking(dt: number): void {
     if (!this.breakHeld || this.inventoryOpen) return;
+    // Запас «нанесённого урона» по блоку. Копится, даже если прицел ушёл
+    // с блока на кадр-другой (рука в фокусе дрожит) — иначе прогресс сбрасывался
+    // почти на каждом движении мыши.
     const hit = this.currentHit;
     if (!hit) {
       if (this.breaking) this.cancelBreak();
       return;
     }
+    this.breakCarry = Math.max(0, this.breakCarry - dt * 1.2);
     const id = this.world.getBlockWorld(hit.x, hit.y, hit.z);
     if (id === BlockId.Air) {
       if (this.breaking) this.cancelBreak();
@@ -2106,11 +2219,25 @@ export class Game {
       this.breaking.y !== hit.y ||
       this.breaking.z !== hit.z
     ) {
-      this.breaking = { x: hit.x, y: hit.y, z: hit.z, progress: 0 };
+      // Перенос незавершённого удара на другой блок: только если недавно били
+      // этот же блок (иначе «долбёжка по кругу» ломала бы всё подряд).
+      const carryBlock = this.breakCarryBlock;
+      const sameTarget =
+        carryBlock !== null && carryBlock.x === hit.x && carryBlock.y === hit.y && carryBlock.z === hit.z;
+      this.breaking = {
+        x: hit.x,
+        y: hit.y,
+        z: hit.z,
+        progress: sameTarget ? Math.min(0.99, this.breakCarry) : 0,
+      };
+      this.breakCarry = 0;
+      this.breakCarryBlock = null;
     }
 
-    const hardness = hardnessOf(id);
-    this.breaking.progress += dt / hardness;
+    // Время ломания по канону: speed инструмента применяется только к «своему» классу
+    const breakTime = breakTimeSeconds(id, this.inventoryScreen.inventory.getSelected()?.id ?? null);
+    this.breaking.progress = Math.min(1, this.breaking.progress + (dt + this.breakCarry) / breakTime);
+    this.breakCarry = 0;
 
     // Трещина на подсвеченной грани
     this.crack.attach(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz);
@@ -2122,7 +2249,12 @@ export class Game {
       if (hit.y > 0) {
         // Блок уничтожен → превращается в выпавший предмет
         this.world.setBlockWorld(hit.x, hit.y, hit.z, BlockId.Air);
-        this.drops.spawn(id, hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, 1);
+        // Блок → предмет: камень даёт булыжник, руда — уголь/руду, трава — землю
+        this.drops.spawn(dropOfBlock(id), hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, 1);
+        // Износ инструмента: −1 за блок (листва и трава бесплатны)
+        if (costsDurability(id)) {
+          if (this.inventoryScreen.damageSelectedTool()) this.playToolBreak();
+        }
         this.refreshWaterStatic();
         this.updateStats();
       }
@@ -2308,13 +2440,7 @@ export class Game {
       this.updateBreaking(dt);
 
       // Физика и подбор выпавших предметов
-      const cp = this.camera.position;
-      this.drops.update(
-        dt,
-        cp,
-        (x, y, z) => this.world.getBlockWorld(x, y, z) !== BlockId.Air,
-        (id) => this.inventoryScreen.addItem(id, 1) === 0,
-      );
+      this.updateDrops(dt);
 
       // HUD обновляем 2 раза в секунду, а не каждый кадр
       statsTimer += dt;
@@ -2349,6 +2475,9 @@ export class Game {
         this.world.group.visible = false;
         if (this.flora) this.flora.group.visible = false;
       }
+      // Тестам иногда нужно «прокрутить мир», а не кадры: отрисовка в SwiftShader
+      // стоит ~1 с/кадр, а физике дропов нужны секунды. `?norender=1` гоняет
+      // полный tick() без отрисовки — шапка HUD не нужна.
       if (this.skipRender) return; // прокачка стриминга без отрисовки
       // Джиттер — последним перед рендером: камера уже посчитана, матрицы
       // обновлены, и никакой другой код не перезапишет проекцию.
@@ -2667,6 +2796,14 @@ export class Game {
       (window as unknown as { __askaSimOnly?: (dt: number) => void }).__askaSimOnly = (dt: number) => {
         this.skipRender = true; tick(dt); this.skipRender = false;
       };
+      // QA Ф5-1: отрисовать ровно один кадр и вернуть его как dataURL.
+      // Годится и для мира, и для UI-оверлеев (они не в canvas — для них
+      // скрипт делает page.screenshot на замороженном цикле).
+      (window as unknown as { __askaGameShot?: () => string }).__askaGameShot = () => {
+        this.skipRender = false;
+        tick(1 / 60);
+        return (document.querySelector('canvas') as HTMLCanvasElement).toDataURL('image/jpeg', 0.92);
+      };
       (window as unknown as { __askaRenderOnly?: () => void }).__askaRenderOnly = () => {
         if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
       };
@@ -2823,6 +2960,10 @@ export class Game {
       // цикл rAF, наоборот, должен жить — это обычная игра без меню.
       if (recordMode) return;
     }
+
+    // ?norender=1 — полный игровой тик без отрисовки (для тестов физики/дропов)
+    const noRender = params0.get('norender') === '1';
+    if (noRender) this.skipRender = true;
 
     const loop = () => {
       this.rafId = requestAnimationFrame(loop);

@@ -1295,6 +1295,89 @@ function barkPine(): TileArt {
   return ctx.out();
 }
 
+
+/** Палитры руд: основа — каменная рампa, вкрапления — своя */
+const P_COAL: Ramp = [[26, 26, 30], [40, 40, 46], [58, 58, 64], [78, 78, 86], [104, 104, 114]];
+const P_IRON: Ramp = [[94, 58, 40], [126, 80, 52], [158, 108, 66], [196, 146, 92], [226, 182, 128]];
+const P_TORCH: Ramp = [[58, 34, 16], [92, 56, 24], [134, 86, 38], [190, 132, 58]];
+const P_FLAME: Ramp = [[214, 96, 24], [246, 158, 44], [255, 214, 108], [255, 246, 196]];
+
+/**
+ * РУДА (Ф5-1): каменная основа + гнёзда вкраплений.
+ * Не «шум по всему тайлу», а 5–7 КЛАСТЕРОВ с ободком — так руда читается
+ * на дистанции и не выглядит как случайный крап.
+ */
+function oreTile(seed: number, palette: Ramp, clusters: number): TileArt {
+  const ctx = new Ctx(0.5);
+  const rnd = mulberry32(seed);
+  // 1) каменная основа — та же форма, что у stone, но темнее (руда любит тень)
+  const base = stone();
+  for (let i = 0; i < T * T; i++) {
+    ctx.rgba[i * 4] = base.rgba[i * 4];
+    ctx.rgba[i * 4 + 1] = base.rgba[i * 4 + 1];
+    ctx.rgba[i * 4 + 2] = base.rgba[i * 4 + 2];
+    ctx.rgba[i * 4 + 3] = 255;
+    ctx.height[i] = base.height[i] * 0.8;
+  }
+  // 2) гнёзда: круглое ядро + светлая кромка + тёмная тень снизу-справа
+  const seeds = Array.from({ length: clusters }, () => ({
+    x: 3 + rnd() * (T - 6),
+    y: 3 + rnd() * (T - 6),
+    r: 2.2 + rnd() * 2.4,
+    tone: 0.55 + rnd() * 0.45,
+  }));
+  for (const s of seeds) {
+    for (let y = 0; y < T; y++) {
+      for (let x = 0; x < T; x++) {
+        // тороидальная метрика — тайл бесшовный по краям
+        const dx = Math.min(Math.abs(x - s.x), T - Math.abs(x - s.x));
+        const dy = Math.min(Math.abs(y - s.y), T - Math.abs(y - s.y));
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > s.r + 0.9) continue;
+        const rim = d > s.r - 0.7;
+        const t = rim ? Math.min(1, s.tone + 0.22) : s.tone * (1 - (d / (s.r + 1)) * 0.35);
+        ctx.set(x, y, ramp(palette, t), rim ? 0.78 : 0.62);
+      }
+    }
+  }
+  return ctx.out();
+}
+
+const coalOre = () => oreTile(0xC0A1, P_COAL, 7);
+const ironOre = () => oreTile(0x1E0B, P_IRON, 6);
+
+/**
+ * ФАКЕЛ (Ф5-1): палка + пламя. Рисуется как блок (поставленный факел),
+ * а иконка предмета берётся из того же тайла.
+ */
+function torch(): TileArt {
+  const ctx = new Ctx(0.1);
+  const rnd = mulberry32(0x70AC);
+  // тёмный фон — как «дырка» в породе, факел читается на любом фоне
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) ctx.set(x, y, [22, 20, 26], 0.05);
+  // палка по центру
+  for (let y = 12; y < T; y++) {
+    for (let x = 14; x <= 17; x++) {
+      const t = 0.35 + ((y - 12) / (T - 12)) * 0.4 + (rnd() - 0.5) * 0.1;
+      ctx.set(x, y, ramp(P_TORCH, t), 0.55);
+    }
+  }
+  // пламя: ромб с растушевкой наружу
+  const cx = 15.5;
+  const cy = 8;
+  for (let y = 0; y < 16; y++) {
+    for (let x = 8; x < 24; x++) {
+      const dx = Math.abs(x - cx) / 5.5;
+      const dy = Math.abs(y - cy) / 7.5;
+      const d = dx * dx + dy * dy;
+      if (d > 1) continue;
+      const t = Math.min(1, 1 - d + 0.25);
+      ctx.set(x, y, ramp(P_FLAME, t), 0.9);
+    }
+  }
+  return ctx.out();
+}
+
 export const PAINTERS: Record<string, () => TileArt> = {
   stone,
   cobble,
@@ -1323,10 +1406,17 @@ export const PAINTERS: Record<string, () => TileArt> = {
   glowrock,
   water,
   leaves_sakura: leavesSakura,
+  // Ф5-1
+  coal_ore: coalOre,
+  iron_ore: ironOre,
+  torch,
 };
 
 /** Сила рельефа для normal-map, по материалу. Трава почти плоская (мягкость), камень рельефный. */
 export const NORMAL_STRENGTH: Record<string, number> = {
+  coal_ore: 2.2,
+  iron_ore: 2.0,
+  torch: 1.2,
   stone: 2.1,
   cobble: 2.4,
   gravel: 1.7,

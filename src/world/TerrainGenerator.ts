@@ -235,7 +235,78 @@ export class TerrainGenerator {
     const inRiver = this.riverFactor(wx, wz) > 0 && wy >= h - 1; // песчаная отмостка русла
     if (wy === h) return atBeach || inRiver ? BlockId.Sand : BlockId.Grass;
     if (wy >= h - 2) return atBeach || inRiver ? BlockId.Sand : BlockId.Dirt;
+    // Руда (Ф5-1): только в каменной толще, детерминированно, кластерами.
+    const ore = this.oreAt(wx, wy, wz);
+    if (ore !== BlockId.Air) return ore;
     return BlockId.Stone;
+  }
+
+  /**
+   * РУДЫ (Ф5-1). Два независимых кластерных поля:
+   *   уголь — выше и чаще (y 6..40), железо — ниже и реже (y 1..24).
+   * Кластер задаётся «узлом решётки»: hash3D решает, есть ли гнездо в узле
+   * (шаг 5 блоков по X/Z и 4 по Y), а расстояние до узла решает, попал ли блок
+   * внутрь гнезда. Это даёт связные жилы вместо «крапинок» по шуму — и дёшево:
+   * ~2 hash + 1 sqrt на камень, без симплекса.
+   */
+  private oreAt(wx: number, wy: number, wz: number): number {
+    const depth = this.groundHeightFloat(wx, wz) - wy; // насколько глубоко под поверхностью
+    if (depth < 3) return BlockId.Air;
+    if (this.oreCoal(wx, wy, wz)) return BlockId.CoalOre;
+    if (this.oreIron(wx, wy, wz)) return BlockId.IronOre;
+    return BlockId.Air;
+  }
+
+  private oreCoal(wx: number, wy: number, wz: number): boolean {
+    if (wy < 6 || wy > 40) return false;
+    return this.oreCluster(wx, wy, wz, 0x9e11, 5, 4, 0.22, 2.0);
+  }
+
+  private oreIron(wx: number, wy: number, wz: number): boolean {
+    if (wy < 1 || wy > 24) return false;
+    // железо глубже угля: чем ниже, тем выше шанс узла
+    const depthBias = (24 - wy) / 23; // 0..1
+    return this.oreCluster(wx, wy, wz, 0x1a2b, 6, 4, 0.09 + depthBias * 0.11, 1.7);
+  }
+
+  /**
+   * Кластерная руда в решётке узлов: (sx, sy, sz) → узел; hash решает, «занят» ли узел
+   * и какого он радиуса. Блок внутри радиуса узла — руда.
+   */
+  private oreCluster(
+    wx: number, wy: number, wz: number,
+    salt: number, stepXZ: number, stepY: number,
+    chance: number, radius: number,
+  ): boolean {
+    const sx = Math.floor(wx / stepXZ);
+    const sy = Math.floor(wy / stepY);
+    const sz = Math.floor(wz / stepXZ);
+    // проверяем 2×2×2 соседних узла, чтобы жила не рвалась на границе узла
+    for (let dx = 0; dx <= 1; dx++) {
+      for (let dy = 0; dy <= 1; dy++) {
+        for (let dz = 0; dz <= 1; dz++) {
+          const nx = sx + dx, ny = sy + dy, nz = sz + dz;
+          let h = this.hash3(nx, ny, nz, salt);
+          if ((h & 0xffff) / 0x10000 > chance) continue;
+          h = this.hash3(nx, ny, nz, salt ^ 0x5bd1);
+          const cx = nx * stepXZ + (h & 0x3f) / 8;         // 0..7.9 внутри узла
+          const cy = ny * stepY + ((h >>> 6) & 0x3f) / 8;
+          const cz = nz * stepXZ + ((h >>> 12) & 0x3f) / 8;
+          const r = radius * (0.7 + ((h >>> 18) & 0xff) / 255 * 0.7);
+          const ax = wx + 0.5 - cx, ay = wy + 0.5 - cy, az = wz + 0.5 - cz;
+          if (ax * ax + ay * ay + az * az <= r * r) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Целочисленный 3D-хеш (детерминированный, без состояния) */
+  private hash3(x: number, y: number, z: number, salt: number): number {
+    let h = (x | 0) * 0x27d4eb2d ^ (y | 0) * 0x165667b1 ^ (z | 0) * 0x9e3779b1 ^ salt;
+    h = (h ^ (h >>> 15)) * 0x2545f491;
+    h = (h ^ (h >>> 13)) >>> 0;
+    return h;
   }
 
   /** Является ли колонка стволом дерева (детерминированно по хешу) */

@@ -104,6 +104,30 @@
       }
       .inv-slot:hover { background: rgba(255, 215, 94, 0.12); border-color: rgba(255, 215, 94, 0.5); }
       .slot-icon-host .slot-icon { width: 40px; height: 40px; }
+      /* ===== Ф5-1: крафт и прочность ===== */
+      .inv-body { display: flex; gap: 26px; align-items: flex-start; }
+      .inv-left { display: flex; flex-direction: column; }
+      .inv-craft {
+        display: grid; grid-template-columns: 176px 30px 74px; align-items: center;
+        gap: 8px 6px; border-left: 1px solid rgba(255,215,94,0.22); padding-left: 22px;
+      }
+      .inv-craft .inv-grid-label { grid-column: 1 / -1; margin-bottom: 0; }
+      .inv-grid-craft { grid-template-columns: repeat(3, 54px); gap: 4px; }
+      .inv-grid-result { grid-template-columns: 54px; }
+      .inv-arrow { font-size: 22px; color: rgba(255,215,94,0.75); text-align: center; }
+      .inv-recipe {
+        grid-column: 1 / -1; font-size: 12px; color: #ffd75e; opacity: 0.9;
+        text-align: center; min-height: 16px;
+      }
+      .inv-grid-result .inv-slot { width: 60px; height: 60px; border-color: rgba(255,215,94,0.4); }
+      .inv-slot.has-result { background: rgba(255,215,94,0.14); }
+      .inv-slot.drag-over { border-color: #ffd75e; background: rgba(255,215,94,0.2); }
+      .dur-track {
+        position: absolute; left: 4px; right: 4px; bottom: 3px; height: 4px;
+        background: rgba(0,0,0,0.65); border-radius: 2px; overflow: hidden; pointer-events: none;
+      }
+      .dur-fill { height: 100%; width: 100%; background: #4caf50; }
+      .dur-track.hidden { display: none; }
       #inv-held-stack {
         position: fixed; z-index: 40; pointer-events: none;
         transform: translate(-50%, -50%); width: 48px; height: 48px;

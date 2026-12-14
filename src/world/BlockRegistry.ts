@@ -32,6 +32,12 @@ export const BlockId = {
   LeavesBirch: 17,
   LeavesLinden: 18,
   LeavesPine: 19,
+  // --- Ф5-1: ресурсы и руды ---
+  // Угольная и железная руда — под землёй, на разной глубине (см. TerrainGenerator).
+  CoalOre: 30,
+  IronOre: 31,
+  // Факел — источник света, ставится из предмета «Факел» (крафт: уголь + палка).
+  Torch: 32,
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -87,6 +93,11 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.LeavesAsh]: { name: 'LeavesAsh', ruName: 'Листва ясеня', tiles: T('leaves_ash', 'leaves_ash'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.LeavesBirch]: { name: 'LeavesBirch', ruName: 'Листва берёзы', tiles: T('leaves_birch', 'leaves_birch'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.LeavesLinden]: { name: 'LeavesLinden', ruName: 'Листва липы', tiles: T('leaves_linden', 'leaves_linden'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.CoalOre]: { name: 'CoalOre', ruName: 'Угольная руда', tiles: T('coal_ore', 'coal_ore'), opaque: true, light: 0 },
+  [BlockId.IronOre]: { name: 'IronOre', ruName: 'Железная руда', tiles: T('iron_ore', 'iron_ore'), opaque: true, light: 0 },
+  // Факел: непрозрачный для мешера (иначе нужен отдельный cutout-проход),
+  // но со светом 14 — ровно как в каноне.
+  [BlockId.Torch]: { name: 'Torch', ruName: 'Факел', tiles: T('torch', 'torch'), opaque: true, light: 14 },
   [BlockId.LeavesPine]: { name: 'LeavesPine', ruName: 'Хвоя сосны', tiles: T('leaves_pine', 'leaves_pine'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
 };
 
