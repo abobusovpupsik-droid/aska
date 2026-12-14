@@ -211,9 +211,11 @@ export function floraInRect(
         // Плюс небольшой разброс внутри вида, чтобы поле не было «по линейке».
         const jitter = hash2D(x + s, z * 2, seed ^ 0xD1);
         let scale: number;
-        if (kind === 'grassLow') scale = 0.30 + jitter * 0.20;
-        else if (kind === 'grassMid') scale = 0.55 + jitter * 0.25;
-        else if (kind === 'grassTall') scale = 0.90 + jitter * 0.35;
+        // Трава ниже и тоньше (та же жалоба «слишком яркая / лезет в кадр»):
+        // высота уменьшена примерно на 20 %, у высокой — и разброс поменьше.
+        if (kind === 'grassLow') scale = 0.24 + jitter * 0.16;
+        else if (kind === 'grassMid') scale = 0.44 + jitter * 0.20;
+        else if (kind === 'grassTall') scale = 0.72 + jitter * 0.26;
         else if (kind === 'bush') scale = 0.5 + hash2D(x * 2, z + s, seed ^ 0xD9) * 0.6;
         else if (kind === 'mushroom') scale = 0.22 + hash2D(x, z + s, seed ^ 0xE1) * 0.2;
         else scale = 0.45 + hash2D(x + s * 3, z, seed ^ 0xE7) * 0.35;

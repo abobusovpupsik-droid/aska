@@ -13,9 +13,10 @@
  */
 
 import { Game } from './engine/Game';
+import { MenuBackdrop, detectSoftwareRenderer } from './engine/MenuBackdrop';
 import { InputRouter } from './engine/InputRouter';
 import { Menu, type WorldEntry } from './game/Menu';
-import { loadSettings } from './game/Settings';
+import { loadSettings, saveSettings } from './game/Settings';
 import {
   listWorlds,
   persistWorld,
@@ -41,9 +42,62 @@ let autosaveTimer: number | null = null;
  */
 const inputRouterRef: { current: InputRouter | null } = { current: null };
 
+/**
+ * ЗАСТАВКА (фон меню): медленно вращающаяся камера над миром сида
+ * 0000000001. Создаётся при главном меню и освобождается перед созданием
+ * Game (два WebGL-контекста и двойная память ни к чему). После выхода из
+ * уже созданной игры её собственный мир остаётся фоном меню.
+ *
+ * На программном рендере (SwiftShader/llvmpipe — headless-тесты, машины без
+ * GPU) заставка не запускается: там даже один её кадр стоит сотни мс.
+ * Отключить принудительно: ?backdrop=0.
+ */
+let backdrop: MenuBackdrop | null = null;
+let backdropBroken = false;
+function backdropAllowed(): boolean {
+  const q = new URLSearchParams(window.location.search).get('backdrop');
+  if (q === '0' || q === 'off') return false;
+  if (q === '1' || q === 'on') return true;
+  if (backdropBroken) return false;
+  return detectSoftwareRenderer() === null;
+}
+
+function ensureBackdrop(): void {
+  if (backdrop || headlessMode || !backdropAllowed()) return;
+  const menuEl = document.querySelector('.aska-menu') as HTMLElement | null;
+  if (!menuEl) return;
+  try {
+    backdrop = new MenuBackdrop({ container: document.body });
+    // Слой заставки должен лежать ПОД меню, но НАД чёрным фоном body
+    menuEl.style.zIndex = '60';
+    menu.setBackdrop(true);
+  } catch (err) {
+    // Заставка — украшение; её падение не должно ломать меню
+    console.warn('[backdrop] не запустилась:', err);
+    backdropBroken = true;
+    backdrop?.dispose();
+    backdrop = null;
+    menu.setBackdrop(false);
+  }
+}
+
+function killBackdrop(): void {
+  if (!backdrop) return;
+  backdrop.dispose();
+  backdrop = null;
+  menu.setBackdrop(game !== null);
+}
+
+/** У меню полупрозрачный фон ровно тогда, когда за ним есть что показать */
+function syncMenuBackdrop(): void {
+  menu.setBackdrop(backdrop !== null || game !== null);
+}
+
 /** Заглушить игровые оверлеи, пока открыто меню */
 function setGameUiVisible(visible: boolean): void {
-  for (const id of ['crosshair', 'hud', 'break-progress']) {
+  // lock-overlay тоже: при непрозрачном фоне меню его не было видно, а с
+  // заставкой «кликни, чтобы играть» просвечивал сквозь главный экран.
+  for (const id of ['crosshair', 'hud', 'break-progress', 'lock-overlay']) {
     const el = document.getElementById(id);
     if (!el) continue;
     if (visible) el.classList.remove('hidden');
@@ -53,6 +107,8 @@ function setGameUiVisible(visible: boolean): void {
 
 function ensureGame(): Game {
   if (!game) {
+    // Заставка и игра не живут одновременно: освобождаем GPU/CPU заранее
+    killBackdrop();
     game = new Game(container);
     // Роутер создаётся ниже, но на момент вызова он уже инициализирован:
     // ensureGame вызывается только из обработчиков меню и отложенных колбэков.
@@ -98,8 +154,15 @@ const menu = new Menu({
     : { tier: 'medium', reason: 'по умолчанию' },
 
   onSettingsChanged: (s) => {
-    const g = ensureGame();
-    g.applySettings(s);
+    // В главном меню игры ещё нет — не создаём её ради смены настроек:
+    // достаточно запомнить (следующая игра поднимется с ними), иначе из-за
+    // одного клика по ползунку под меню запускался полный движок и
+    // заставка гасла.
+    if (!game) {
+      saveSettings(s);
+      return;
+    }
+    game.applySettings(s);
   },
 
   async onPlay(world, opts) {
@@ -177,6 +240,11 @@ const menu = new Menu({
     inputRouterRef.current?.toMenu();
     menu.open('main');
     setGameUiVisible(false);
+    // Если игра уже создана, она сама остаётся фоном под полупрозрачным меню
+    // (второй WebGL-контекст ради заставки тут только съел бы память).
+    // Заставка поднимается, только если игры нет вовсе.
+    if (!game) ensureBackdrop();
+    syncMenuBackdrop();
   },
 });
 
@@ -216,6 +284,8 @@ if (headlessMode) {
 } else {
   setGameUiVisible(false);
   menu.open('main');
+  ensureBackdrop();
+  syncMenuBackdrop();
 }
 
 // Экспорт для отладки из консоли и автотестов (scripts/esc-test.mjs)

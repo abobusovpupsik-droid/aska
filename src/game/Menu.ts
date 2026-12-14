@@ -72,21 +72,18 @@ const css = /* css */ `
      Базовый размер задан с поправкой. */
   font-size: 18px;
   color: #e8eef5; letter-spacing: 0.5px;
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(90,140,190,0.20), transparent 60%),
-    linear-gradient(180deg, #10151c 0%, #0a0e13 60%, #070a0e 100%);
+  /* ПРОСЬБА: единый полупрозрачный цвет без градиентной заливки.
+     За главным экраном, выбором/созданием мира и настройками видна
+     3D-заставка; кнопки сохраняют собственные градиенты. */
+  background: rgba(8, 11, 16, 0.64);
   overflow: hidden;
   image-rendering: pixelated;
 }
+/* Пауза и загрузка идут ПОВЕРХ игры/без заставки — им нужен плотный фон */
+.aska-menu--solid { background: #0a0e13; }
 .aska-menu.open { display: flex; }
-/* Анимированный «горизонт» из пиксельных полос — фон в духе MC */
-.aska-menu::before {
-  content: ''; position: absolute; inset: auto 0 0 0; height: 46%;
-  background:
-    repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 6px),
-    linear-gradient(180deg, transparent, rgba(24,44,32,0.55));
-  pointer-events: none;
-}
+/* Декоративный CSS-горизонт отключён: подложка остаётся однотонной. */
+.aska-menu::before { content: none; }
 .aska-menu__inner {
   position: relative; z-index: 1;
   flex: 1; display: flex; flex-direction: column; align-items: center;
@@ -125,6 +122,24 @@ const css = /* css */ `
   pointer-events: none;
 }
 .aska-footer__tier { color: #f2d97b; }
+/* ВЕРСИЯ В УГЛУ. Просьба: в нижнем углу — версия, текущая «B-5».
+   Отдельный абсолютный элемент, чтобы не ломал центрированный подвал. */
+.aska-version {
+  position: fixed; right: 14px; bottom: 10px; z-index: 2;
+  font-family: 'Handjet', ui-monospace, monospace;
+  font-size: clamp(14px, 1.2vw, 16px); letter-spacing: 1px;
+  color: #c9d6e4; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,0.6);
+  pointer-events: none; user-select: none;
+}
+.aska-version b { color: #f2d97b; font-weight: 700; }
+/* Тот же угол для оверлея «кликни, чтобы играть» (без меню) */
+#lock-overlay .version {
+  position: fixed; right: 14px; bottom: 10px;
+  font-family: Consolas, 'SFMono-Regular', monospace; font-size: 14px;
+  letter-spacing: 0.08em; color: #cfd8e3; opacity: 0.9;
+  text-shadow: 0 1px 3px #000; pointer-events: none; user-select: none;
+}
+#lock-overlay .version b { color: #ffd75e; }
 .aska-btn:focus-visible, .aska-seg button:focus-visible, .aska-input:focus-visible {
   outline: 3px solid #9fd4ff; outline-offset: 2px;
 }
@@ -242,6 +257,11 @@ export class Menu {
   private cb: MenuCallbacks;
   private screen: MenuScreen = 'main';
   private loaded = false;
+  /** Открыто из паузы? Тогда «Настройки» возвращаются в паузу и фон плотный. */
+  private fromPause = false;
+  /** Заставка (MenuBackdrop) сейчас видна за меню? */
+  private backdropOn = false;
+  private versionEl: HTMLElement | null = null;
   /** Элементы экрана загрузки, чтобы обновлять прогресс */
   private loadBar: HTMLElement | null = null;
   private loadText: HTMLElement | null = null;
@@ -256,6 +276,12 @@ export class Menu {
     this.root.className = 'aska-menu';
     this.inner = el('div', 'aska-menu__inner');
     this.root.appendChild(this.inner);
+    // Версия — в правом нижнем углу, на всех экранах меню (кроме загрузки:
+    // там своя строка прогресса и версия просто мешает)
+    const ver = el('div', 'aska-version');
+    ver.innerHTML = 'ASKA <b>B-5</b>';
+    this.versionEl = ver;
+    this.root.appendChild(ver);
     document.body.appendChild(this.root);
   }
 
@@ -270,6 +296,24 @@ export class Menu {
 
   close(): void {
     this.root.classList.remove('open');
+    this.setBackdrop(false);
+  }
+
+  /**
+   * Сообщить меню, крутится ли за ним 3D-заставка. true — экраны main/
+   * worlds/create/controls/settings получают полупрозрачный фон (заставку
+   * видно), false — плотный фон (поверх игры или когда заставки нет).
+   */
+  setBackdrop(on: boolean): void {
+    this.backdropOn = on;
+    this.applyBackdropClass();
+  }
+
+  private applyBackdropClass(): void {
+    // Пауза всегда поверх игры: заставки там нет, фон обязан быть плотным.
+    const solid = this.screen === 'pause' || this.screen === 'loading' || !this.backdropOn;
+    this.root.classList.toggle('aska-menu--solid', solid);
+    if (this.versionEl) this.versionEl.style.display = this.screen === 'loading' ? 'none' : '';
   }
 
   /** Показать экран загрузки с прогрессом */
@@ -295,7 +339,10 @@ export class Menu {
   }
 
   private show(screen: MenuScreen): void {
+    if (screen === 'pause') this.fromPause = true;
+    else if (screen === 'main' || screen === 'worlds' || screen === 'create') this.fromPause = false;
     this.screen = screen;
+    this.applyBackdropClass();
     this.clear();
     if (screen === 'main') this.renderMain();
     else if (screen === 'worlds') this.renderWorlds();
@@ -683,8 +730,8 @@ export class Menu {
     const back = el('button', 'aska-btn', 'НАЗАД');
     back.onclick = () => {
       if (this.cb.getSettings() && this.screen === 'settings') {
-        // Возврат туда, откуда пришли: в паузу, если игра идёт
-        this.show(document.getElementById('app')?.classList.contains('hidden') ? 'main' : 'pause');
+        // Возврат туда, откуда пришли: в паузу, если настройки открыты из паузы
+        this.show(this.fromPause ? 'pause' : 'main');
       }
     };
     btns.append(back);

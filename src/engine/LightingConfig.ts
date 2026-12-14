@@ -248,3 +248,32 @@ export const LIGHTING_DERIVED: LightingDerived = {
   fogBeta: koschmiederBeta(LIGHTING.fog.visibilityMeters),
   turbidity: LIGHTING.sky.turbidity,
 };
+
+/**
+ * Баланс белого из цветовой температуры (Tanner Helland, приближённо).
+ * Возвращает линейные множители RGB относительно нейтрального 6500 K:
+ * [r, g, b], нормализованные так, чтобы g ≈ 1.
+ *
+ * Вынесено из Game.ts: тем же грейдингом пользуется заставка меню
+ * (MenuBackdrop), и дублировать формулу — значит гарантированно
+ * разъехаться по цвету между меню и игрой.
+ */
+export function whiteBalanceFromKelvin(kelvin: number): [number, number, number] {
+  const ref = whiteBalanceRaw(6500);
+  const raw = whiteBalanceRaw(kelvin);
+  return [raw[0] / ref[0], raw[1] / ref[1], raw[2] / ref[2]];
+}
+
+function whiteBalanceRaw(kelvin: number): [number, number, number] {
+  const t = Math.min(40000, Math.max(1000, kelvin)) / 100;
+  const chan = (x: number) => Math.min(255, Math.max(0, x)) / 255;
+  let r: number, g: number, b: number;
+  if (t <= 66) r = 255;
+  else r = 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  if (t <= 66) g = 99.4708025861 * Math.log(t) - 161.1195681661;
+  else g = 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  if (t >= 66) b = 255;
+  else if (t <= 19) b = 0;
+  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return [chan(r), chan(g), chan(b)];
+}

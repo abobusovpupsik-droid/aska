@@ -22,6 +22,13 @@ export interface TileArt {
   rgba: Uint8ClampedArray;
   /** Высота по пикселям 0..1, длина T*T */
   height: Float32Array;
+  /**
+   * Необязательная по-пиксельная шероховатость (0..1) для атласа roughness.
+   * Нужна рудам: вкрапления должны блестеть (низкая шероховатость), а
+   * окружающий камень — нет. Если карты нет, атлас считает шероховатость по
+   * ROUGHNESS[name] + высоте, как раньше.
+   */
+  rough?: Float32Array;
 }
 
 type RGB = readonly [number, number, number];
@@ -208,7 +215,12 @@ function shuffleGrid(a: Float32Array, seed: number): Float32Array {
 // ПАЛИТРЫ (тень → свет). Насыщенность держим в «сочной» зоне, без кислотности.
 // ---------------------------------------------------------------------------
 
-const P_STONE: Ramp = [[44, 48, 57], [57, 62, 73], [72, 79, 92], [89, 98, 113], [110, 121, 139]];
+// Камень: нейтрально-серый с лёгким тёплым уходом в светах. Прежняя рампа
+// была заметно синей (B+R на 25–30 пунктов) — каменные склоны читались как
+// «синий пластик». 7 ступеней вместо 5: переходы на 32×32 мягче.
+const P_STONE: Ramp = [
+  [44, 44, 45], [56, 56, 58], [70, 70, 72], [84, 84, 86], [98, 97, 97], [113, 111, 109], [128, 125, 121],
+];
 const P_COBBLE: Ramp = [[42, 45, 51], [57, 61, 68], [74, 79, 88], [93, 99, 110], [114, 121, 134]];
 const P_GRAVEL: Ramp = [[54, 52, 49], [73, 70, 66], [93, 89, 83], [114, 109, 101], [136, 130, 120]];
 const P_DIRT: Ramp = [[56, 36, 24], [75, 50, 34], [96, 67, 46], [117, 85, 60], [137, 103, 76]];
@@ -233,47 +245,53 @@ const P_WATER: Ramp = [[22, 62, 86], [30, 80, 106], [40, 98, 124], [52, 118, 144
 function stone(): TileArt {
   const ctx = new Ctx(0.5);
   const rnd = mulberry32(0x5101);
-  const seeds = Array.from({ length: 6 }, () => ({ x: rnd() * T, y: rnd() * T, tone: rnd() }));
-  // высота грани и её «наклон» (свет сверху-слева)
-  const facetH = seeds.map((s) => 0.52 + (s.tone - 0.5) * 0.16);
+  // ТРИ СЛОЯ ФОРМЫ (реалистичнее, чем «огранка + трещины»):
+  //   big  — крупные пятна породы (неоднородность состава),
+  //   fine — средняя зернистость,
+  //   strata — горизонтальные прослойки (шум, растянутый по X: x медленно,
+  //            y быстро; y*4 сохраняет тороидальность — 4 целых периода).
+  const big = normGrid(fbmGrid(0x5101, 3, 0.55));
+  const fine = normGrid(fbmGrid(0x7A3C, 4, 0.62));
+  const strataN = makeNoise(0x2B4E, 2);
+  const grain = mulberry32(0x9A11);
 
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
-      let best = 0;
-      let bestD = Infinity;
-      let second = Infinity;
-      for (let i = 0; i < seeds.length; i++) {
-        const d = dist2T(x, y, seeds[i].x, seeds[i].y);
-        if (d < bestD) { second = bestD; bestD = d; best = i; }
-        else if (d < second) second = d;
-      }
-      // кромка между гранями — тонкая светлая линия
-      const edge = Math.sqrt(second) - Math.sqrt(bestD) < 1.2;
-      const dirLight = (1 - y / T) * 0.55 + (1 - x / T) * 0.45; // сверху-слева светлее
-      let t = 0.18 + seeds[best].tone * 0.30 + dirLight * 0.52;
-      if (edge) { t = Math.min(1, t + 0.22); ctx.setH(x, y, facetH[best] + 0.10); }
-      else ctx.setH(x, y, facetH[best]);
-      ctx.set(x, y, ramp(P_STONE, t));
+      const b = big[y * T + x];
+      const f = fine[y * T + x];
+      const s = strataN(x, y * 4);
+      const g = grain() - 0.5; // мелкая крупа: ±0.035 тона
+      const t = 0.06 + b * 0.42 + f * 0.28 + (s - 0.5) * 0.24 + g * 0.07;
+      ctx.set(x, y, ramp(P_STONE, Math.max(0, Math.min(1, t))), 0.34 + b * 0.20 + f * 0.14 + (s - 0.5) * 0.18);
     }
   }
 
-  // Трещины: 3 ломаные линии, провал в высоте
-  for (let c = 0; c < 3; c++) {
+  // Трещины: 2 ломаные линии — тёмный провал + светлый скол с одной стороны.
+  for (let c = 0; c < 2; c++) {
     let x = Math.floor(rnd() * T);
     let y = Math.floor(rnd() * T);
-    const len = 6 + Math.floor(rnd() * 7);
+    const len = 7 + Math.floor(rnd() * 8);
     for (let i = 0; i < len; i++) {
-      ctx.set(x, y, ramp(P_STONE, 0.0), 0.12);
-      if (i > 0 && rnd() < 0.4) ctx.set(x, y + 1, ramp(P_STONE, 0.08), 0.18);
+      const yy = ((y % T) + T) % T;
+      const xx = ((x % T) + T) % T;
+      ctx.set(xx, yy, ramp(P_STONE, 0.0), 0.10);
+      ctx.set(xx, (yy + 1) % T, ramp(P_STONE, 0.28), 0.22); // светлый скол снизу
       x += rnd() < 0.5 ? (rnd() < 0.5 ? 1 : -1) : 0;
       y += rnd() < 0.72 ? 1 : 0;
-      if (y >= T) break;
     }
+  }
+
+  // Крупинки: редкие светлые/тёмные минеральные точки (1 px) — «камень»,
+  // а не гладкая заливка. Много не нужно: на дистанции они дают зерно.
+  for (let i = 0; i < 26; i++) {
+    const x = Math.floor(rnd() * T);
+    const y = Math.floor(rnd() * T);
+    const light = rnd() < 0.45;
+    ctx.set(x, y, ramp(P_STONE, light ? 0.94 : 0.04), light ? 0.64 : 0.28);
   }
   return ctx.out();
 }
 
-/** БУЛЫЖНИК: 7 угловатых камней с тёмным швом и светлой верхней гранью. */
 function cobble(): TileArt {
   const ctx = new Ctx(0.2);
   const rnd = mulberry32(0x0C0B);
@@ -833,8 +851,11 @@ function water(): TileArt {
 // ---------------------------------------------------------------------------
 
 /** Серая рампа «сочная зелень»: 0.26..0.78 — тинт умножается, не выжигая. */
+// ТРАВА — ПРИГЛУШЕНА (замечание пользователя: «трава слишком яркая и делает
+// всё слишком ярким»). Рампа ×0.78 к прежней: после тинта биома луг остаётся
+// сочным, но перестаёт выжигать кадр и «спорить» с цветами и камнем.
 const P_LUM_GRASS: Ramp = [
-  [66, 68, 62], [88, 91, 82], [110, 114, 102], [132, 137, 122], [156, 162, 144],
+  [50, 54, 46], [66, 70, 60], [84, 88, 76], [102, 106, 92], [120, 126, 108],
 ];
 const P_LUM_LEAF: Ramp = [
   [58, 60, 54], [78, 81, 72], [100, 104, 92], [124, 129, 114], [150, 156, 138],
@@ -1296,55 +1317,97 @@ function barkPine(): TileArt {
 }
 
 
-/** Палитры руд: основа — каменная рампa, вкрапления — своя */
-const P_COAL: Ramp = [[26, 26, 30], [40, 40, 46], [58, 58, 64], [78, 78, 86], [104, 104, 114]];
-const P_IRON: Ramp = [[94, 58, 40], [126, 80, 52], [158, 108, 66], [196, 146, 92], [226, 182, 128]];
+/**
+ * Палитры руд: вкрапления — от тёмного ядра к светлому блику.
+ * Последняя ступень — БЛИК (её получает одна точка у угла вкрапления):
+ * у угля он холодный синеватый, у железа — тёплый почти белый.
+ */
+const P_COAL: Ramp = [
+  [12, 12, 16], [22, 22, 28], [34, 34, 42], [52, 52, 62], [80, 82, 96], [136, 144, 168],
+];
+const P_IRON: Ramp = [
+  [100, 58, 40], [130, 78, 50], [164, 102, 60], [198, 132, 74], [226, 168, 100], [250, 214, 156],
+];
 const P_TORCH: Ramp = [[58, 34, 16], [92, 56, 24], [134, 86, 38], [190, 132, 58]];
 const P_FLAME: Ramp = [[214, 96, 24], [246, 158, 44], [255, 214, 108], [255, 246, 196]];
 
 /**
- * РУДА (Ф5-1): каменная основа + гнёзда вкраплений.
- * Не «шум по всему тайлу», а 5–7 КЛАСТЕРОВ с ободком — так руда читается
- * на дистанции и не выглядит как случайный крап.
+ * РУДА: каменная основа + ПРЯМОУГОЛЬНЫЕ вкрапления по всей поверхности.
+ *
+ * Прежняя версия рисовала круглые «гнёзда» — на скриншоте руда читалась как
+ * «камень в кружочках». Теперь вкрапления ПРЯМОУГОЛЬНЫЕ/квадратные (2–4 px),
+ * разбросаны по всей площади сеткой со сдвигом (ровно, но без линейки) и
+ * имеют:
+ *   • светлую верхне-левую кромку и тёмную нижне-правую — объём,
+ *   • ОДИН блик-пиксель у угла (самая светлая ступень палитры),
+ *   • низкую шероховатость (rough) → в шейдере мира срабатывает GGX-блик,
+ *     вкрапление реально «поблёскивает» на солнце.
  */
-function oreTile(seed: number, palette: Ramp, clusters: number): TileArt {
+interface OreStyle {
+  /** Ячеек сетки по стороне тайла (4 → до 16 вкраплений) */
+  cells: number;
+  /** Доля ячеек с вкраплением */
+  density: number;
+  /** Базовая шероховатость вкрапления (меньше — сильнее блеск) */
+  gloss: number;
+}
+
+function oreTile(seed: number, palette: Ramp, style: OreStyle): TileArt {
+  const src = stone();
   const ctx = new Ctx(0.5);
+  ctx.rgba.set(src.rgba);
+  ctx.height.set(src.height);
+  // Камень вокруг вкраплений: шероховатость как у ROUGHNESS.stone (0.92 ± 0.06)
+  const rough = new Float32Array(T * T);
+  for (let i = 0; i < T * T; i++) rough[i] = Math.max(0, Math.min(1, 0.92 + (src.height[i] - 0.5) * 0.12));
+
   const rnd = mulberry32(seed);
-  // 1) каменная основа — та же форма, что у stone, но темнее (руда любит тень)
-  const base = stone();
-  for (let i = 0; i < T * T; i++) {
-    ctx.rgba[i * 4] = base.rgba[i * 4];
-    ctx.rgba[i * 4 + 1] = base.rgba[i * 4 + 1];
-    ctx.rgba[i * 4 + 2] = base.rgba[i * 4 + 2];
-    ctx.rgba[i * 4 + 3] = 255;
-    ctx.height[i] = base.height[i] * 0.8;
-  }
-  // 2) гнёзда: круглое ядро + светлая кромка + тёмная тень снизу-справа
-  const seeds = Array.from({ length: clusters }, () => ({
-    x: 3 + rnd() * (T - 6),
-    y: 3 + rnd() * (T - 6),
-    r: 2.2 + rnd() * 2.4,
-    tone: 0.55 + rnd() * 0.45,
-  }));
-  for (const s of seeds) {
-    for (let y = 0; y < T; y++) {
-      for (let x = 0; x < T; x++) {
-        // тороидальная метрика — тайл бесшовный по краям
-        const dx = Math.min(Math.abs(x - s.x), T - Math.abs(x - s.x));
-        const dy = Math.min(Math.abs(y - s.y), T - Math.abs(y - s.y));
-        const d = Math.sqrt(dx * dx + dy * dy);
-        if (d > s.r + 0.9) continue;
-        const rim = d > s.r - 0.7;
-        const t = rim ? Math.min(1, s.tone + 0.22) : s.tone * (1 - (d / (s.r + 1)) * 0.35);
-        ctx.set(x, y, ramp(palette, t), rim ? 0.78 : 0.62);
+  const cw = T / style.cells;
+  for (let gy = 0; gy < style.cells; gy++) {
+    for (let gx = 0; gx < style.cells; gx++) {
+      if (rnd() > style.density) continue;
+      // ШАХМАТНЫЙ СДВИГ СТРОК + разброс: чистая сетка на глаз читалась как
+      // «обои в клеточку». Сдвиг половины ячейки в нечётных рядах и ±0.35
+      // внутри ячейки убирают линейку, но вкрапления остаются по всей
+      // поверхности и не сливаются в кляксы.
+      const rowShift = (gy & 1) * 0.5;
+      const cx = (gx + 0.5 + rowShift) * cw + (rnd() - 0.5) * cw * 0.7;
+      const cy = (gy + 0.5) * cw + (rnd() - 0.5) * cw * 0.55;
+      const w = 2 + Math.floor(rnd() * 2 + (rnd() < 0.35 ? 1 : 0)); // 2..4
+      const h = 2 + Math.floor(rnd() * 2 + (rnd() < 0.35 ? 1 : 0));
+      const tone = 0.46 + rnd() * 0.42;
+      const x0 = Math.round(cx - w / 2);
+      const y0 = Math.round(cy - h / 2);
+      const gloss = style.gloss * (0.8 + rnd() * 0.35);
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) {
+          const x = (((x0 + dx) % T) + T) % T;
+          const y = (((y0 + dy) % T) + T) % T;
+          const tl = dx <= 0 || dy <= 0;   // верхне-левая кромка — светлая
+          const br = dx >= w - 1 || dy >= h - 1;
+          let t = tone;
+          if (tl && !br) t = Math.min(1, tone + 0.34);
+          else if (br && !tl) t = Math.max(0.02, tone - 0.52);
+          ctx.set(x, y, ramp(palette, t), 0.70 + (tl ? 0.08 : 0));
+          rough[y * T + x] = gloss * (br && !tl ? 1.5 : 1.0);
+        }
+      }
+      // БЛИК: у части вкраплений (~55 %) одна самая светлая точка у
+      // верхнего левого угла. Низкая шероховатость → яркий GGX-зайчик на
+      // солнце; не у всех — иначе руда выглядит «в блёстках».
+      if (rnd() < 0.55) {
+        const sx = (((x0 + (w > 2 ? 1 : 0)) % T) + T) % T;
+        const sy = (((y0 + (h > 2 ? 1 : 0)) % T) + T) % T;
+        ctx.set(sx, sy, ramp(palette, 1.0), 0.84);
+        rough[sy * T + sx] = 0.08;
       }
     }
   }
-  return ctx.out();
+  return { ...ctx.out(), rough };
 }
 
-const coalOre = () => oreTile(0xC0A1, P_COAL, 7);
-const ironOre = () => oreTile(0x1E0B, P_IRON, 6);
+const coalOre = () => oreTile(0xC0A1, P_COAL, { cells: 4, density: 0.8, gloss: 0.24 });
+const ironOre = () => oreTile(0x1E0B, P_IRON, { cells: 4, density: 0.74, gloss: 0.32 });
 
 /**
  * ФАКЕЛ (Ф5-1): палка + пламя. Рисуется как блок (поставленный факел),

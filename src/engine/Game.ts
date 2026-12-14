@@ -31,7 +31,7 @@ import {
   type LightingUniforms,
 } from './lighting';
 import { SkyDome } from './SkyDome';
-import { LIGHTING } from './LightingConfig';
+import { LIGHTING, whiteBalanceFromKelvin } from './LightingConfig';
 import { WaterDynamics } from './WaterDynamics';
 import { WaterSurface } from './WaterSurface';
 import { WaterImpactSystem } from './WaterImpacts';
@@ -2992,38 +2992,4 @@ export class Game {
     this.pmrem?.dispose();
     this.renderer.dispose();
   }
-}
-
-
-/**
- * Баланс белого из цветовой температуры (Tanner Helland, приближённо).
- * Возвращает линейные множители RGB относительно нейтрального 6500 K:
- * возвращает [r, g, b], нормализованные так, чтобы g ≈ 1.
- */
-function whiteBalanceFromKelvin(kelvin: number): [number, number, number] {
-  const t = Math.min(40000, Math.max(1000, kelvin)) / 100;
-  const chan = (x: number) => Math.min(255, Math.max(0, x)) / 255;
-  let r: number, g: number, b: number;
-  if (t <= 66) r = 255;
-  else r = 329.698727446 * Math.pow(t - 60, -0.1332047592);
-  if (t <= 66) g = 99.4708025861 * Math.log(t) - 161.1195681661;
-  else g = 288.1221695283 * Math.pow(t - 60, -0.0755148492);
-  if (t >= 66) b = 255;
-  else if (t <= 19) b = 0;
-  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307;
-  const ref = whiteBalanceRaw(6500);
-  return [chan(r) / ref[0], chan(g) / ref[1], chan(b) / ref[2]];
-}
-function whiteBalanceRaw(kelvin: number): [number, number, number] {
-  const t = Math.min(40000, Math.max(1000, kelvin)) / 100;
-  const chan = (x: number) => Math.min(255, Math.max(0, x)) / 255;
-  let r: number, g: number, b: number;
-  if (t <= 66) r = 255;
-  else r = 329.698727446 * Math.pow(t - 60, -0.1332047592);
-  if (t <= 66) g = 99.4708025861 * Math.log(t) - 161.1195681661;
-  else g = 288.1221695283 * Math.pow(t - 60, -0.0755148492);
-  if (t >= 66) b = 255;
-  else if (t <= 19) b = 0;
-  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307;
-  return [chan(r), chan(g), chan(b)];
 }

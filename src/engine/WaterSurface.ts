@@ -651,9 +651,22 @@ export class WaterSurface {
   private static cubePlaceholder: THREE.CubeTexture | null = null;
   private static getPlaceholderCube(): THREE.CubeTexture {
     if (!WaterSurface.cubePlaceholder) {
+      // ЗАПОЛНИТЕЛЬ КУБА — 6 крошечных canvas, а не Uint8Array.
+      // С массивом три передавал в texSubImage2D буфер без размеров, и
+      // WebGL2 отвечал TypeError «Overload resolution failed» на каждый
+      // из шести граней (в консоли — 6 ошибок при каждом старте).
+      // Заполнитель нужен лишь до первой привязки настоящего куба неба.
       const size = 2;
-      const faces: Uint8Array[] = [];
-      for (let i = 0; i < 6; i++) faces.push(new Uint8Array(size * size * 4).fill(60));
+      const faces: HTMLCanvasElement[] = [];
+      for (let i = 0; i < 6; i++) {
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const g = c.getContext('2d')!;
+        g.fillStyle = 'rgb(60,60,60)';
+        g.fillRect(0, 0, size, size);
+        faces.push(c);
+      }
       const cube = new THREE.CubeTexture(faces);
       cube.needsUpdate = true;
       WaterSurface.cubePlaceholder = cube;
@@ -863,6 +876,13 @@ export class WaterSurface {
     // ИНДЕКСЫ по актуальной маске воды: сухие клетки не рисуем вовсе.
     // Без этого сухие вершины (y=-1000) дают треугольники-«плиты»,
     // перекрывающие полэкрана.
+    // КЛЕТКА РИСУЕТСЯ ТОЛЬКО ЦЕЛИКОМ МОКРОЙ.
+    // Сухие вершины стоят на y = −1000, а discard в шейдере отбрасывает лишь
+    // фрагменты с vWet < 0.5 — то есть ПОЛОВИНУ треугольника, растянутого от
+    // берега (y≈15) до −1000: крайние клетки давали высокие синие «стены»
+    // вдоль береговой линии (их видно на заставке и на пруду крупным планом).
+    // Кромка воды и так рисуется воксельными гранями тем же шейдером, так что
+    // потеря полосы в одну клетку ничего не оголяет, зато стен нет.
     let k = 0;
     for (let vz = 0; vz < this.size; vz++) {
       for (let vx = 0; vx < this.size; vx++) {
@@ -870,7 +890,7 @@ export class WaterSurface {
         const b = a + 1;
         const c = a + n;
         const d = c + 1;
-        if (this.wet[a] < 0.5 && this.wet[b] < 0.5 && this.wet[c] < 0.5 && this.wet[d] < 0.5) continue;
+        if (this.wet[a] < 0.5 || this.wet[b] < 0.5 || this.wet[c] < 0.5 || this.wet[d] < 0.5) continue;
         this.indices[k++] = a;
         this.indices[k++] = c;
         this.indices[k++] = b;

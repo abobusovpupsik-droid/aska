@@ -84,8 +84,11 @@ function paintTile(kind: FloraKind, size: number): Uint8ClampedArray {
       const lean = (rnd() - 0.5) * cfg.lean;
       // Высокая трава чуть темнее у основания (тень в глубине пучка) и
       // светлее на кончиках — так ярус читается на свету.
-      const baseCol: RGBA = kind === 'grassTall' ? [44, 86, 33, 255] : [52, 96, 38, 255];
-      const tipCol: RGBA = kind === 'grassTall' ? [140, 190, 92, 255] : [126, 178, 84, 255];
+      // Приглушено вместе с тайлом дёрна: пользователь — «трава слишком
+      // яркая и делает всё слишком ярким». Травинки все ещё темнеют к
+      // основанию и светлеют к кончику, но кончик больше не выжигает кадр.
+      const baseCol: RGBA = kind === 'grassTall' ? [34, 68, 26, 255] : [40, 76, 30, 255];
+      const tipCol: RGBA = kind === 'grassTall' ? [104, 148, 68, 255] : [94, 138, 62, 255];
       for (let i = 0; i < h; i++) {
         const t = i / h;
         const x = Math.round(bx + lean * t * t * 4);

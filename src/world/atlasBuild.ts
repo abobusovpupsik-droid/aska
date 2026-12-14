@@ -177,13 +177,16 @@ export function buildAtlases(): AtlasPixels {
     }
     blit(normal, nrmTile, ox, oy, true);
 
-    // roughness: base ± amp*height
+    // roughness: по-пиксельная карта (руды — вкрапления блестят), иначе base ± amp*height
     const rc = ROUGHNESS[name] ?? { base: 1.0, amp: 0.0 };
     const rTile = new Uint8ClampedArray(TILE * TILE * 4);
     for (let y = 0; y < TILE; y++) {
       for (let x = 0; x < TILE; x++) {
         const h = art.height[y * TILE + x];
-        const r = Math.max(0, Math.min(1, rc.base + (h - 0.5) * 2 * rc.amp));
+        const r = Math.max(
+          0,
+          Math.min(1, art.rough ? art.rough[y * TILE + x] : rc.base + (h - 0.5) * 2 * rc.amp),
+        );
         const o = (y * TILE + x) * 4;
         rTile[o] = 255;                       // R — AO (задел, пока без окклюзии)
         rTile[o + 1] = Math.round(r * 255);   // G — roughness (three читает .g)
