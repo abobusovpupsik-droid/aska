@@ -34,8 +34,11 @@ export interface GraphicsSettings {
   ssao: boolean;
   /** SMAA в конце цепочки (сглаживание краёв) */
   smaa: boolean;
-  /** Апскейлер: 'off' | 'fsr' (FSR-1 пространственный). DLSS требует DX12 — см. docs. */
-  upscaler: 'off' | 'fsr';
+  /**
+   * Апскейлер: 'off' | 'fsr1' (пространственный FSR 1) | 'fsr3' (FSR 3.1 —
+   * темпоральный апскейлер, 8 проходов). DLSS требует DX12 — см. docs.
+   */
+  upscaler: 'off' | 'fsr1' | 'fsr3';
   /** Коэффициент апскейла: 0.77 = «качество», 0.67 = «баланс», 0.59 = «производит.» */
   upscaleRatio: number;
 
@@ -71,12 +74,16 @@ export interface GraphicsSettings {
 export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
   low: {
     renderDistance: 3,
-    renderScale: 0.75,
+    // LOW = 60 FPS на GTX 1050: рендер 0.50 от выхода («Performance» по
+    // классификации FSR), мягкость компенсирует FSR 3.1 + RCAS.
+    renderScale: 1,
     ssgi: 'off',
     ssao: false,
-    smaa: true,
-    upscaler: 'fsr',
-    upscaleRatio: 0.67,
+    // SMAA выключен: при включённом FSR 3.1 сглаживание делает накопитель
+    // истории (джиттер + сходимость), второй сглаживатель только мылит кадр.
+    smaa: false,
+    upscaler: 'fsr3',
+    upscaleRatio: 0.5,
     floraDensity: 0.45,
     shadowCascades: 1,
     shadowMapSize: 1024,
@@ -92,9 +99,9 @@ export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
     renderScale: 1,
     ssgi: 'low',
     ssao: false,
-    smaa: true,
-    upscaler: 'fsr',
-    upscaleRatio: 0.77,
+    smaa: false,
+    upscaler: 'fsr3',
+    upscaleRatio: 0.59,
     floraDensity: 0.7,
     shadowCascades: 2,
     shadowMapSize: 2048,
@@ -111,8 +118,8 @@ export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
     ssgi: 'medium',
     ssao: false,
     smaa: true,
-    upscaler: 'off',
-    upscaleRatio: 1,
+    upscaler: 'fsr3',
+    upscaleRatio: 0.67,
     floraDensity: 0.9,
     shadowCascades: 2,
     shadowMapSize: 2048,
@@ -128,9 +135,9 @@ export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
     renderScale: 1,
     ssgi: 'high',
     ssao: false, // SSAO даёт крап даже на ultra — оставляем выключенным
-    smaa: true,
-    upscaler: 'off',
-    upscaleRatio: 1,
+    smaa: false,
+    upscaler: 'fsr3',
+    upscaleRatio: 0.77,
     floraDensity: 1,
     shadowCascades: 2,
     shadowMapSize: 4096,

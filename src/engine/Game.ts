@@ -7,6 +7,7 @@ import { RENDER_RADIUS, SEED } from '../utils/constants';
 import { loadSettings, applyTier, saveSettings, type GraphicsSettings } from '../game/Settings';
 import { FrameProfiler, formatStats, type FrameStats } from './FrameProfiler';
 import { FsrEasuEffect, FsrRcasEffect } from './FsrUpscaler';
+import { Fsr3Upscaler, Fsr3Pass, haltonJitter } from './Fsr3Upscaler';
 import type { SaveData } from '../game/SaveCode';
 import { PlayerController } from './PlayerController';
 import { InputRouter } from './InputRouter';
@@ -202,6 +203,23 @@ export class Game {
   private lastDt = 1 / 60;
   /** FSR-проходы (EASU+RCAS), если апскейлер включён */
   private fsrPass: EffectPass | null = null;
+  /**
+   * FSR 3.1 — чистый апскейлер (8 проходов). Отдельно от fsrPass (FSR 1):
+   * пресеты используют fsr3, fsr1 остаётся как запасной путь и для сравнения.
+   */
+  private fsr3Upscaler: Fsr3Upscaler | null = null;
+  private fsr3Pass: Fsr3Pass | null = null;
+  /** Размер входа FSR 3.1 (разрешение рендера) */
+  private fsr3RenderW = 1;
+  private fsr3RenderH = 1;
+  /** Карта глубины и векторы движения, которые читает FSR 3.1 */
+  private fsr3Depth: THREE.Texture | null = null;
+  private fsr3Motion: THREE.Texture | null = null;
+  /** Переиспользуемая реактивная маска (сейчас нулевая, задел под будущее) */
+  private fsr3Reactive: THREE.WebGLRenderTarget | null = null;
+  /** Джиттер текущего кадра в пикселях рендера */
+  private jitterPx: [number, number] = [0, 0];
+  private jitterIndex = 0;
   /**
    * Собственный буфер сцены пониженного разрешения (FSR). Сцена идёт в него,
    * последний проход композера — EASU+RCAS на экран. Без этого FSR был
@@ -916,7 +934,7 @@ export class Game {
    * меню только выставляет настройки. 1 = полноэкранное разрешение.
    */
   private upscaleRatioOf(s: GraphicsSettings): number {
-    const on = s.upscaler === 'fsr' && s.upscaleRatio < 0.99;
+    const on = s.upscaler !== 'off' && s.upscaleRatio < 0.99;
     return on ? Math.max(0.5, Math.min(1, s.upscaleRatio)) : 1;
   }
 
@@ -948,6 +966,7 @@ export class Game {
     }
     this.resizeComposerBuffers(bw, bh);
     this.applyUpscalerUniforms();
+    if (this.fsr3Pass) this.syncFsr3Sizes();
   }
 
   /**
@@ -991,7 +1010,11 @@ export class Game {
    * апскейленным пикселям. Финальный проход EASU+RCAS пишет прямо в экран.
    */
   private applyUpscaler(settings: GraphicsSettings): void {
-    const want = this.upscaleRatioOf(settings) < 1;
+    // FSR 3.1 и FSR 1 взаимоисключающие: у них разная суть (темпоральный
+    // накопитель против пространственного фильтра), и цепочка должна
+    // содержать ровно один финальный апскейл.
+    this.applyFsr3(settings);
+    const want = settings.upscaler === 'fsr1' && this.upscaleRatioOf(settings) < 1;
     const c = this.composer ? (this.composer as unknown as { passes: unknown[] }) : null;
     if (!c) return;
     const already = !!this.fsrPass;
@@ -1017,6 +1040,100 @@ export class Game {
       if (lastEnabled) lastEnabled.rtt = false;
     }
     this.relayout();
+  }
+
+  /**
+   * ПОДКЛЮЧЕНИЕ FSR 3.1.
+   *
+   * Отличия от FSR 1 (и то, ради чего возились):
+   *   • кадр рендерится в МЕНЬШЕМ разрешении и с субпиксельным джиттером —
+   *     джиттер даёт информацию о краях на уровне долей пикселя;
+   *   • история копится по векторам движения: статичная картинка накапливает
+   *     детализацию сверх разрешения рендера (это и есть главный выигрыш
+   *     качества против FSR 1 при том же 0.5 масштабе);
+   *   • RCAS в выходном разрешении доводит резкость, не размывая блоки.
+   *
+   * ЧЕСТНОЕ ОГРАНИЧЕНИЕ: векторы движения и глубина берутся из
+   * VelocityDepthNormalPass (realism-effects). Если пресет его не создаёт,
+   * FSR 3.1 переключается в чисто пространственный режим (история
+   * сбрасывается каждый кадр) — картинка остаётся корректной, но без
+   * темпорального накопления. Именно поэтому на всех пресетах с FSR 3.1
+   * ниже включено создание velocity-пасса.
+   */
+  private applyFsr3(settings: GraphicsSettings): void {
+    const want = settings.upscaler === 'fsr3' && this.upscaleRatioOf(settings) < 1;
+    if (want && !this.fsr3Pass) {
+      // FSR 1 убираем: два апскейла в одной цепочке = двойное размытие
+      if (this.fsrPass) {
+        this.composer?.removePass(this.fsrPass);
+        this.fsrPass = null;
+      }
+      this.fsr3Upscaler = new Fsr3Upscaler({
+        ratio: settings.upscaleRatio,
+        historyStrength: 0.9,
+        sharpness: 0.3,
+      });
+      this.fsr3Pass = new Fsr3Pass(this.fsr3Upscaler);
+      // Последний проход цепочки пишет в экран; всё до него — в буферы
+      for (const p of this.composer?.passes ?? []) {
+        (p as unknown as { renderToScreen?: boolean }).renderToScreen = false;
+      }
+      this.composer?.addPass(this.fsr3Pass);
+    } else if (!want && this.fsr3Pass) {
+      this.composer?.removePass(this.fsr3Pass);
+      this.fsr3Upscaler?.dispose();
+      this.fsr3Upscaler = null;
+      this.fsr3Pass = null;
+    }
+    if (this.fsr3Pass) this.syncFsr3Sizes();
+  }
+
+  /** Размеры входа/выхода FSR 3.1 и буферов, которые он читает */
+  private syncFsr3Sizes(): void {
+    if (!this.fsr3Upscaler || !this.fsr3Pass) return;
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    const outW = Math.round(window.innerWidth * dpr);
+    const outH = Math.round(window.innerHeight * dpr);
+    const ratio = this.upscaleRatioOf(this.settings);
+    const rw = Math.max(2, Math.round(outW * ratio));
+    const rh = Math.max(2, Math.round(outH * ratio));
+    this.fsr3RenderW = rw;
+    this.fsr3RenderH = rh;
+    this.fsr3Upscaler.setSize(rw, rh, outW, outH);
+  }
+
+  /**
+   * ДЖИТТЕР ПРОЕКЦИИ — сердце темпорального апскейлера.
+   *
+   * Последовательность Холтона (2,3) на 32 фазы: каждая фаза смещает камеру
+   * на доли пикселя, накопитель складывает фазы в историю, и в сумме
+   * получается выборка «между пикселями». ВАЖНО: джиттер живёт в проекционной
+   * матрице, поэтому его НЕЛЬЗЯ применять к векторам движения — иначе
+   * репроекция уедет на величину джиттера и картинка «поплывёт».
+   */
+  private applyJitter(): void {
+    if (!this.fsr3Pass) return;
+    const [jx, jy] = haltonJitter(this.jitterIndex);
+    this.jitterIndex = (this.jitterIndex + 1) % 32;
+    this.jitterPx = [jx, jy];
+    // Смещение в NDC: 2·доля_пикселя → координаты клипа
+    const offX = (jx * 2) / this.fsr3RenderW;
+    const offY = (jy * 2) / this.fsr3RenderH;
+    this.camera.projectionMatrix.elements[8] += offX;
+    this.camera.projectionMatrix.elements[9] += offY;
+    // inverse НЕ трогаем: three пересчитает её при следующем обновлении матриц,
+    // а шейдеры используют projectionMatrixInverse только в эффектах, которые
+    // и так работают в разрешении рендера.
+  }
+
+  /** Копия матрицы проекции без джиттера — для подачи в velocity-проход */
+  private unjitterProjection: THREE.Matrix4 | null = null;
+
+  private clearJitter(): void {
+    if (!this.fsr3Pass) return;
+    if (!this.unjitterProjection) this.unjitterProjection = new THREE.Matrix4();
+    // Восстанавливаем чистую проекцию из параметров камеры
+    this.camera.updateProjectionMatrix();
   }
 
   /** API для меню: смена пресета целиком */
@@ -1253,7 +1370,10 @@ export class Game {
     const traaWanted = traaParamEarly === 'on' || traaParamEarly === '1';
 
     let velocityDepthNormalPass: VelocityDepthNormalPass | null = null;
-    if (ssgiWanted || traaWanted) {
+    // FSR 3.1 нужны векторы движения и глубина: без velocity-пасса
+    // накопитель истории работать не может (остаётся пространственный режим).
+    const fsr3Wanted = this.settings.upscaler === 'fsr3' && this.upscaleRatioOf(this.settings) < 1;
+    if (ssgiWanted || traaWanted || fsr3Wanted) {
       velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
       patchCutoutIntoPass(velocityDepthNormalPass);
       // Флора не участвует в перерисовке служебных буферов (см. комментарий
@@ -1262,6 +1382,38 @@ export class Game {
       excludeFloraFromServicePasses(velocityDepthNormalPass, this.flora?.group ?? null);
       (velocityDepthNormalPass as unknown as { name?: string }).name = 'velocity';
       this.composer.addPass(velocityDepthNormalPass);
+      // FSR 3.1 читает эти две текстуры: глубина (R32F) и векторы движения.
+      // Векторы realism-effects пишет в NDC-долях и БЕЗ джиттера (джиттер
+      // живёт в проекционной матрице камеры, а не в матрицах velocity), то
+      // есть требование спецификации «MV без джиттера» выполняется по
+      // построению — это проверяется тестом scripts/fsr3-test.mjs.
+      const vp = velocityDepthNormalPass as unknown as {
+        renderTarget?: {
+          textures?: THREE.Texture[];
+          depthTexture?: THREE.Texture | null;
+        } & { textures?: THREE.Texture[] };
+        lastDepthTexture?: THREE.Texture | null;
+      };
+      // В renderTarget пассы realism-effects держат ДВА MRT-буфера:
+      //   textures[0] — упакованная глубина (RGBA8), textures[1] — скорость (FP16)
+      //            .rgb = NDC-вектор, .b = 0, .ba = октаэдрическая нормаль
+      // Раньше сюда попадал textures[0] (глубина) и MV читались как цвет —
+      // тест на «MV без джиттера» честно это поймал.
+      const rt = (velocityDepthNormalPass as unknown as { renderTarget?: unknown }).renderTarget as {
+        textures?: THREE.Texture[];
+        depthTexture?: THREE.Texture | null;
+        depthTexture2?: THREE.Texture | null;
+      };
+      this.fsr3Motion = rt?.textures?.[1] ?? rt?.textures?.[0] ?? null;
+      // Глубина: у RT есть depthTexture (FloatType). Если её нет — берём
+      // упакованную в textures[0] (тогда шейдер распаковывает её сам).
+      this.fsr3Depth = rt?.depthTexture ?? rt?.depthTexture2 ?? rt?.textures?.[0] ?? null;
+      // Диагностика для теста: сколько MRT-буферов и есть ли карта глубины
+      (window as unknown as { __askaVelRes?: () => unknown }).__askaVelRes = () => ({
+        textures: rt?.textures?.length ?? 0,
+        depthTexture: !!rt?.depthTexture,
+        motionIsSecond: !!rt?.textures?.[1],
+      });
     }
     const renderPass = new RenderPass(this.scene, this.camera);
     renderPass.name = 'main';
@@ -1396,8 +1548,13 @@ export class Game {
     // VRAM) — значит без этого прохода блоки остаются с лесенкой. SMAA
     // работает по LDR-кадру после тон-маппинга, стоит доли миллисекунды и
     // памяти почти не тратит (две lookup-текстуры). ?aa=off — выключить.
+    // СМАА ПРИ ВКЛЮЧЁННОМ FSR 3.1 НЕ НУЖЕН. У темпорального апскейлера
+    // сглаживание — это свойство накопителя (джиттер + сходимость истории);
+    // второй пространственный сглаживатель после него только мылит кадр,
+    // ровно на это указывал пользователь. ?aa=on — принудительно вернуть.
     const aaQ = (new URLSearchParams(window.location.search).get('aa') ?? '').toLowerCase();
-    if (this.settings.smaa && aaQ !== 'off' && aaQ !== '0') {
+    const fsr3Active = this.settings.upscaler === 'fsr3' && this.upscaleRatioOf(this.settings) < 1;
+    if (this.settings.smaa && !fsr3Active && aaQ !== 'off' && aaQ !== '0') {
       const smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
       this.composer.addPass(new EffectPass(this.camera, smaa));
     }
@@ -1433,10 +1590,26 @@ export class Game {
    * выводил картинку на экран.
    */
   private renderComposer(): void {
+    // С FSR 3.1 сцену рисуем в буфер размера рендера, а поднимает картинку
+    // сам апскейлер (последний проход, пишет в экран). sceneRT для этого не
+    // нужен: размер буферов композера уже уменьшен в relayout().
     if (!this.sceneRT) {
       this.composer!.render();
       return;
     }
+    // ВХОДЫ FSR 3.1 обновляем ДО рендера: цвет берётся из буфера сцены,
+    // глубина и векторы движения — из velocity-прохода прошлого кадра (они
+    // описывают движение этого кадра, поэтому допустимо читать их здесь).
+    if (this.fsr3Pass && this.fsr3Upscaler) {
+      this.fsr3Pass.inputs = {
+        color: (this.composer as unknown as { inputBuffer: THREE.WebGLRenderTarget }).inputBuffer
+          .texture,
+        depth: this.fsr3Depth as THREE.Texture,
+        motion: this.fsr3Motion as THREE.Texture,
+        reactive: null,
+      };
+    }
+
     const c = this.composer as unknown as {
       passes: Array<{
         enabled: boolean;
@@ -1447,14 +1620,19 @@ export class Game {
       outputBuffer: THREE.WebGLRenderTarget;
     };
     const prevTarget = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(this.sceneRT);
+    // Сцена рисуется в inputBuffer композера — он уже размером с рендер
+    // (relayout уменьшает буферы и все проходы). Раньше здесь был отдельный
+    // sceneRT, и с FSR 3.1 писать в него было бы ошибкой: все эффекты
+    // работают в inputBuffer, а sceneRT имел бы другой размер.
+    this.renderer.setRenderTarget(c.inputBuffer);
     this.renderer.clear();
     let inputBuffer = c.inputBuffer;
     let outputBuffer = c.outputBuffer;
     for (const pass of c.passes) {
       if (!pass.enabled) continue;
       // Проход FSR пишет в экран, а не в буфер сцены
-      const isFsr = pass.name === 'fsr';
+      // FSR 1 и FSR 3.1 пишут прямо в экран — остальные проходы в буферы
+      const isFsr = pass.name === 'fsr' || pass.name === 'fsr3';
       if (isFsr) this.renderer.setRenderTarget(prevTarget);
       // Имя прохода у EffectPass всегда "EffectPass" — для отчёта подставляем
       // имена эффектов (ssgi/smaa/tonemap/fsr), иначе все эффекты сливаются.
@@ -2172,7 +2350,35 @@ export class Game {
         if (this.flora) this.flora.group.visible = false;
       }
       if (this.skipRender) return; // прокачка стриминга без отрисовки
+      // Джиттер — последним перед рендером: камера уже посчитана, матрицы
+      // обновлены, и никакой другой код не перезапишет проекцию.
+      this.applyJitter();
       this.profiler.measure('composer', () => this.renderComposer());
+      // Отладка тестов: держим прочитанный кадр в поле, чтобы проверить, что
+      // FSR 3.1 выдаёт картинку, а не чёрный экран.
+      if ((window as unknown as { __askaReadPixels?: boolean }).__askaReadPixels) {
+        (window as unknown as { __askaReadPixels?: boolean }).__askaReadPixels = false;
+        const gl = this.renderer.getContext();
+        const w = this.renderer.domElement.width;
+        const h = this.renderer.domElement.height;
+        const buf = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        let sum = 0;
+        let sum2 = 0;
+        const n = w * h;
+        for (let i = 0; i < n; i++) {
+          const l = buf[i * 4] * 0.299 + buf[i * 4 + 1] * 0.587 + buf[i * 4 + 2] * 0.114;
+          sum += l;
+          sum2 += l * l;
+        }
+        const mean = sum / n;
+        (window as unknown as { __askaPixels?: unknown }).__askaPixels = {
+          mean,
+          std: Math.sqrt(Math.max(0, sum2 / n - mean * mean)),
+          w,
+          h,
+        };
+      }
     };
 
     // Отладочные хуки съёмки — ДО ветки recordMode: они нужны и в обычном
@@ -2241,11 +2447,64 @@ export class Game {
       ssgi: !!this.ssgiEffect,
       ssao: !!this.ssaoPass,
       fsr: !!this.fsrPass,
+      fsr3: !!this.fsr3Pass,
+      // Проходы апскейлера — именами из спецификации FSR 3.1
+      fsr3Passes: this.fsr3Upscaler
+        ? [
+            'prepare_inputs',
+            'luma_pyramid',
+            'shading_change_pyramid',
+            'shading_change',
+            'prepare_reactivity',
+            'luma_instability',
+            'accumulate',
+            'rcas',
+          ]
+        : [],
+      fsr3Sizes: this.fsr3Upscaler?.sizes ?? null,
+      jitter: this.jitterPx,
       traa: !!this.traaPass,
       hdr: this.settings.hdr,
       refraction: this.settings.waterRefraction,
       reflections: this.settings.waterReflections,
     });
+    /**
+     * Отладочное чтение вектора движения в центре кадра (для тестов FSR 3.1).
+     * Нужно, чтобы доказать требование спецификации «MV без джиттера»: при
+     * неподвижной камере значение должно быть ≈ 0 при любом джиттере.
+     */
+    (window as unknown as { __askaMotionCenter?: () => [number, number] | null }).__askaMotionCenter = () => {
+      const tex = this.fsr3Motion;
+      if (!tex) return null;
+      const rt = new THREE.WebGLRenderTarget(1, 1, {
+        type: THREE.FloatType,
+        depthBuffer: false,
+        stencilBuffer: false,
+      });
+      const rtRead = this.renderer.getRenderTarget();
+      const quad = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.ShaderMaterial({
+          uniforms: { uTex: { value: tex } },
+          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.0,1.0); }',
+          fragmentShader: 'varying vec2 vUv; uniform sampler2D uTex; void main(){ gl_FragColor = texture2D(uTex, vUv); }',
+          depthTest: false,
+          depthWrite: false,
+        }),
+      );
+      const scn = new THREE.Scene();
+      scn.add(quad);
+      const cam = new THREE.Camera();
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(scn, cam);
+      const buf = new Float32Array(4);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, 1, 1, buf);
+      this.renderer.setRenderTarget(rtRead);
+      rt.dispose();
+      quad.geometry.dispose();
+      (quad.material as THREE.ShaderMaterial).dispose();
+      return [buf[0], buf[1]];
+    };
     // Смена пресета из скрипта (тот же путь, что у меню)
     (window as unknown as { __askaSetTier?: (t: 'low' | 'medium' | 'high' | 'ultra') => GraphicsSettings }).__askaSetTier =
       (t) => {

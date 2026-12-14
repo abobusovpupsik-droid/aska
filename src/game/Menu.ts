@@ -343,11 +343,15 @@ export class Menu {
     const s = this.cb.getSettings();
     const tier = TIER_LABEL[s.tier] ?? s.tier;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(window.innerWidth * dpr * s.renderScale * (s.upscaler === 'fsr' ? s.upscaleRatio : 1));
-    const h = Math.round(window.innerHeight * dpr * s.renderScale * (s.upscaler === 'fsr' ? s.upscaleRatio : 1));
+    const upK = s.upscaler === 'off' ? 1 : s.upscaleRatio;
+    const w = Math.round(window.innerWidth * dpr * s.renderScale * upK);
+    const h = Math.round(window.innerHeight * dpr * s.renderScale * upK);
     const outW = Math.round(window.innerWidth * dpr);
     const outH = Math.round(window.innerHeight * dpr);
-    const scale = s.upscaler === 'fsr' ? `FSR ${w}×${h} → ${outW}×${outH}` : `нативно ${outW}×${outH}`;
+    const scale =
+      s.upscaler === 'off'
+        ? `нативно ${outW}×${outH}`
+        : `${s.upscaler === 'fsr3' ? 'FSR 3.1' : 'FSR 1'} ${w}×${h} → ${outW}×${outH}`;
     wrap.append(el('span', 'aska-footer__tier', tier), el('span', undefined, ` · ${scale}`));
     return wrap;
   }
@@ -646,7 +650,8 @@ export class Menu {
     (
       [
         ['off', 'ВЫКЛ'],
-        ['fsr', 'FSR'],
+        ['fsr3', 'FSR 3.1'],
+        ['fsr1', 'FSR 1'],
       ] as const
     ).forEach(([k, label]) => {
       const b = el('button', s.upscaler === k ? 'on' : '', label);
