@@ -1,5 +1,6 @@
 import { Simplex, hash2D } from './noise';
 import { BlockId } from './BlockRegistry';
+import { ORE_DEFINITIONS, oreHash } from './oreDefinitions';
 import { stampTrees } from './trees';
 import { CHUNK_SIZE, WORLD_HEIGHT } from '../utils/constants';
 
@@ -57,6 +58,7 @@ export class TerrainGenerator {
   private simplex: Simplex;
   /** Кэш колонковых (2D) величин: ключ `${wx},${wz}` */
   private cache = new Map<string, number>();
+  private oreCellCache = new Map<string, { ore: (typeof ORE_DEFINITIONS)[number] | null; points: Set<string> }>();
   private static readonly CACHE_LIMIT = 400_000;
 
   constructor(public readonly seed: number = SEED) {
@@ -242,71 +244,97 @@ export class TerrainGenerator {
   }
 
   /**
-   * РУДЫ (Ф5-1). Два независимых кластерных поля:
-   *   уголь — выше и чаще (y 6..40), железо — ниже и реже (y 1..24).
-   * Кластер задаётся «узлом решётки»: hash3D решает, есть ли гнездо в узле
-   * (шаг 5 блоков по X/Z и 4 по Y), а расстояние до узла решает, попал ли блок
-   * внутрь гнезда. Это даёт связные жилы вместо «крапинок» по шуму — и дёшево:
-   * ~2 hash + 1 sqrt на камень, без симплекса.
+   * Детерминированные рудные жилы. Каждая ore-cell выбирает один тип по частоте
+   * и строит связный 2–6-блочный 6-связный след. Проверяются соседние cells,
+   * поэтому жилы не обрываются на границах решётки/чанка. oreAt вызывается
+   * только после surface, cave и верхнего soil-layer checks в baseBlockAt.
    */
   private oreAt(wx: number, wy: number, wz: number): number {
-    const depth = this.groundHeightFloat(wx, wz) - wy; // насколько глубоко под поверхностью
-    if (depth < 3) return BlockId.Air;
-    if (this.oreCoal(wx, wy, wz)) return BlockId.CoalOre;
-    if (this.oreIron(wx, wy, wz)) return BlockId.IronOre;
-    return BlockId.Air;
-  }
+    const surface = Math.floor(this.groundHeightFloat(wx, wz));
+    if (wy >= surface - 2) return BlockId.Air; // строго ниже почвы/поверхности
 
-  private oreCoal(wx: number, wy: number, wz: number): boolean {
-    if (wy < 6 || wy > 40) return false;
-    return this.oreCluster(wx, wy, wz, 0x9e11, 5, 4, 0.22, 2.0);
-  }
-
-  private oreIron(wx: number, wy: number, wz: number): boolean {
-    if (wy < 1 || wy > 24) return false;
-    // железо глубже угля: чем ниже, тем выше шанс узла
-    const depthBias = (24 - wy) / 23; // 0..1
-    return this.oreCluster(wx, wy, wz, 0x1a2b, 6, 4, 0.09 + depthBias * 0.11, 1.7);
-  }
-
-  /**
-   * Кластерная руда в решётке узлов: (sx, sy, sz) → узел; hash решает, «занят» ли узел
-   * и какого он радиуса. Блок внутри радиуса узла — руда.
-   */
-  private oreCluster(
-    wx: number, wy: number, wz: number,
-    salt: number, stepXZ: number, stepY: number,
-    chance: number, radius: number,
-  ): boolean {
-    const sx = Math.floor(wx / stepXZ);
-    const sy = Math.floor(wy / stepY);
-    const sz = Math.floor(wz / stepXZ);
-    // проверяем 2×2×2 соседних узла, чтобы жила не рвалась на границе узла
+    const gx = Math.floor(wx / 8);
+    const gy = Math.floor(wy / 8);
+    const gz = Math.floor(wz / 8);
     for (let dx = 0; dx <= 1; dx++) {
       for (let dy = 0; dy <= 1; dy++) {
         for (let dz = 0; dz <= 1; dz++) {
-          const nx = sx + dx, ny = sy + dy, nz = sz + dz;
-          let h = this.hash3(nx, ny, nz, salt);
-          if ((h & 0xffff) / 0x10000 > chance) continue;
-          h = this.hash3(nx, ny, nz, salt ^ 0x5bd1);
-          const cx = nx * stepXZ + (h & 0x3f) / 8;         // 0..7.9 внутри узла
-          const cy = ny * stepY + ((h >>> 6) & 0x3f) / 8;
-          const cz = nz * stepXZ + ((h >>> 12) & 0x3f) / 8;
-          const r = radius * (0.7 + ((h >>> 18) & 0xff) / 255 * 0.7);
-          const ax = wx + 0.5 - cx, ay = wy + 0.5 - cy, az = wz + 0.5 - cz;
-          if (ax * ax + ay * ay + az * az <= r * r) return true;
+          const cx = gx + dx, cy = gy + dy, cz = gz + dz;
+          const cell = this.oreCell(cx, cy, cz);
+          const ore = cell.ore;
+          const depth = surface - wy;
+          if (!ore || depth < ore.minDepth || depth > ore.maxDepth) continue;
+          if (cell.points.has(`${wx},${wy},${wz}`)) return ore.blockId;
         }
       }
     }
-    return false;
+    return BlockId.Air;
   }
 
-  /** Целочисленный 3D-хеш (детерминированный, без состояния) */
-  private hash3(x: number, y: number, z: number, salt: number): number {
-    let h = (x | 0) * 0x27d4eb2d ^ (y | 0) * 0x165667b1 ^ (z | 0) * 0x9e3779b1 ^ salt;
-    h = (h ^ (h >>> 15)) * 0x2545f491;
-    h = (h ^ (h >>> 13)) >>> 0;
-    return h;
+  private oreCell(cx: number, cy: number, cz: number) {
+    const key = `${cx},${cy},${cz}`;
+    const hit = this.oreCellCache.get(key);
+    if (hit) return hit;
+    const ore = this.oreCellType(cx, cy, cz);
+    const points = new Set<string>();
+    if (ore) {
+      const path = this.oreCellPath(cx, cy, cz);
+      // Keep deposits exactly 2–6 blocks: reject a whole vein if surface/depth/cave
+      // cuts any path cell instead of leaving a clipped one-block remnant.
+      if (path.every(([x, y, z]) => this.isStoneHost(x, y, z, ore))) {
+        for (const [x, y, z] of path) points.add(`${x},${y},${z}`);
+      }
+    }
+    const cell = { ore, points };
+    if (this.oreCellCache.size >= 16000) this.oreCellCache.clear();
+    this.oreCellCache.set(key, cell);
+    return cell;
+  }
+
+  private isStoneHost(wx: number, wy: number, wz: number, ore: (typeof ORE_DEFINITIONS)[number]): boolean {
+    const surface = Math.floor(this.groundHeightFloat(wx, wz));
+    const depth = surface - wy;
+    if (depth < ore.minDepth || depth > ore.maxDepth || wy >= surface - 2) return false;
+    // Mirror baseBlockAt's cave carve, so every emitted vein stays in solid host stone.
+    if (this.caveAt(wx, wy, wz) && wy < surface - 3) return false;
+    return true;
+  }
+
+  private oreCellType(cx: number, cy: number, cz: number) {
+    const pick = (oreHash(cx, cy, cz, this.seed ^ 0x5a17) / 0x1_0000_0000);
+    let cumulative = 0;
+    for (const ore of ORE_DEFINITIONS) {
+      cumulative += ore.frequency;
+      if (pick < cumulative) return ore;
+    }
+    return null;
+  }
+
+  private oreCellPath(cx: number, cy: number, cz: number): Array<[number, number, number]> {
+    const seed = oreHash(cx, cy, cz, this.seed ^ 0x0ae5);
+    const length = 2 + (seed % 5); // включительно 2–6 вокселей
+    let x = cx * 8;
+    let y = cy * 8;
+    let z = cz * 8;
+    const path: Array<[number, number, number]> = [[x, y, z]];
+    const directions: ReadonlyArray<readonly [number, number, number]> = [
+      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+    ];
+    let state = seed;
+    while (path.length < length) {
+      state = oreHash(state, path.length, seed, 0x71a1);
+      const choices = directions.filter(([dx, dy, dz]) => {
+        const nx = x + dx - cx * 8;
+        const ny = y + dy - cy * 8;
+        const nz = z + dz - cz * 8;
+        return Math.abs(nx) <= 2 && Math.abs(ny) <= 2 && Math.abs(nz) <= 2
+          && !path.some(([px, py, pz]) => px === x + dx && py === y + dy && pz === z + dz);
+      });
+      const [dx, dy, dz] = choices[state % choices.length];
+      x += dx; y += dy; z += dz;
+      path.push([x, y, z]);
+    }
+    return path;
   }
 
   /** Является ли колонка стволом дерева (детерминированно по хешу) */

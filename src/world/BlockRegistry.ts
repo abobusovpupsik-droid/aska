@@ -1,6 +1,6 @@
 /**
- * Реестр блоков (Шаг 4): текстурные роли граней + эмиссия света.
- * Hotbar использует HOTBAR_ORDER. Лимит по ГДД — 250 типов.
+ * Реестр блоков: текстурные роли граней + эмиссия света.
+ * Hotbar использует HOTBAR_ORDER. BlockId ≤ 0x7f: старший бит raw byte оставлен под BlockState.
  */
 import type { TileName } from './TextureAtlas';
 
@@ -32,12 +32,21 @@ export const BlockId = {
   LeavesBirch: 17,
   LeavesLinden: 18,
   LeavesPine: 19,
-  // --- Ф5-1: ресурсы и руды ---
-  // Угольная и железная руда — под землёй, на разной глубине (см. TerrainGenerator).
+  // --- Ф5-1/5.2: ресурсы и 11 видов подземной руды ---
+  // Генерация: TerrainGenerator + конфигурация oreDefinitions.ts.
   CoalOre: 30,
   IronOre: 31,
   // Факел — источник света, ставится из предмета «Факел» (крафт: уголь + палка).
   Torch: 32,
+  CopperOre: 33,
+  TinOre: 34,
+  GoldOre: 35,
+  NiterOre: 36,
+  SulfurOre: 37,
+  RedstoneOre: 38,
+  LapisOre: 39,
+  DiamondOre: 40,
+  EmeraldOre: 41,
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -95,13 +104,23 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.LeavesLinden]: { name: 'LeavesLinden', ruName: 'Листва липы', tiles: T('leaves_linden', 'leaves_linden'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.CoalOre]: { name: 'CoalOre', ruName: 'Угольная руда', tiles: T('coal_ore', 'coal_ore'), opaque: true, light: 0 },
   [BlockId.IronOre]: { name: 'IronOre', ruName: 'Железная руда', tiles: T('iron_ore', 'iron_ore'), opaque: true, light: 0 },
+  [BlockId.CopperOre]: { name: 'CopperOre', ruName: 'Медная руда', tiles: T('copper_ore', 'copper_ore'), opaque: true, light: 0 },
+  [BlockId.TinOre]: { name: 'TinOre', ruName: 'Оловянная руда', tiles: T('tin_ore', 'tin_ore'), opaque: true, light: 0 },
+  [BlockId.GoldOre]: { name: 'GoldOre', ruName: 'Золотая руда', tiles: T('gold_ore', 'gold_ore'), opaque: true, light: 0 },
+  [BlockId.NiterOre]: { name: 'NiterOre', ruName: 'Селитровая руда', tiles: T('niter_ore', 'niter_ore'), opaque: true, light: 0 },
+  [BlockId.SulfurOre]: { name: 'SulfurOre', ruName: 'Серная руда', tiles: T('sulfur_ore', 'sulfur_ore'), opaque: true, light: 0 },
+  [BlockId.RedstoneOre]: { name: 'RedstoneOre', ruName: 'Руда красного камня', tiles: T('redstone_ore', 'redstone_ore'), opaque: true, light: 0 },
+  [BlockId.LapisOre]: { name: 'LapisOre', ruName: 'Лазуритовая руда', tiles: T('lapis_ore', 'lapis_ore'), opaque: true, light: 0 },
+  [BlockId.DiamondOre]: { name: 'DiamondOre', ruName: 'Алмазная руда', tiles: T('diamond_ore', 'diamond_ore'), opaque: true, light: 0 },
+  [BlockId.EmeraldOre]: { name: 'EmeraldOre', ruName: 'Изумрудная руда', tiles: T('emerald_ore', 'emerald_ore'), opaque: true, light: 0 },
   // Факел: непрозрачный для мешера (иначе нужен отдельный cutout-проход),
   // но со светом 14 — ровно как в каноне.
   [BlockId.Torch]: { name: 'Torch', ruName: 'Факел', tiles: T('torch', 'torch'), opaque: true, light: 14 },
   [BlockId.LeavesPine]: { name: 'LeavesPine', ruName: 'Хвоя сосны', tiles: T('leaves_pine', 'leaves_pine'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
 };
 
-export const MAX_BLOCK_ID = 250;
+/** Exclusive state-bit boundary; every base BlockId must be strictly below 0x80. */
+export const MAX_BLOCK_ID = 0x7f;
 /** Хотбар: слот 8 — Светящийся камень вместо Булыжника */
 export const HOTBAR_ORDER: number[] = [
   BlockId.Grass,

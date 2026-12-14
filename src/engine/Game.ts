@@ -18,7 +18,7 @@ import { BlockId } from '../world/BlockRegistry';
 import { ChunkManager } from './ChunkManager';
 import { FloraLayer } from '../world/FloraLayer';
 import { InventoryScreen } from '../game/InventoryScreen';
-import { breakTimeSeconds, costsDurability, dropOfBlock } from '../game/items';
+import { breakTimeSeconds, costsDurability, miningDropOfBlock } from '../game/items';
 import { ItemEntities } from './ItemEntities';
 import { ToolItemId } from '../game/items';
 import { CrackOverlay } from './CrackOverlay';
@@ -2250,7 +2250,8 @@ export class Game {
         // Блок уничтожен → превращается в выпавший предмет
         this.world.setBlockWorld(hit.x, hit.y, hit.z, BlockId.Air);
         // Блок → предмет: камень даёт булыжник, руда — уголь/руду, трава — землю
-        this.drops.spawn(dropOfBlock(id), hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, 1);
+        const dropId = miningDropOfBlock(id, this.inventoryScreen.inventory.getSelected()?.id ?? null);
+        if (dropId !== null) this.drops.spawn(dropId, hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, 1);
         // Износ инструмента: −1 за блок (листва и трава бесплатны)
         if (costsDurability(id)) {
           if (this.inventoryScreen.damageSelectedTool()) this.playToolBreak();

@@ -1328,6 +1328,15 @@ const P_COAL: Ramp = [
 const P_IRON: Ramp = [
   [100, 58, 40], [130, 78, 50], [164, 102, 60], [198, 132, 74], [226, 168, 100], [250, 214, 156],
 ];
+const P_COPPER: Ramp = [[72, 40, 32], [116, 58, 35], [174, 86, 42], [208, 120, 58], [238, 164, 92], [255, 218, 148]];
+const P_TIN: Ramp = [[70, 76, 78], [106, 116, 118], [144, 156, 157], [184, 194, 192], [220, 226, 218], [250, 250, 236]];
+const P_GOLD: Ramp = [[94, 64, 18], [142, 100, 24], [192, 142, 34], [226, 184, 55], [246, 218, 104], [255, 244, 178]];
+const P_NITER: Ramp = [[74, 64, 42], [122, 108, 66], [174, 157, 102], [207, 194, 142], [232, 222, 180], [250, 246, 220]];
+const P_SULFUR: Ramp = [[86, 68, 18], [144, 112, 22], [198, 160, 34], [230, 198, 58], [248, 224, 104], [255, 246, 170]];
+const P_REDSTONE: Ramp = [[54, 14, 18], [104, 20, 23], [164, 28, 28], [205, 42, 34], [238, 78, 52], [255, 150, 96]];
+const P_LAPIS: Ramp = [[18, 34, 82], [24, 55, 126], [32, 82, 175], [48, 112, 210], [92, 156, 238], [178, 218, 255]];
+const P_DIAMOND: Ramp = [[22, 70, 74], [30, 116, 122], [48, 166, 168], [82, 204, 196], [142, 232, 220], [220, 255, 248]];
+const P_EMERALD: Ramp = [[14, 62, 36], [18, 108, 52], [28, 158, 66], [58, 202, 88], [116, 236, 132], [204, 255, 210]];
 const P_TORCH: Ramp = [[58, 34, 16], [92, 56, 24], [134, 86, 38], [190, 132, 58]];
 const P_FLAME: Ramp = [[214, 96, 24], [246, 158, 44], [255, 214, 108], [255, 246, 196]];
 
@@ -1408,6 +1417,15 @@ function oreTile(seed: number, palette: Ramp, style: OreStyle): TileArt {
 
 const coalOre = () => oreTile(0xC0A1, P_COAL, { cells: 4, density: 0.8, gloss: 0.24 });
 const ironOre = () => oreTile(0x1E0B, P_IRON, { cells: 4, density: 0.74, gloss: 0.32 });
+const copperOre = () => oreTile(0xC022, P_COPPER, { cells: 4, density: 0.72, gloss: 0.34 });
+const tinOre = () => oreTile(0x71A0, P_TIN, { cells: 4, density: 0.72, gloss: 0.38 });
+const goldOre = () => oreTile(0x601D, P_GOLD, { cells: 4, density: 0.68, gloss: 0.3 });
+const niterOre = () => oreTile(0x017E, P_NITER, { cells: 4, density: 0.64, gloss: 0.3 });
+const sulfurOre = () => oreTile(0x5A1F, P_SULFUR, { cells: 4, density: 0.65, gloss: 0.3 });
+const redstoneOre = () => oreTile(0xED57, P_REDSTONE, { cells: 4, density: 0.72, gloss: 0.25 });
+const lapisOre = () => oreTile(0x1A915, P_LAPIS, { cells: 4, density: 0.72, gloss: 0.28 });
+const diamondOre = () => oreTile(0xD1A0, P_DIAMOND, { cells: 4, density: 0.58, gloss: 0.18 });
+const emeraldOre = () => oreTile(0xE6E3, P_EMERALD, { cells: 4, density: 0.58, gloss: 0.2 });
 
 /**
  * ФАКЕЛ (Ф5-1): палка + пламя. Рисуется как блок (поставленный факел),
@@ -1472,6 +1490,9 @@ export const PAINTERS: Record<string, () => TileArt> = {
   // Ф5-1
   coal_ore: coalOre,
   iron_ore: ironOre,
+  copper_ore: copperOre, tin_ore: tinOre, gold_ore: goldOre, niter_ore: niterOre,
+  sulfur_ore: sulfurOre, redstone_ore: redstoneOre, lapis_ore: lapisOre,
+  diamond_ore: diamondOre, emerald_ore: emeraldOre,
   torch,
 };
 
@@ -1479,6 +1500,8 @@ export const PAINTERS: Record<string, () => TileArt> = {
 export const NORMAL_STRENGTH: Record<string, number> = {
   coal_ore: 2.2,
   iron_ore: 2.0,
+  copper_ore: 2.0, tin_ore: 1.8, gold_ore: 1.9, niter_ore: 1.1, sulfur_ore: 1.5,
+  redstone_ore: 2.1, lapis_ore: 1.8, diamond_ore: 2.2, emerald_ore: 2.2,
   torch: 1.2,
   stone: 2.1,
   cobble: 2.4,

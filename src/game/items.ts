@@ -1,8 +1,8 @@
 /**
  * ПРЕДМЕТЫ ASKA (Ф5-1).
  *
- * Пространство ID append-only: блоки занимают 1..255 (свои ID из BlockRegistry),
- * инструменты и материалы живут с 256 — так один uint16 в SoA-пуле дропов
+ * Пространство ID append-only: блоки занимают 1..127 (high bit зарезервирован
+ * для BlockState), инструменты и материалы живут с 256 — так один uint16 в SoA-пуле дропов
  * однозначно различает «предмет-блок» и «предмет-инструмент», и старые сейвы
  * (там лежат только блочные ID) остаются валидными.
  *
@@ -13,6 +13,7 @@
  * (камень 1.5, дерево 2.0 …), а не прежние «секунды руками».
  */
 import { BlockId, getBlockDef } from '../world/BlockRegistry';
+import { ORE_BY_BLOCK, ORE_DEFINITIONS, OreItemId, type OreMiningTier } from '../world/oreDefinitions';
 
 export type ToolClass = 'pickaxe' | 'axe' | 'shovel';
 export type ToolTier = 'wood' | 'stone' | 'iron';
@@ -103,6 +104,7 @@ const BLOCK_ITEM_IDS: number[] = [
   BlockId.Glowrock,
   BlockId.CoalOre,
   BlockId.IronOre,
+  ...ORE_DEFINITIONS.map((ore) => ore.blockId),
   BlockId.Torch,
   BlockId.BarkMaple,
   BlockId.BarkAsh,
@@ -128,15 +130,33 @@ export const ITEM_DEFS: Record<number, ItemDef> = Object.fromEntries([
 
 // --- Материалы (не блоки): уголь, палка, железный слиток ---
 export const MaterialItemId = {
-  Coal: 280,
+  Coal: OreItemId.Coal,
   Stick: 281,
   IronIngot: 282,
+  TinOre: OreItemId.TinOre,
+  CopperOre: OreItemId.CopperOre,
+  GoldOre: OreItemId.GoldOre,
+  Niter: OreItemId.Niter,
+  Sulfur: OreItemId.Sulfur,
+  Redstone: OreItemId.Redstone,
+  Lapis: OreItemId.Lapis,
+  Diamond: OreItemId.Diamond,
+  Emerald: OreItemId.Emerald,
 } as const;
 
 const MATERIAL_DEFS: ItemDef[] = [
   { id: MaterialItemId.Coal, ruName: 'Уголь', maxStack: 64, tile: 'coal_ore' },
   { id: MaterialItemId.Stick, ruName: 'Палка', maxStack: 64, tile: 'planks' },
   { id: MaterialItemId.IronIngot, ruName: 'Железный слиток', maxStack: 64, tile: 'iron_ore' },
+  { id: MaterialItemId.TinOre, ruName: 'Оловянная руда', maxStack: 64, tile: 'tin_ore' },
+  { id: MaterialItemId.CopperOre, ruName: 'Медная руда', maxStack: 64, tile: 'copper_ore' },
+  { id: MaterialItemId.GoldOre, ruName: 'Золотая руда', maxStack: 64, tile: 'gold_ore' },
+  { id: MaterialItemId.Niter, ruName: 'Селитра', maxStack: 64, tile: 'niter_ore' },
+  { id: MaterialItemId.Sulfur, ruName: 'Сера', maxStack: 64, tile: 'sulfur_ore' },
+  { id: MaterialItemId.Redstone, ruName: 'Красный камень', maxStack: 64, tile: 'redstone_ore' },
+  { id: MaterialItemId.Lapis, ruName: 'Лазурит', maxStack: 64, tile: 'lapis_ore' },
+  { id: MaterialItemId.Diamond, ruName: 'Алмаз', maxStack: 64, tile: 'diamond_ore' },
+  { id: MaterialItemId.Emerald, ruName: 'Изумруд', maxStack: 64, tile: 'emerald_ore' },
 ];
 for (const d of MATERIAL_DEFS) ITEM_DEFS[d.id] = d;
 
@@ -173,13 +193,25 @@ export function maxStackOf(id: number): number {
 
 /** Предмет, который выпадет из сломанного блока */
 export function dropOfBlock(blockId: number): number {
-  return DROP_OVERRIDE[blockId] ?? blockId;
+  return ORE_BY_BLOCK.get(blockId)?.dropId ?? DROP_OVERRIDE[blockId] ?? blockId;
+}
+
+const TIER_RANK: Record<ToolTier, number> = { wood: 0, stone: 1, iron: 2 };
+const ORE_TIER_RANK: Record<OreMiningTier, number> = { wood: 0, stone: 1, iron: 2 };
+
+/** Null means no item drop: ores require a pickaxe of at least their configured tier. */
+export function miningDropOfBlock(blockId: number, toolId: number | null): number | null {
+  const ore = ORE_BY_BLOCK.get(blockId);
+  if (!ore) return dropOfBlock(blockId);
+  const tool = toolId === null ? undefined : toolOf(toolId);
+  if (!tool || tool.tool !== 'pickaxe' || TIER_RANK[tool.tier] < ORE_TIER_RANK[ore.requiredTier]) return null;
+  return ore.dropId;
 }
 
 // --- Классы блоков для бонуса инструмента ---
 const PICKAXE_BLOCKS = new Set<number>([
   BlockId.Stone, BlockId.Cobble, BlockId.Brick, BlockId.Glowrock,
-  BlockId.CoalOre, BlockId.IronOre,
+  ...ORE_DEFINITIONS.map((ore) => ore.blockId),
 ]);
 const AXE_BLOCKS = new Set<number>([
   BlockId.Log, BlockId.Planks,
@@ -222,6 +254,15 @@ const HARDNESS: Record<number, number> = {
   [BlockId.Glowrock]: 1.5,
   [BlockId.CoalOre]: 3.0,
   [BlockId.IronOre]: 3.0,
+  [BlockId.CopperOre]: 3.0,
+  [BlockId.TinOre]: 3.0,
+  [BlockId.GoldOre]: 3.0,
+  [BlockId.NiterOre]: 2.5,
+  [BlockId.SulfurOre]: 2.5,
+  [BlockId.RedstoneOre]: 3.0,
+  [BlockId.LapisOre]: 3.0,
+  [BlockId.DiamondOre]: 3.5,
+  [BlockId.EmeraldOre]: 3.5,
   [BlockId.Torch]: 0.05,
   [BlockId.Leaves]: 0.2,
   [BlockId.LeavesSakura]: 0.2,
