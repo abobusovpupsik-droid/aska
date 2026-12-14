@@ -173,13 +173,11 @@ export class SkyDome {
           }
 
           // ============ СМЕШЕНИЕ ДЕНЬ/НОЧЬ ============
+          // ВАЖНО: дневное небо гасим ДО смешения. Раньше множитель стоял
+          // после mix(), то есть бил и по ночному небу: звёзды, луна и ночная
+          // палитра умирали вместе с сумерками (умножение на 0.08).
+          daySky *= mix(0.05, 1.0, uDayFactor);
           vec3 col = mix(nightSky, daySky, uDayFactor);
-          // НОЧЬ НЕ «ВЫКЛЮЧАЕТ» НЕБО, а гасит его. Раньше смешение шло к
-          // nightSky по uDayFactor, а закатное Hosek-небо (оранжевое, но уже
-          // после захода солнца) продолжало светить полной яркостью — над
-          // тёмным лесом висели светлые кофейно-жёлтые облака. Гасим дневную
-          // часть по тому же фактору: сумерки = 40% яркости, ночь = 8%.
-          col *= mix(0.08, 1.0, uDayFactor);
 
           // ============ ОБЛАКА (Б-4) ============
           // Марш по слою вдоль луча. Цвет берётся из того же дня/ночи, что и
@@ -188,8 +186,14 @@ export class SkyDome {
           if (uCloudsEnabled > 0.5 && h > 0.015) {
             vec3 ro = cameraPosition;
             // Солнце и небо — те же, что рисуют атмосферу
-            vec3 sunCol = uSunColor * uSunIntensity * mix(0.15, 1.0, uDayFactor);
-            vec3 amb = mix(uNightHorizon.rgb * 0.4, uSkyAmbient.rgb * 0.85 + uSunColor.rgb * uSunIntensity * 0.06, uDayFactor);
+            // Облака ночью — тёмно-синяя вата, а не сепия.
+            // Прямой свет солнца гасим В НОЛЬ вместе с днём: mix(0.06,1) оставлял
+            // 6 % тёплого закатного солнца, а фаза × 46 превращала эти 6 % в
+            // заметную бежевую подсветку — облака светились сепией на ночном небе.
+            // Ambient ночью — само ночное небо (зенит + горизонт, оба холодные).
+            vec3 sunCol = uSunColor * uSunIntensity * uDayFactor;
+            vec3 nightAmb = uNightHorizon.rgb * 0.85 + uNightZenith.rgb * 0.75;
+            vec3 amb = mix(nightAmb, uSkyAmbient.rgb * 0.85 + uSunColor.rgb * uSunIntensity * 0.06, uDayFactor);
             float jitter = hash13(vec3(gl_FragCoord.xy, uTime));
             vec4 cl = askaCloudMarch(ro, d, uSunDir, sunCol, amb, jitter);
             // Дымка у горизонта: дальние облака сливаются с атмосферой,

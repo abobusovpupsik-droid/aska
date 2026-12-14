@@ -35,8 +35,9 @@ export interface GraphicsSettings {
   /** SMAA в конце цепочки (сглаживание краёв) */
   smaa: boolean;
   /**
-   * Апскейлер: 'off' | 'fsr1' (пространственный FSR 1) | 'fsr3' (FSR 3.1 —
-   * темпоральный апскейлер, 8 проходов). DLSS требует DX12 — см. docs.
+   * Апскейлер: 'off' | 'fsr1' (пространственный FSR 1) | 'fsr3'.
+   * FSR 3.1 оставлен ТОЛЬКО для стенда сравнения (scripts/fsr3-test.mjs):
+   * в игре он не используется ни одним пресетом — см. комментарий ниже.
    */
   upscaler: 'off' | 'fsr1' | 'fsr3';
   /** Коэффициент апскейла: 0.77 = «качество», 0.67 = «баланс», 0.59 = «производит.» */
@@ -74,16 +75,16 @@ export interface GraphicsSettings {
 export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
   low: {
     renderDistance: 3,
-    // LOW = 60 FPS на GTX 1050: рендер 0.50 от выхода («Performance» по
-    // классификации FSR), мягкость компенсирует FSR 3.1 + RCAS.
+    // Рендер 1:1 с экраном. FSR 3.1 из пресетов УБРАН (см. блок ниже):
+    // темпоральный апскейлер из 0.5 разрешения давал мыло и «мазню» по траве,
+    // ради которой он и существовал — производительность на нём не выросла.
     renderScale: 1,
     ssgi: 'off',
     ssao: false,
-    // SMAA выключен: при включённом FSR 3.1 сглаживание делает накопитель
-    // истории (джиттер + сходимость), второй сглаживатель только мылит кадр.
-    smaa: false,
-    upscaler: 'fsr3',
-    upscaleRatio: 0.5,
+    // SMAA включён: без апскейлера края блоков надо сглаживать, иначе лесенка.
+    smaa: true,
+    upscaler: 'off',
+    upscaleRatio: 1,
     floraDensity: 0.45,
     shadowCascades: 1,
     shadowMapSize: 1024,
@@ -99,9 +100,9 @@ export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
     renderScale: 1,
     ssgi: 'low',
     ssao: false,
-    smaa: false,
-    upscaler: 'fsr3',
-    upscaleRatio: 0.59,
+    smaa: true,
+    upscaler: 'off',
+    upscaleRatio: 1,
     floraDensity: 0.7,
     shadowCascades: 2,
     shadowMapSize: 2048,
@@ -118,8 +119,8 @@ export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
     ssgi: 'medium',
     ssao: false,
     smaa: true,
-    upscaler: 'fsr3',
-    upscaleRatio: 0.67,
+    upscaler: 'off',
+    upscaleRatio: 1,
     floraDensity: 0.9,
     shadowCascades: 2,
     shadowMapSize: 2048,
@@ -135,9 +136,9 @@ export const PRESETS: Record<QualityTier, Omit<GraphicsSettings, 'tier'>> = {
     renderScale: 1,
     ssgi: 'high',
     ssao: false, // SSAO даёт крап даже на ultra — оставляем выключенным
-    smaa: false,
-    upscaler: 'fsr3',
-    upscaleRatio: 0.77,
+    smaa: true,
+    upscaler: 'off',
+    upscaleRatio: 1,
     floraDensity: 1,
     shadowCascades: 2,
     shadowMapSize: 4096,

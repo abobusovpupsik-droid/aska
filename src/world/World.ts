@@ -447,7 +447,14 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
 
   // --- Непрямой свет: запечённый sky-румба + пепельно-тёплый Glowrock ---
   float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 skyAmb = mix(uGroundAmbient, uSkyAmbient, hemi) * mix(0.34, 1.0, skyVis);
+  // ДОЛЯ НЕБА В ТЕНИ. Было 0.34 — и грани блоков, повёрнутые от неба (а это
+  // треть экрана: вертикальные стенки, «полки» рельефа), читались почти
+  // чёрными полосами даже в полдень. У отражённого света нет чёткой тени,
+  // физически честная доля — 0.62, плюс треть небесной румбы «сбоку»:
+  // именно она делает тень синеватой, а не чёрной. В пещере (skyVis → 0)
+  // по-прежнему темно — там работает только блочный свет.
+  vec3 skyAmb = (mix(uGroundAmbient, uSkyAmbient, hemi) + uSkyAmbient * 0.3)
+              * mix(0.78, 1.0, skyVis);
   vec3 blockAmb = pow(max(vLight.y, 0.0), 0.65) * uGlowColor * uBlockGlowIntensity;
 
   // Динамические точечные света от двух ближайших Glowrock (decay=2, distance=12)

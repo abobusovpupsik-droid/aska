@@ -22,26 +22,35 @@ export type { TileName } from './atlasLayout';
  * добивает косые поверхности (склоны, крыши), где обычные мипы мылят сильнее всего.
  */
 export class TextureAtlas {
-  readonly texture: THREE.CanvasTexture;
-  readonly normalMap: THREE.CanvasTexture;
-  readonly roughMap: THREE.CanvasTexture;
+  readonly texture: THREE.DataTexture;
+  readonly normalMap: THREE.DataTexture;
+  readonly roughMap: THREE.DataTexture;
   private readonly tileRects: Map<TileName, TileRect>;
 
   constructor() {
     const px = buildAtlases();
 
-    const makeCanvas = (data: Uint8ClampedArray): HTMLCanvasElement => {
-      const c = document.createElement('canvas');
-      c.width = ATLAS_SIZE;
-      c.height = ATLAS_SIZE;
-      const ctx = c.getContext('2d')!;
-      ctx.putImageData(new ImageData(new Uint8ClampedArray(data), ATLAS_SIZE, ATLAS_SIZE), 0, 0);
-      return c;
-    };
-
-    const toTex = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
-      const t = new THREE.CanvasTexture(canvas);
-      t.flipY = false; // v=0 — верх canvas (v0 рисуем как top)
+    /**
+     * ПОЧЕМУ DataTexture, а не canvas (найдено 2026-12).
+     *
+     * У непрозрачных тайлов альфа-канал занят МАСКОЙ ТИНТА: у grass_side
+     * альфа = 255 только на травяной бахроме, у земли — 0. Ловушка в том, что
+     * canvas 2D хранит пиксели ПРЕМУЛЬТИПЛИЦИРОВАННЫМИ по альфе: положив
+     * putImageData (r,g,b,0), обратно получаешь (0,0,0,0) — цвет земли
+     * уничтожался ещё до создания текстуры, и вся вертикальная грань травы
+     * рисовалась сплошным чёрным (ровно те «чёрные полосы», которые не
+     * лечились ни светом, ни AO, ни туманом).
+     *
+     * DataTexture кладёт на GPU буфер как есть — RGB и маска тинта
+     * переживают загрузку без искажений.
+     */
+    const makeTex = (data: Uint8ClampedArray, srgb: boolean): THREE.DataTexture => {
+      // Копия обязательна: THREE.DataTexture может держаться за буфер,
+      // а buildAtlases переиспользует массивы между вызовами.
+      const raw = new Uint8Array(data.length);
+      raw.set(data);
+      const t = new THREE.DataTexture(raw, ATLAS_SIZE, ATLAS_SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
+      t.flipY = false; // v=0 — верх массива (v0 рисуем как top)
       // Мипы здесь — зло: атлас 512px, тайл 32px. На дистанции тайл попадает в мип,
       // где он усреднён в одно пятно, и на газоне проступают «кляксы» от рисунка
       // травы. Пиксель-арт принципиально живёт без мипов: хрустящий тексель везде.
@@ -57,9 +66,9 @@ export class TextureAtlas {
       return t;
     };
 
-    this.texture = toTex(makeCanvas(px.albedo), true);
-    this.normalMap = toTex(makeCanvas(px.normal), false);
-    this.roughMap = toTex(makeCanvas(px.rough), false);
+    this.texture = makeTex(px.albedo, true);
+    this.normalMap = makeTex(px.normal, false);
+    this.roughMap = makeTex(px.rough, false);
     this.tileRects = computeTileRects();
   }
 
@@ -97,7 +106,16 @@ export function paintTile(name: TileName, size: number): HTMLCanvasElement {
   const tile = document.createElement('canvas');
   tile.width = T;
   tile.height = T;
-  tile.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(art.rgba), T, T), 0, 0);
+  // Иконка и дроп рисуются через canvas 2D, а он премультиплицирует альфу:
+  // пиксели с a=0 (у непрозрачных тайлов это маска тинта, например земля под
+  // травой) иначе почернеют. Прозрачность нужна только листве (cutout),
+  // поэтому у остальных тайлов альфу поднимаем до 255.
+  const isCutoutTile = name.startsWith('leaves');
+  const rgba = new Uint8ClampedArray(art.rgba);
+  if (!isCutoutTile) {
+    for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
+  }
+  tile.getContext('2d')!.putImageData(new ImageData(rgba, T, T), 0, 0);
   ctx.drawImage(tile, 0, 0, size, size);
   return out;
 }

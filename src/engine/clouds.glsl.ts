@@ -173,7 +173,9 @@ vec4 askaCloudMarch(vec3 ro, vec3 rd, vec3 sunDir, vec3 sunColor, vec3 skyAmbien
       float g1 = 0.8, g2 = -0.3;
       float p1 = (1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * cosT, 1.5);
       float p2 = (1.0 - g2 * g2) / pow(1.0 + g2 * g2 - 2.0 * g2 * cosT, 1.5);
-      float phase = mix(p1, p2, 0.45) * 0.06 + 0.035;
+      // Фаза ограничена сверху: без clamp-а у самого солнца p1 уходит в сотни,
+      // облако вспыхивает белым пятном.
+      float phase = min(mix(p1, p2, 0.45) * 0.06 + 0.035, 0.55);
 
       // Цвет: прямой свет с фазой + голубой подсвет неба снизу.
       // Яркость подобрана по кадру: при 9.0 облака выходили бледной дымкой,
@@ -182,7 +184,9 @@ vec4 askaCloudMarch(vec3 ro, vec3 rd, vec3 sunDir, vec3 sunColor, vec3 skyAmbien
       vec3 sunLit = sunColor * lightT * phase * 46.0;
       float hFrac = clamp((p.y - uCloudBase) / (uCloudTop - uCloudBase), 0.0, 1.0);
       // Низ облака подсвечен землёй/небом, верх — солнцем.
-      vec3 ambient = skyAmbient * mix(0.95, 0.55, hFrac) * 1.4;
+      // Ночью небесная румба почти нулевая — раньше её умножали на 1.4 и
+      // получали светящуюся сепию. Ограничиваем вклад неба сверху.
+      vec3 ambient = min(skyAmbient, vec3(0.85)) * mix(0.95, 0.55, hFrac) * 1.15;
       vec3 sampleCol = sunLit + ambient;
 
       // Beer–Lambert по текущему шагу

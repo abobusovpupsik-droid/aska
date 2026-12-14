@@ -57,7 +57,7 @@ const FACES: FaceDef[] = [
       [1, 0],
       [1, 1],
     ],
-    shade: 0.72,
+    shade: 0.86,
   },
   {
     dir: [1, 0, 0],
@@ -73,7 +73,7 @@ const FACES: FaceDef[] = [
       [0, 0],
       [0, 1],
     ],
-    shade: 0.72,
+    shade: 0.86,
   },
   {
     dir: [0, -1, 0],
@@ -89,7 +89,7 @@ const FACES: FaceDef[] = [
       [1, 0],
       [0, 0],
     ],
-    shade: 0.5,
+    shade: 0.62,
   },
   {
     dir: [0, 1, 0],
@@ -121,7 +121,7 @@ const FACES: FaceDef[] = [
       [1, 0],
       [0, 0],
     ],
-    shade: 0.85,
+    shade: 0.92,
   },
   {
     dir: [0, 0, 1],
@@ -137,11 +137,13 @@ const FACES: FaceDef[] = [
       [0, 0],
       [1, 0],
     ],
-    shade: 0.85,
+    shade: 0.92,
   },
 ];
 
-const AO_TABLE = [0.42, 0.65, 0.85, 1.0] as const;
+// AO мягче прежнего [0.42, 0.65, 0.85, 1.0]: глубокий угол читался как дыра.
+// Свет неба и так даёт «мягкую тень», AO должен только подчёркивать стык.
+const AO_TABLE = [0.58, 0.76, 0.9, 1.0] as const;
 
 export interface ChunkArraysExtras {
   /** 0..1 — высота точки вдоль растения (вес ветра) */
@@ -292,6 +294,12 @@ export function buildSliceArrays(
           const ao: number[] = [0, 0, 0, 0];
           const skyL: number[] = [0, 0, 0, 0];
           const blockL: number[] = [0, 0, 0, 0];
+          // СВЕТ САМОЙ ОТКРЫТОЙ ЯЧЕЙКИ. Раньше брался максимум только по трём
+          // ДИАГОНАЛЬНЫМ соседям — и в «ступеньке» рельефа (открытая ячейка
+          // глубиной в один блок) все три диагонали оказывались в камне,
+          // максимум = 0, и вертикальные грани читались чёрными полосами.
+          const skySelf = skyCell(volume, qx, qy, qz);
+          const blockSelf = blockCell(volume, qx, qy, qz);
 
           for (let i = 0; i < 4; i++) {
             const corner = face.corners[i];
@@ -309,11 +317,13 @@ export function buildSliceArrays(
             ao[i] = o1 === 1 && o2 === 1 ? 0 : 3 - (o1 + o2 + od);
 
             skyL[i] = Math.max(
+              skySelf,
               skyCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
               skyCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
               skyCell(volume, qx + d[0], qy + d[1], qz + d[2]),
             );
             blockL[i] = Math.max(
+              blockSelf,
               blockCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
               blockCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
               blockCell(volume, qx + d[0], qy + d[1], qz + d[2]),
@@ -436,6 +446,10 @@ export function buildLeavesArrays(
 
           const skyL: number[] = [0, 0, 0, 0];
           const blockL: number[] = [0, 0, 0, 0];
+          // Та же поправка, что у непрозрачных граней: свет открытой ячейки
+          // обязан участвовать в максимуме (иначе листва в «щели» чернеет).
+          const skySelf = skyCell(volume, qx, qy, qz);
+          const blockSelf = blockCell(volume, qx, qy, qz);
           for (let i = 0; i < 4; i++) {
             const corner = face.corners[i];
             const offs = axes.map((a) => (corner[a] === 0 ? -1 : 1));
@@ -445,11 +459,13 @@ export function buildLeavesArrays(
             s2[axes[1]] = offs[1];
             const d: [number, number, number] = [s1[0] + s2[0], s1[1] + s2[1], s1[2] + s2[2]];
             skyL[i] = Math.max(
+              skySelf,
               skyCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
               skyCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
               skyCell(volume, qx + d[0], qy + d[1], qz + d[2]),
             );
             blockL[i] = Math.max(
+              blockSelf,
               blockCell(volume, qx + s1[0], qy + s1[1], qz + s1[2]),
               blockCell(volume, qx + s2[0], qy + s2[1], qz + s2[2]),
               blockCell(volume, qx + d[0], qy + d[1], qz + d[2]),

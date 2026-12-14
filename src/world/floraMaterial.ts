@@ -242,8 +242,12 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.Shader
         sun *= mix(0.07, 1.0, skyVis) * shadow;
 
         // ---- непрямой свет: небо сверху, отражение от земли снизу ----
+        // Доля 0.62, а не 0.34: у отражённого света нет «жёсткой тени», и трава
+        // в кроне не должна проваливаться в чёрное. Сверху добавляем треть
+        // небесной румбы независимо от нормали — это свет, пришедший сбоку.
         float up = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 ambient = mix(uGroundAmbient, uSkyAmbient, up) * skyVis;
+        vec3 ambient = (mix(uGroundAmbient, uSkyAmbient, up) + uSkyAmbient * 0.3)
+                     * mix(0.78, 1.0, skyVis);
 
         vec3 color = albedo * (sun + moon + ambient);
 

@@ -194,8 +194,11 @@ export function applyTimeOfDay(uniforms: LightingUniforms, tod: TimeOfDay): void
   skyAmb.lerp(SUNSET_WARM, sunsetStrength * 0.35);
   const groundAmb = GROUND_NIGHT.clone().lerp(GROUND_DAY, day);
   groundAmb.lerp(new THREE.Color(0x8a5c34), sunsetStrength * 0.4);
-  skyAmb.multiplyScalar(0.8);
-  groundAmb.multiplyScalar(0.8);
+  // Вклад неба/земли в непрямой свет. Было жёстко 0.8; теперь из конфига и с
+  // подмесом «горизонта» — днём тени должны быть синеватыми, а не чёрными.
+  const fill = 0.16 * day;
+  skyAmb.multiplyScalar(LIGHTING.ambient.bounce + fill);
+  groundAmb.multiplyScalar(LIGHTING.ambient.bounce + fill);
   uniforms.uSkyAmbient.value.copy(skyAmb);
   uniforms.uGroundAmbient.value.copy(groundAmb);
 
