@@ -44,3 +44,22 @@ scripts/shot-batch.mjs
 scripts/record-*.mjs
 scripts/encode-film.mjs
 scripts/gen-atlas-preview.mjs
+
+# --- QA evidence for the current phase only ---
+# Old hand-generated shots and videos were purged; keep the current phase evidence.
+docs/qa/*
+!docs/qa/phase-5-2/
+
+# Root-level captures / one-off recording output (not game assets)
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.gif
+/*.mp4
+/*.webm
+/*.mov
+/*.avi
+/tmp/
+/.tmp/
+/scratch/
