@@ -7,7 +7,9 @@ import { LocalRelight } from './localLight';
 import type { EditRequest, EditResponse, EditColumnSlice, EditColumnChunk } from '../worker/edit.worker';
 import { LEAF_PLATES } from './leafPlates';
 import { arraysToGeometry, buildSliceArrays, buildFluidArrays, buildLeavesArrays, addLeafPlates, type AtlasUvFn, type ChunkArrays, type CrownInfo } from './Mesher';
-import { BlockId, blockLightValue } from './BlockRegistry';
+import { BlockId, blockLightValue, isBerryBushId } from './BlockRegistry';
+import { blockIdOf, encodeBlockState, isBerryReady, normalizeBlockState, STATE_BERRY_READY } from './BlockState';
+import { hash2D } from './noise';
 import type { WorkerEdit } from '../worker/terrain.worker';
 import { createPaddedVolume } from './PaddedVolume';
 import { createLightingUniforms, type LightingUniforms } from '../engine/lighting';
@@ -148,6 +150,8 @@ export class World {
 
   /** Лог правок игрока (мировые координаты) */
   readonly editLog = new Map<string, number>();
+  /** Sparse timers exist only for berry bushes harvested while empty. */
+  readonly berryCooldowns = new Map<string, { blockId: number; readyAt: number; duration: number }>();
 
   constructor(options: WorldOptions) {
     this.atlasUv = options.atlasUv;
@@ -606,6 +610,54 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     return `${x},${y},${z}`;
   }
 
+  /** Store sparse harvested-bush timer; interval is a stable 60–120 seconds per coordinate. */
+  scheduleBerryRegrowth(x: number, y: number, z: number, gameTimeSec: number): number {
+    const raw = this.getBlockWorld(x, y, z);
+    const id = blockIdOf(raw);
+    if (!isBerryBushId(id) || isBerryReady(raw)) return 0;
+    const duration = 60 + Math.floor(hash2D(x, z, (this.seed ^ Math.imul(y, 0x45d9f3b)) >>> 0) * 61);
+    this.berryCooldowns.set(this.editKey(x, y, z), { blockId: id, readyAt: gameTimeSec + duration, duration });
+    return duration;
+  }
+
+  /** Persistable tuple form for compact SaveData JSON. */
+  berryCooldownSnapshot(): Array<[number, number, number, number, number, number]> {
+    const out: Array<[number, number, number, number, number, number]> = [];
+    for (const [key, timer] of this.berryCooldowns) {
+      const [x, y, z] = key.split(',').map(Number);
+      out.push([x, y, z, timer.blockId, timer.readyAt, timer.duration]);
+    }
+    return out;
+  }
+
+  restoreBerryCooldowns(entries: Array<[number, number, number, number, number, number]> | undefined): void {
+    this.berryCooldowns.clear();
+    for (const entry of entries ?? []) {
+      if (!Array.isArray(entry) || entry.length !== 6) continue;
+      const [x, y, z, blockId, readyAt, duration] = entry;
+      if (![x, y, z, blockId, readyAt, duration].every(Number.isFinite) || ![x, y, z, blockId, duration].every(Number.isInteger) || readyAt < 0 || duration < 60 || duration > 120) continue;
+      const raw = this.getBlockWorld(x, y, z);
+      if (!isBerryBushId(blockId) || blockIdOf(raw) !== blockId || isBerryReady(raw)) continue;
+      this.berryCooldowns.set(this.editKey(x, y, z), { blockId, readyAt, duration });
+    }
+  }
+
+  /** Advance ripe states through the ordinary World edit/remesh path. */
+  updateBerryRegrowth(gameTimeSec: number): number {
+    let regrown = 0;
+    for (const [key, timer] of [...this.berryCooldowns]) {
+      if (gameTimeSec < timer.readyAt) continue;
+      const [x, y, z] = key.split(',').map(Number);
+      const raw = this.getBlockWorld(x, y, z);
+      const id = blockIdOf(raw);
+      this.berryCooldowns.delete(key);
+      if (!isBerryBushId(id) || id !== timer.blockId || isBerryReady(raw)) continue;
+      this.setBlockWorld(x, y, z, encodeBlockState(id, STATE_BERRY_READY));
+      regrown++;
+    }
+    return regrown;
+  }
+
   /** Правки, попадающие в box [min..max] (мировые координаты) — для воркера */
   editsForBounds(
     minX: number, minY: number, minZ: number,
@@ -615,7 +667,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     for (const [key, id] of this.editLog) {
       const [x, y, z] = key.split(',').map(Number);
       if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) {
-        out.push({ x, y, z, id });
+        out.push({ x, y, z, id: normalizeBlockState(id) });
       }
     }
     return out;
@@ -623,22 +675,29 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
 
   // ---------- Воксельный доступ ----------
 
+  /** Returns the validated raw byte; decode with blockIdOf() before block comparisons. */
   getBlockWorld(wx: number, wy: number, wz: number): number {
     const edited = this.editLog.get(this.editKey(wx, wy, wz));
-    if (edited !== undefined) return edited;
+    if (edited !== undefined) return normalizeBlockState(edited);
 
     const cx = Math.floor(wx / CHUNK_SIZE);
     const cy = Math.floor(wy / CHUNK_HEIGHT);
     const cz = Math.floor(wz / CHUNK_SIZE);
     const chunk = this.getChunk(cx, cy, cz);
-    if (chunk) return chunk.getBlock(wx - chunk.originX, wy - chunk.originY, wz - chunk.originZ);
+    if (chunk) return normalizeBlockState(chunk.getBlock(wx - chunk.originX, wy - chunk.originY, wz - chunk.originZ));
 
     if (wy < 0) return BlockId.Stone;
-    return this.fallback(wx, wy, wz);
+    return normalizeBlockState(this.fallback(wx, wy, wz));
   }
 
-  setBlockWorld(wx: number, wy: number, wz: number, id: number): void {
-    this.editLog.set(this.editKey(wx, wy, wz), id);
+  /** Write a raw BlockState byte (base ID + validated metadata). */
+  setBlockWorld(wx: number, wy: number, wz: number, rawState: number): void {
+    const raw = normalizeBlockState(rawState);
+    const id = blockIdOf(raw);
+    const key = this.editKey(wx, wy, wz);
+    this.editLog.set(key, raw);
+    const timer = this.berryCooldowns.get(key);
+    if (!isBerryBushId(id) || isBerryReady(raw) || (timer && timer.blockId !== id)) this.berryCooldowns.delete(key);
 
     const cx = Math.floor(wx / CHUNK_SIZE);
     const cy = Math.floor(wy / CHUNK_HEIGHT);
@@ -653,12 +712,13 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     const lz = wz - chunk.originZ;
     // Была ли на этом месте лампа — понадобится и для флага света, и для
     // выбора стратегии пересчёта.
-    const prevId = chunk.voxels[lx + CHUNK_SIZE * (lz + CHUNK_SIZE * ly)];
+    const prevRaw = chunk.voxels[lx + CHUNK_SIZE * (lz + CHUNK_SIZE * ly)];
+    const prevId = blockIdOf(prevRaw);
     const removedLightSource = prevId !== 0 && blockLightValue(prevId) > 0;
     // wasLightSource: ставим источник света (Glowrock) — свет вырастет даже
     // под непрозрачным перекрытием, поэтому упрощённый путь отключаем.
-    const wasLightSource = id !== 0 && blockLightValue(id) > 0;
-    chunk.setBlock(lx, ly, lz, id);
+    const wasLightSource = id !== BlockId.Air && blockLightValue(id) > 0;
+    chunk.setBlock(lx, ly, lz, raw);
     this.scanChunkGlowrock(chunk.key, chunk);
     // Флаг «рядом есть блочный свет» обновляем только когда он мог измениться:
     // поставили источник или убрали источник.
@@ -769,6 +829,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
 
     const chunk = new Chunk(cx, cy, cz);
     chunk.voxels.set(voxels);
+    for (let i = 0; i < chunk.voxels.length; i++) chunk.voxels[i] = normalizeBlockState(chunk.voxels[i]);
     if (skyLight) chunk.sky.set(skyLight);
     if (blockLight) {
       chunk.blockLight.set(blockLight);
@@ -984,7 +1045,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
   groundHeightAtWorld(x: number, z: number): number {
     for (let y = CHUNK_HEIGHT * 2 - 1; y >= 0; y--) {
       const id = this.getBlockWorld(x, y, z);
-      if (id !== 0) return y;
+      if (blockIdOf(id) !== BlockId.Air) return y;
     }
     return 0;
   }
@@ -1157,7 +1218,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     for (let y = 0; y < CHUNK_HEIGHT; y++) {
       for (let z = 0; z < CHUNK_SIZE; z++) {
         for (let x = 0; x < CHUNK_SIZE; x++) {
-          if (chunk.voxels[Chunk.index(x, y, z)] === BlockId.Glowrock) {
+          if (blockIdOf(chunk.voxels[Chunk.index(x, y, z)]) === BlockId.Glowrock) {
             list.push(ox + x, oy + y, oz + z);
           }
         }

@@ -9,7 +9,7 @@
  *   3) не-инструмент ⇒ durability === 0;
  *   4) count ≤ maxStack (инструменты maxStack = 1).
  */
-import { getItemDef, isTool, maxStackOf } from './items';
+import { getItemDef, isEquipment, isTool, maxDurabilityOf, maxStackOf, type ArmorSlot } from './items';
 
 export interface ItemStack {
   id: number;
@@ -19,7 +19,8 @@ export interface ItemStack {
 }
 
 export type Slot = ItemStack | null;
-export type SlotArea = 'hotbar' | 'main';
+export type SlotArea = 'hotbar' | 'main' | 'armor';
+export const ARMOR_SLOT_ORDER: readonly ArmorSlot[] = ['head', 'chest', 'legs', 'feet'];
 
 export const HOTBAR_SIZE = 9;
 export const MAIN_SIZE = 27;
@@ -28,11 +29,11 @@ export const MAX_STACK = 64;
 
 export function makeStack(id: number, count = 1): ItemStack {
   const def = getItemDef(id);
-  const tool = def?.tool;
+  const equipment = isEquipment(id);
   return {
     id,
-    count: tool ? 1 : count,
-    durability: tool ? tool.maxDurability : 0,
+    count: equipment ? 1 : count,
+    durability: equipment ? maxDurabilityOf(id) : 0,
   };
 }
 
@@ -47,12 +48,13 @@ export function checkStack(s: ItemStack | null, where = 'stack'): string | null 
   if (!Number.isInteger(s.id) || s.id <= 0) return `${where}: id=${s.id} не целое > 0`;
   if (getItemDef(s.id) === undefined) return `${where}: неизвестный id=${s.id}`;
   if (!Number.isInteger(s.count) || s.count < 1) return `${where}: count=${s.count} < 1`;
-  const tool = getItemDef(s.id)!.tool;
-  if (tool) {
-    if (s.count !== 1) return `${where}: инструмент с count=${s.count}`;
+  const equipment = isEquipment(s.id);
+  if (equipment) {
+    const maxDurability = maxDurabilityOf(s.id);
+    if (s.count !== 1) return `${where}: экипировка с count=${s.count}`;
     if (!Number.isInteger(s.durability)) return `${where}: прочность не целая: ${s.durability}`;
-    if (s.durability < 1) return `${where}: инструмент с прочностью ${s.durability} (должен быть удалён)`;
-    if (s.durability > tool.maxDurability) return `${where}: прочность ${s.durability} > max ${tool.maxDurability}`;
+    if (s.durability < 1) return `${where}: экипировка с прочностью ${s.durability} (должна исчезнуть)`;
+    if (s.durability > maxDurability) return `${where}: прочность ${s.durability} > max ${maxDurability}`;
   } else {
     if (s.durability !== 0) return `${where}: у не-инструмента durability=${s.durability}`;
     if (s.count > maxStackOf(s.id)) return `${where}: count=${s.count} > maxStack=${maxStackOf(s.id)}`;
@@ -65,14 +67,52 @@ export class Inventory {
   readonly main: Slot[] = new Array(MAIN_SIZE).fill(null);
   /** Сетка крафта 3×3 (9 слотов) */
   readonly craft: Slot[] = new Array(CRAFT_SIZE).fill(null);
+  readonly armor: Slot[] = new Array(ARMOR_SLOT_ORDER.length).fill(null);
   selected = 0;
 
   getSlot(area: SlotArea, index: number): Slot {
-    return (area === 'hotbar' ? this.hotbar : this.main)[index] ?? null;
+    const slots = area === 'hotbar' ? this.hotbar : area === 'armor' ? this.armor : this.main;
+    return slots[index] ?? null;
   }
 
   setSlot(area: SlotArea, index: number, stack: Slot): void {
-    (area === 'hotbar' ? this.hotbar : this.main)[index] = stack;
+    const slots = area === 'hotbar' ? this.hotbar : area === 'armor' ? this.armor : this.main;
+    slots[index] = stack;
+  }
+
+  getArmorDefense(): number {
+    return this.armor.reduce((sum, stack) => sum + (stack ? getItemDef(stack.id)?.armor?.defense ?? 0 : 0), 0);
+  }
+
+  /** Wear all currently equipped pieces once after a positive hit; broken pieces vanish. */
+  damageArmor(amount = 1): number {
+    let broken = 0;
+    for (let i = 0; i < this.armor.length; i++) {
+      const stack = this.armor[i];
+      if (!stack) continue;
+      stack.durability -= amount;
+      if (stack.durability <= 0) { this.armor[i] = null; broken++; }
+    }
+    return broken;
+  }
+
+  countOwned(id: number): number {
+    let n = 0;
+    for (const slots of [this.hotbar, this.main]) for (const stack of slots) if (stack?.id === id) n += stack.count;
+    return n;
+  }
+
+  consumeItem(id: number, count = 1): boolean {
+    if (this.countOwned(id) < count) return false;
+    let remaining = count;
+    for (const slots of [this.hotbar, this.main]) for (let i = 0; i < slots.length && remaining > 0; i++) {
+      const stack = slots[i];
+      if (!stack || stack.id !== id) continue;
+      const take = Math.min(stack.count, remaining);
+      stack.count -= take; remaining -= take;
+      if (stack.count <= 0) slots[i] = null;
+    }
+    return remaining === 0;
   }
 
   getSelected(): Slot {
@@ -86,10 +126,28 @@ export class Inventory {
   /** Сколько всего предметов с таким id (во всех слотах, включая сетку крафта) */
   totalCount(id: number): number {
     let n = 0;
-    for (const arr of [this.hotbar, this.main, this.craft]) {
+    for (const arr of [this.hotbar, this.main, this.craft, this.armor]) {
       for (const s of arr) if (s?.id === id) n += s.count;
     }
     return n;
+  }
+
+  /** Atomically check whether the whole result stack can fit without mutation. */
+  canFitItem(id: number, count: number): boolean {
+    if (!Number.isInteger(count) || count < 0 || !getItemDef(id)) return false;
+    if (count === 0) return true;
+    const areas: Slot[][] = [this.hotbar, this.main];
+    if (isEquipment(id)) {
+      return areas.reduce((n, area) => n + area.filter((slot) => slot === null).length, 0) >= count;
+    }
+    const max = maxStackOf(id);
+    let capacity = 0;
+    for (const area of areas) for (const slot of area) {
+      if (slot === null) capacity += max;
+      else if (slot.id === id) capacity += Math.max(0, max - slot.count);
+      if (capacity >= count) return true;
+    }
+    return false;
   }
 
   /**
@@ -104,9 +162,9 @@ export class Inventory {
     let rest = count;
     const areas: Slot[][] = [this.hotbar, this.main];
 
-    // Инструмент — только в пустой слот и поштучно
-    if (def.tool) {
-      const dur = durability ?? def.tool.maxDurability;
+    // Любая экипировка (tool/weapon/armor) — поштучно, durability сохраняется.
+    if (isEquipment(id)) {
+      const dur = durability ?? maxDurabilityOf(id);
       for (const area of areas) {
         for (let i = 0; i < area.length && rest > 0; i++) {
           if (area[i] === null) {
@@ -159,15 +217,20 @@ export class Inventory {
    * ИЗНОС ИНСТРУМЕНТА в руке: −1 прочности за сломанный блок.
    * Возвращает true, если инструмент сломался прямо сейчас (слот уже очищен).
    */
-  damageSelectedTool(amount = 1): boolean {
+  damageSelectedEquipment(amount = 1): boolean {
     const s = this.hotbar[this.selected];
-    if (!s || !isTool(s.id)) return false;
+    if (!s || !isEquipment(s.id)) return false;
     s.durability -= amount;
     if (s.durability <= 0) {
       this.hotbar[this.selected] = null;
       return true;
     }
     return false;
+  }
+
+  damageSelectedTool(amount = 1): boolean {
+    if (!isTool(this.hotbar[this.selected]?.id ?? -1)) return false;
+    return this.damageSelectedEquipment(amount);
   }
 
   /**
@@ -177,6 +240,20 @@ export class Inventory {
    */
   slotClick(area: SlotArea, index: number, cursor: Slot, mode: 'lmb' | 'rmb'): Slot {
     const slot = this.getSlot(area, index);
+    if (area === 'armor') {
+      const expected = ARMOR_SLOT_ORDER[index];
+      const incoming = cursor ? getItemDef(cursor.id)?.armor : undefined;
+      if (!cursor) {
+        if (!slot) return null;
+        this.setSlot(area, index, null);
+        return slot;
+      }
+      if (!incoming || incoming.slot !== expected) return cursor;
+      if (!slot) { this.setSlot(area, index, cursor); return null; }
+      const current = getItemDef(slot.id)?.armor;
+      if (current?.slot === expected) { this.setSlot(area, index, cursor); return slot; }
+      return cursor;
+    }
 
     if (mode === 'lmb') {
       if (!cursor) {
@@ -188,7 +265,7 @@ export class Inventory {
         this.setSlot(area, index, cursor);
         return null;
       }
-      if (slot.id === cursor.id && !isTool(slot.id)) {
+      if (slot.id === cursor.id && !isEquipment(slot.id)) {
         const max = maxStackOf(slot.id);
         const add = Math.min(max - slot.count, cursor.count);
         slot.count += add;
@@ -202,7 +279,7 @@ export class Inventory {
     // --- RMB ---
     if (!cursor) {
       if (!slot) return null;
-      if (isTool(slot.id)) {
+      if (isEquipment(slot.id)) {
         this.setSlot(area, index, null);
         return slot;
       }
@@ -211,7 +288,7 @@ export class Inventory {
       if (slot.count <= 0) this.setSlot(area, index, null);
       return { ...slot, count: half };
     }
-    if (isTool(cursor.id)) {
+    if (isEquipment(cursor.id)) {
       if (!slot) {
         this.setSlot(area, index, cursor);
         return null;

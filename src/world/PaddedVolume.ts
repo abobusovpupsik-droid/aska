@@ -1,4 +1,5 @@
 import { BlockId, isOpaque, isLeaves, blockLightValue } from './BlockRegistry';
+import { blockIdOf, normalizeBlockState } from './BlockState';
 import type { VolumeLike } from './volume';
 import { volIndex, voxelAt, skyAt, blockLightAt } from './volume';
 
@@ -89,7 +90,7 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
         let id: number;
         if (wy < 0) id = BlockId.Stone; // «низ мира» — камень
         else if (wy > 64) id = BlockId.Air;
-        else id = fallback(wx, wy, wz);
+        else id = normalizeBlockState(fallback(wx, wy, wz));
         voxels[idx] = id;
       }
     }
@@ -101,7 +102,7 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
     const gy = e.y + 1;
     const pz = e.z - originZ + 1;
     if (px >= 0 && px < P && gy >= 0 && gy < H && pz >= 0 && pz < P) {
-      voxels[volIndex({ P, H, originX, originZ, voxels, sky, block }, px, gy, pz)] = e.id;
+      voxels[volIndex({ P, H, originX, originZ, voxels, sky, block }, px, gy, pz)] = normalizeBlockState(e.id);
     }
   }
 
@@ -138,10 +139,11 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
       for (let gy = H - 1; gy >= 0; gy--) {
         const idx = volIndex(volume, px, gy, pz);
         const v = voxels[idx];
-        if (isLeaves(v)) {
+        const id = blockIdOf(v);
+        if (isLeaves(id)) {
           sky[idx] = light;
           light = Math.max(0, light - LEAF_ATTENUATION);
-        } else if (isOpaque(v)) {
+        } else if (isOpaque(id)) {
           sky[idx] = 0;
           light = 0;
         } else {
@@ -151,7 +153,7 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
     }
   }
   // Горизонтальное/вертикальное распространение (BFS, −1 за шаг)
-  floodFill(volume, sky, (v) => isOpaque(v));
+  floodFill(volume, sky, (v) => isOpaque(blockIdOf(v)));
 
   // --- 4) Block light: от источников (Glowrock), BFS −1 ---
   const seeds: number[] = [];
@@ -159,7 +161,7 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
     for (let pz = 0; pz < P; pz++) {
       for (let px = 0; px < P; px++) {
         const idx = volIndex(volume, px, gy, pz);
-        const emit = blockLightValue(voxels[idx]);
+        const emit = blockLightValue(blockIdOf(voxels[idx]));
         if (emit > 0) {
           block[idx] = emit;
           seeds.push(idx);
@@ -167,7 +169,7 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
       }
     }
   }
-  floodFillFromSeeds(volume, block, seeds, (v) => isOpaque(v));
+  floodFillFromSeeds(volume, block, seeds, (v) => isOpaque(blockIdOf(v)));
 
   return volume;
 }
@@ -255,7 +257,7 @@ function spread(
       const nz = pz + dz;
       if (nx < 0 || nx >= P || ny < 0 || ny >= H || nz < 0 || nz >= P) continue;
       const nIdx = nx + P * nz + P * P * ny;
-      if (isBlocked(volume.voxels[nIdx])) continue; // непрозрачное не пропускает свет
+      if (isBlocked(blockIdOf(volume.voxels[nIdx]))) continue; // непрозрачное не пропускает свет
       const candidate = cur - 1;
       if (grid[nIdx] < candidate) {
         grid[nIdx] = candidate;

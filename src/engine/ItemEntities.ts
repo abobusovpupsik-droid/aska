@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 import { TILE_ORDER, type TileName } from '../world/atlasLayout';
-import { getItemDef, isTool, maxStackOf } from '../game/items';
+import { getItemDef, isEquipment, maxDurabilityOf, maxStackOf } from '../game/items';
 
 const MAX_DROPS = 512;
 /** Половина ребра кубика дропа (габарит 0.24) */
@@ -177,7 +177,7 @@ export class ItemEntities {
     this.spawned += rest; // сколько предметов вообще попало в мир (тесты/отладка)
 
     // Слияние с уже лежащими: сначала в соседние стаки того же типа
-    if (!isTool(id)) {
+    if (!isEquipment(id)) {
       for (let i = 0; i < this.capacity && rest > 0; i++) {
         if (this.ids[i] !== id) continue;
         if (this.counts[i] >= max) continue;
@@ -191,7 +191,7 @@ export class ItemEntities {
     }
     if (rest <= 0) return;
 
-    const dur = isTool(id) ? Math.max(1, durability || def.tool!.maxDurability) : 0;
+    const dur = isEquipment(id) ? Math.max(1, durability || maxDurabilityOf(id)) : 0;
     while (rest > 0 && this.capacity < MAX_DROPS) {
       const i = this.capacity++;
       const part = Math.min(max, rest);
@@ -339,7 +339,7 @@ export class ItemEntities {
   /** Слияние соседних стаков одного типа (раз в 0.25 с) */
   private tryMerge(): void {
     for (let i = 0; i < this.capacity; i++) {
-      if (isTool(this.ids[i])) continue;
+      if (isEquipment(this.ids[i])) continue;
       const max = maxStackOf(this.ids[i]);
       if (this.counts[i] >= max) continue;
       for (let j = i + 1; j < this.capacity; j++) {

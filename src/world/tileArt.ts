@@ -520,6 +520,24 @@ function sand(): TileArt {
   return ctx.out();
 }
 
+/** ГЛИНА: плотный тёплый грунт с редкими светлыми минеральными штрихами. */
+function clay(): TileArt {
+  const c = new Ctx(0.45);
+  const n = makeNoise(0xC1A7, 6);
+  const palette: Ramp = [[112, 68, 54], [137, 86, 67], [160, 108, 83], [181, 132, 104], [201, 157, 128]];
+  const rnd = mulberry32(0xC1A7);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const v = n(x, y);
+    c.set(x, y, ramp(palette, 0.18 + v * 0.68), 0.36 + v * 0.22);
+  }
+  for (let i = 0; i < 15; i++) {
+    const x = Math.floor(rnd() * T), y = Math.floor(rnd() * T);
+    c.set(x, y, palette[i % 3], 0.25);
+    if (i % 3 === 0) c.set(x + 1, y, palette[3], 0.5);
+  }
+  return c.out();
+}
+
 /** ДОСКИ: 4 доски, швы, волокна, сучок. */
 function planks(): TileArt {
   const ctx = new Ctx(0.6);
@@ -984,6 +1002,12 @@ const LEAF_RAMPS: Record<string, Ramp> = {
   leaves_linden: [[88, 92, 80], [116, 122, 102], [146, 152, 124], [174, 180, 146], [200, 206, 174]],
   // Сосна: темнее и контрастнее (хвоя)
   leaves_pine: [[72, 78, 68], [98, 106, 88], [124, 134, 108], [152, 162, 130], [180, 190, 156]],
+  leaves_spruce: [[52, 61, 53], [76, 89, 73], [103, 119, 91], [131, 148, 112], [158, 173, 132]],
+  leaves_cedar: [[39, 48, 43], [59, 73, 62], [82, 101, 79], [108, 128, 95], [134, 154, 114]],
+  leaves_fir: [[48, 55, 51], [69, 80, 72], [93, 108, 93], [119, 137, 113], [145, 163, 134]],
+  leaves_larch: [[87, 91, 61], [113, 123, 77], [141, 154, 96], [170, 181, 119], [198, 205, 145]],
+  leaves_baobab: [[76, 90, 56], [101, 120, 69], [129, 146, 84], [158, 172, 106], [187, 197, 136]],
+  palm_fronds: [[61, 90, 47], [82, 120, 55], [108, 148, 62], [136, 172, 77], [166, 193, 105]],
 };
 
 /**
@@ -1020,6 +1044,12 @@ const LEAF_PATTERN: Record<string, LeafPattern> = {
   leaves_birch: { holes: 0.3, cluster: 1, shadeSpread: 1.0 },
   leaves_linden: { holes: 0.18, cluster: 2, shadeSpread: 0.9 },
   leaves_pine: { holes: 0.2, cluster: 3, shadeSpread: 0.8 },
+  leaves_spruce: { holes: 0.16, cluster: 3, shadeSpread: 0.8 },
+  leaves_cedar: { holes: 0.12, cluster: 3, shadeSpread: 0.7 },
+  leaves_fir: { holes: 0.14, cluster: 3, shadeSpread: 0.8 },
+  leaves_larch: { holes: 0.24, cluster: 2, shadeSpread: 0.9 },
+  leaves_baobab: { holes: 0.34, cluster: 2, shadeSpread: 1.0 },
+  palm_fronds: { holes: 0.2, cluster: 2, shadeSpread: 1.0 },
 };
 
 function leavesPattern(tile: string, seed: number): TileArt {
@@ -1459,6 +1489,217 @@ function torch(): TileArt {
   return ctx.out();
 }
 
+function clearPlantCanvas(): Ctx {
+  const ctx = new Ctx(0.12);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) ctx.set(x, y, [0, 0, 0], 0.08, 0);
+  return ctx;
+}
+
+function berryPlant(berry: RGB | null): TileArt {
+  const c = clearPlantCanvas();
+  const stem: RGB = [47, 93, 42], leaf: RGB = [62, 132, 54], leafLight: RGB = [95, 164, 67];
+  c.line(16, 30, 16, 13, stem, 0.42);
+  c.line(16, 21, 8, 15, stem, 0.35); c.line(16, 19, 24, 13, stem, 0.35);
+  c.line(16, 16, 10, 9, stem, 0.40); c.line(16, 16, 22, 8, stem, 0.40);
+  c.rect(5, 12, 11, 17, leaf, 0.55); c.rect(6, 12, 9, 14, leafLight, 0.62);
+  c.rect(20, 10, 26, 16, leaf, 0.56); c.rect(22, 10, 24, 12, leafLight, 0.64);
+  c.rect(8, 6, 13, 11, leaf, 0.62); c.rect(9, 6, 11, 8, leafLight, 0.69);
+  c.rect(19, 5, 24, 10, leaf, 0.66); c.rect(20, 5, 22, 7, leafLight, 0.72);
+  if (berry) {
+    // Ripe state must read as fruit at gameplay scale, not as isolated specks.
+    // Each bunch is a small 3-berry pixel cluster with a dark lower-right edge
+    // and a bright top-left glint; empty state remains foliage-only above.
+    const blue = berry[2] > berry[0] * 1.35;
+    const orange = berry[0] > 220 && berry[1] > 100;
+    const shadow: RGB = blue ? [28, 48, 112] : orange ? [132, 67, 18] : [104, 24, 34];
+    const glint: RGB = blue ? [169, 205, 255] : orange ? [255, 220, 106] : [255, 176, 172];
+    const centers = [[12, 18], [19, 16], [15, 10], [23, 13], [9, 8]] as const;
+    const dots = [[0, 0], [2, 1], [1, 3]] as const;
+    for (const [cx, cy] of centers) {
+      for (const [dx, dy] of dots) c.set(cx + dx + 1, cy + dy + 1, shadow, 0.45);
+      for (const [dx, dy] of dots) c.rect(cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, berry, 0.82);
+      c.set(cx, cy, glint, 0.90);
+    }
+  }
+  return c.out();
+}
+
+function flowerPlant(petal: RGB, center: RGB, style: 'round' | 'daisy' | 'cluster' = 'round'): TileArt {
+  const c = clearPlantCanvas();
+  const green: RGB = [42, 111, 49], light: RGB = [82, 158, 65];
+  c.line(16, 31, 16, 11, green, 0.35); c.line(16, 23, 10, 19, green, 0.40); c.line(16, 26, 22, 22, light, 0.43);
+  c.rect(9, 18, 12, 20, light, 0.48); c.rect(20, 21, 23, 23, green, 0.42);
+  if (style === 'daisy') {
+    for (const [x, y] of [[16, 6], [13, 8], [19, 8], [12, 11], [20, 11], [16, 13], [13, 14], [19, 14]]) c.set(x, y, petal, 0.78);
+    c.rect(15, 9, 18, 12, center, 0.86);
+  } else if (style === 'cluster') {
+    for (const [x, y] of [[13, 9], [16, 6], [19, 9], [12, 12], [16, 12], [20, 12]]) c.set(x, y, petal, 0.76);
+    c.rect(15, 8, 17, 10, center, 0.84);
+  } else {
+    c.rect(14, 5, 18, 8, petal, 0.74); c.rect(11, 8, 14, 11, petal, 0.74);
+    c.rect(18, 8, 21, 11, petal, 0.74); c.rect(13, 11, 19, 14, petal, 0.78);
+    c.rect(15, 8, 17, 10, center, 0.86);
+  }
+  return c.out();
+}
+
+function mushroomPlant(cap: RGB, pale: boolean): TileArt {
+  const c = clearPlantCanvas();
+  const stem: RGB = pale ? [232, 220, 180] : [222, 211, 175];
+  c.rect(13, 17, 19, 29, stem, 0.36); c.rect(12, 25, 20, 29, [184, 166, 128], 0.30);
+  c.rect(7, 12, 24, 17, cap, 0.72); c.rect(10, 8, 21, 13, cap, 0.79); c.rect(13, 6, 18, 10, cap, 0.83);
+  c.line(8, 16, 23, 16, [72, 47, 34], 0.48);
+  if (!pale) {
+    c.rect(11, 10, 13, 12, [250, 243, 218], 0.92); c.set(19, 13, [248, 241, 218], 0.90);
+  } else {
+    c.set(10, 12, [122, 83, 49], 0.55); c.set(21, 11, [122, 83, 49], 0.55); c.set(16, 8, [122, 83, 49], 0.58);
+  }
+  return c.out();
+}
+
+function grassPlant(): TileArt {
+  const c = clearPlantCanvas();
+  const dark: RGB = [38, 102, 41], green: RGB = [67, 145, 52], light: RGB = [117, 177, 63];
+  c.line(16, 31, 13, 8, dark, 0.36); c.line(16, 31, 20, 5, green, 0.43);
+  c.line(16, 31, 7, 13, green, 0.38); c.line(16, 31, 26, 12, dark, 0.38);
+  c.line(16, 31, 10, 4, light, 0.48); c.line(16, 31, 23, 7, light, 0.48);
+  return c.out();
+}
+
+function reedPlant(): TileArt {
+  const c = clearPlantCanvas();
+  const stem: RGB = [54, 118, 49], bright: RGB = [92, 158, 62];
+  for (const x of [10, 15, 21]) {
+    c.line(x, 31, x, x === 15 ? 3 : 7, stem, 0.45);
+    c.line(x, 19, x - 5, 13, bright, 0.50);
+    c.line(x, 24, x + 5, 17, bright, 0.48);
+    c.rect(x - 1, x === 15 ? 3 : 7, x + 1, x === 15 ? 5 : 9, [158, 132, 67], 0.60);
+  }
+  return c.out();
+}
+
+function workbenchTop(): TileArt {
+  const c = new Ctx(0.56);
+  const dark: RGB = [91, 52, 31], wood: RGB = [145, 91, 48], light: RGB = [190, 132, 68];
+  c.rect(0, 0, 31, 31, wood, 0.55);
+  c.rect(1, 1, 30, 4, light, 0.62); c.rect(1, 27, 30, 30, dark, 0.40);
+  c.rect(4, 7, 13, 14, [111, 67, 39], 0.48); c.rect(18, 7, 27, 14, [111, 67, 39], 0.48);
+  c.rect(4, 18, 13, 25, [111, 67, 39], 0.48); c.rect(18, 18, 27, 25, [111, 67, 39], 0.48);
+  c.line(15, 6, 15, 26, dark, 0.42); c.line(3, 16, 28, 16, dark, 0.42);
+  c.line(5, 8, 12, 8, light, 0.62); c.line(19, 19, 26, 19, light, 0.62);
+  return c.out();
+}
+function workbenchSide(): TileArt {
+  const c = new Ctx(0.5);
+  const wood: RGB = [131, 78, 40], dark: RGB = [82, 48, 30], light: RGB = [176, 116, 57];
+  c.rect(0, 0, 31, 31, wood, 0.52); c.rect(0, 3, 31, 6, light, 0.60); c.rect(0, 24, 31, 28, dark, 0.42);
+  c.rect(4, 7, 7, 23, dark, 0.43); c.rect(24, 7, 27, 23, dark, 0.43);
+  c.line(11, 10, 20, 10, light, 0.58); c.line(11, 17, 20, 17, dark, 0.45);
+  return c.out();
+}
+function furnaceTile(): TileArt {
+  const c = new Ctx(0.52);
+  const stone: RGB = [112, 116, 119], light: RGB = [157, 160, 158], dark: RGB = [70, 74, 78];
+  c.rect(0, 0, 31, 31, stone, 0.52);
+  c.rect(0, 0, 31, 3, light, 0.62); c.rect(0, 28, 31, 31, dark, 0.40);
+  c.rect(3, 6, 28, 23, dark, 0.34); c.rect(6, 8, 25, 21, [25, 25, 27], 0.20);
+  c.rect(7, 19, 24, 21, [221, 105, 34], 0.40); c.rect(12, 15, 19, 20, [248, 183, 61], 0.58);
+  c.rect(14, 11, 17, 15, [239, 73, 35], 0.55);
+  c.line(2, 5, 6, 2, light, 0.68); c.line(25, 2, 29, 5, light, 0.68);
+  return c.out();
+}
+
+function barkBiome(base: RGB, light: RGB, seed: number, ringed = false): TileArt {
+  const c = new Ctx(0.5), rnd = mulberry32(seed), n = fbmGrid(seed, 4, 0.52, 1.8);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const grain = n[y * T + x];
+    const rib = Math.sin(x * 1.15 + Math.sin(x * 0.31 + seed) * 1.6) * 0.12;
+    const v = Math.max(0, Math.min(1, 0.48 + grain * 0.43 + rib + (ringed ? Math.sin(y * 0.95) * 0.10 : 0)));
+    const col: RGB = [0,1,2].map((k) => Math.round(base[k] * (1-v) + light[k] * v)) as unknown as RGB;
+    c.set(x, y, col, 0.28 + v * 0.48);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = Math.floor(rnd() * T), y = Math.floor(rnd() * T);
+    c.set(x, y, base, 0.18); c.set(x + 1, y, base, 0.2); c.set(x, y + 1, light, 0.58);
+  }
+  return c.out();
+}
+
+function snowyLeaf(baseTile: string, seed: number, top = false): TileArt {
+  const art = leavesPattern(baseTile, seed);
+  const rnd = mulberry32(seed ^ 0x5A09);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const i = y * T + x, o = i * 4;
+    if (art.rgba[o + 3] < 128) continue;
+    const covered = top ? (rnd() < 0.62 || (y < 7 && rnd() < 0.8)) : (y < 8 && rnd() < 0.74);
+    if (!covered) continue;
+    const shade = 218 + Math.floor(rnd() * 34);
+    art.rgba[o] = shade; art.rgba[o + 1] = Math.min(255, shade + 2); art.rgba[o + 2] = Math.min(255, shade + 5);
+    art.height[i] = Math.min(1, art.height[i] + 0.2);
+  }
+  return art;
+}
+
+function snowTile(): TileArt {
+  const c = new Ctx(0.72), rnd = mulberry32(0x5A0F);
+  const rampSnow: Ramp = [[181,197,207],[210,222,229],[238,244,246],[255,255,250]];
+  for (let y=0;y<T;y++) for(let x=0;x<T;x++) {
+    const v=0.28+rnd()*0.72; c.set(x,y,ramp(rampSnow,v),0.62+rnd()*0.27);
+  }
+  return c.out();
+}
+function snowGrassSide(): TileArt {
+  const c = new Ctx(0.45), rnd=mulberry32(0x5A0B);
+  const dirtRamp: Ramp=[[91,65,43],[120,86,55],[151,111,70],[178,137,91]];
+  for(let y=0;y<T;y++) for(let x=0;x<T;x++) {
+    if(y<6 || (y<9 && rnd()<0.42)) c.set(x,y,ramp([[207,220,227],[238,244,246],[255,255,250]],rnd()),0.82);
+    else if(y<11 && rnd()<0.55) c.set(x,y,[83,119,71],0.67);
+    else c.set(x,y,ramp(dirtRamp,0.2+rnd()*0.8),0.32+rnd()*0.28);
+  }
+  return c.out();
+}
+function iceTile(): TileArt {
+  const c=new Ctx(0.58), rnd=mulberry32(0x1CE);
+  for(let y=0;y<T;y++) for(let x=0;x<T;x++) {
+    const v=rnd(); c.set(x,y,v<0.18?[170,205,218]:v<0.72?[195,222,232]:[224,239,244],0.58+v*0.24);
+  }
+  for(let k=0;k<4;k++){const x=Math.floor(rnd()*T),y=Math.floor(rnd()*T);c.line(x,y,x+4,y-3,[235,248,250],0.8);}
+  return c.out();
+}
+function sandstoneTile(): TileArt {
+  const c=new Ctx(0.48), rnd=mulberry32(0x5A4D);
+  for(let y=0;y<T;y++) for(let x=0;x<T;x++){
+    const band=(Math.floor((y+Math.sin(x*.35)*1.5)/5)%2)===0;
+    const d=rnd()*24; c.set(x,y,band?[190-d,151-d*.7,96-d*.3]:[220-d,183-d*.6,126-d*.25],band?0.34:0.52);
+  }
+  for(let k=0;k<7;k++){const x=Math.floor(rnd()*T),y=Math.floor(rnd()*T);c.set(x,y,[133,103,67],0.22);}
+  return c.out();
+}
+function cactusTile(top=false): TileArt {
+  const c=new Ctx(0.48), rnd=mulberry32(top?0xCA71:0xCA72);
+  for(let y=0;y<T;y++) for(let x=0;x<T;x++){
+    if(top){const d=Math.hypot(x-15.5,y-15.5);c.set(x,y,d<13?[82,139,72]:[51,100,55],d<13?0.65:0.35);}
+    else {const stripe=(x%8)<2;c.set(x,y,stripe?[53,111,59]:[82,151,76],stripe?0.34:0.63);if(x%7===3&&y%5===2)c.set(x,y,[224,215,166],0.82);}
+  }
+  return c.out();
+}
+function cutoutTwig(kind:'dry'|'dead'|'lichen'|'yucca'|'palm'): TileArt {
+  const c=new Ctx(0.45), rnd=mulberry32(0x7100+kind.length);
+  for(let i=0;i<T*T;i++) c.rgba[i*4+3]=0;
+  const color:RGB=kind==='dry'?[148,119,66]:kind==='dead'?[104,76,48]:kind==='lichen'?[129,145,83]:kind==='yucca'?[105,139,67]:[88,137,53];
+  if(kind==='lichen'){
+    for(let y=5;y<28;y++)for(let x=4;x<29;x++)if(rnd()<0.48)c.set(x,y,rnd()<0.4?[78,105,61]:color,0.42+rnd()*0.25,255);
+  } else if(kind==='yucca'){
+    for(let arm=0;arm<9;arm++){const tipX=14+Math.round(Math.cos(arm*Math.PI*2/9)*10),tipY=10+Math.round(Math.sin(arm*Math.PI*2/9)*8);c.line(15,30,tipX,tipY,arm%3===0?[135,160,75]:color,0.68);}
+    c.rect(12,27,18,31,[92,86,54],0.28);
+  } else if(kind==='palm'){
+    for(let arm=0;arm<7;arm++){const a=arm*Math.PI*2/7;let px=16,py=5;for(let t=1;t<=14;t++){px=Math.round(16+Math.cos(a)*t);py=Math.round(7+Math.sin(a)*t*.55);c.set(px,py,color,0.66,255);if(t>3&&t%2===0){c.set(px+1,py+1,[132,160,68],0.62,255);c.set(px-1,py+1,[69,111,43],0.5,255);}}}
+  } else {
+    for(let b=0;b<6;b++){const x=13+Math.floor(rnd()*7),y=28-Math.floor(rnd()*7);const ex=x+Math.floor(rnd()*15-7),ey=y-Math.floor(rnd()*16);c.line(x,y,ex,ey,color,0.56);c.line(ex,ey,ex+Math.floor(rnd()*7-3),ey-4,[177,145,87],0.7);}
+  }
+  return c.out();
+}
+
 export const PAINTERS: Record<string, () => TileArt> = {
   stone,
   cobble,
@@ -1467,6 +1708,7 @@ export const PAINTERS: Record<string, () => TileArt> = {
   grass_top: grassTopLum,
   grass_side: grassSideLum,
   sand,
+  clay,
   planks,
   log_side: logSide,
   log_top: logTop,
@@ -1494,6 +1736,58 @@ export const PAINTERS: Record<string, () => TileArt> = {
   sulfur_ore: sulfurOre, redstone_ore: redstoneOre, lapis_ore: lapisOre,
   diamond_ore: diamondOre, emerald_ore: emeraldOre,
   torch,
+  plant_berry_lingonberry: () => berryPlant(null),
+  plant_berry_lingonberry_ripe: () => berryPlant([178, 34, 48]),
+  plant_berry_strawberry: () => berryPlant(null),
+  // The three edible shrubs use deliberately distinct, saturated berry hues.
+  plant_berry_strawberry_ripe: () => berryPlant([66, 111, 234]),
+  plant_berry_seabuckthorn: () => berryPlant(null),
+  plant_berry_seabuckthorn_ripe: () => berryPlant([245, 157, 38]),
+  plant_tall_grass: grassPlant,
+  plant_flower_poppy: () => flowerPlant([204, 47, 46], [246, 204, 68]),
+  plant_flower_dandelion: () => flowerPlant([242, 204, 62], [180, 132, 34]),
+  plant_flower_cornflower: () => flowerPlant([53, 105, 206], [255, 218, 79], 'cluster'),
+  plant_flower_chamomile: () => flowerPlant([244, 238, 210], [239, 190, 58], 'daisy'),
+  plant_mushroom_red: () => mushroomPlant([183, 55, 48], false),
+  plant_mushroom_brown: () => mushroomPlant([137, 91, 52], true),
+  plant_reed: reedPlant,
+  workbench_top: workbenchTop,
+  workbench_side: workbenchSide,
+  furnace: furnaceTile,
+  // Phase 5.3 append-only biome art.
+  bark_spruce: () => barkBiome([75,62,45],[156,127,82],0x5A01),
+  leaves_spruce: () => leavesPattern('leaves_spruce',0x5A02),
+  bark_cedar: () => barkBiome([48,43,39],[128,99,70],0xCE01),
+  leaves_cedar: () => leavesPattern('leaves_cedar',0xCE02),
+  bark_fir: () => barkBiome([69,64,57],[145,125,96],0xF101),
+  leaves_fir: () => leavesPattern('leaves_fir',0xF102),
+  bark_larch: () => barkBiome([137,104,68],[218,177,115],0x1A01),
+  leaves_larch: () => leavesPattern('leaves_larch',0x1A02),
+  leaves_pine_snow: () => snowyLeaf('leaves_pine',0x5F01),
+  leaves_pine_snow_top: () => snowyLeaf('leaves_pine',0x5F02,true),
+  leaves_spruce_snow: () => snowyLeaf('leaves_spruce',0x5F03),
+  leaves_spruce_snow_top: () => snowyLeaf('leaves_spruce',0x5F04,true),
+  leaves_cedar_snow: () => snowyLeaf('leaves_cedar',0x5F05),
+  leaves_cedar_snow_top: () => snowyLeaf('leaves_cedar',0x5F06,true),
+  leaves_fir_snow: () => snowyLeaf('leaves_fir',0x5F07),
+  leaves_fir_snow_top: () => snowyLeaf('leaves_fir',0x5F08,true),
+  leaves_larch_snow: () => snowyLeaf('leaves_larch',0x5F09),
+  leaves_larch_snow_top: () => snowyLeaf('leaves_larch',0x5F0A,true),
+  bark_baobab: () => barkBiome([155,127,83],[216,188,129],0xBA01),
+  leaves_baobab: () => leavesPattern('leaves_baobab',0xBA02),
+  bark_saxaul: () => barkBiome([82,75,55],[154,130,84],0x5A03),
+  bark_palm: () => barkBiome([139,101,52],[213,171,98],0x9A01),
+  palm_fronds: () => cutoutTwig('palm'),
+  yucca: () => cutoutTwig('yucca'),
+  snow: snowTile,
+  snow_grass_side: snowGrassSide,
+  ice: iceTile,
+  sandstone: sandstoneTile,
+  cactus_top: () => cactusTile(true),
+  cactus_side: () => cactusTile(false),
+  dry_grass: () => cutoutTwig('dry'),
+  dead_bush: () => cutoutTwig('dead'),
+  lichen: () => cutoutTwig('lichen'),
 };
 
 /** Сила рельефа для normal-map, по материалу. Трава почти плоская (мягкость), камень рельефный. */

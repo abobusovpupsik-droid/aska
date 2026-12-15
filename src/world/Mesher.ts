@@ -8,7 +8,9 @@ import {
   tileForFace,
   windWeight,
   isTintable,
+  isCrossedPlant,
 } from './BlockRegistry';
+import { blockIdOf, isBerryReady } from './BlockState';
 import type { TileName } from './atlasLayout';
 import type { VolumeLike } from './volume';
 import { volIndex, worldX, worldZ, worldY } from './volume';
@@ -221,7 +223,7 @@ export type AtlasUvFn = (name: TileName) => { u0: number; v0: number; u1: number
 /** Окклюзия ячейки паддинга (непрозрачный блок = 1) */
 function occluded(v: VolumeLike, px: number, gy: number, pz: number): number {
   if (px < 0 || px >= v.P || gy < 0 || gy >= v.H || pz < 0 || pz >= v.P) return 0;
-  return isOpaque(v.voxels[volIndex(v, px, gy, pz)]) ? 1 : 0;
+  return isOpaque(blockIdOf(v.voxels[volIndex(v, px, gy, pz)])) ? 1 : 0;
 }
 
 function skyCell(v: VolumeLike, px: number, gy: number, pz: number): number {
@@ -264,7 +266,8 @@ export function buildSliceArrays(
       const pz = z + 1;
       for (let x = 0; x < CHUNK_SIZE; x++) {
         const px = x + 1;
-        const id = volume.voxels[volIndex(volume, px, gy, pz)];
+        const raw = volume.voxels[volIndex(volume, px, gy, pz)];
+        const id = blockIdOf(raw);
         if (id === BlockId.Air || id === BlockId.Water) continue; // вода — отдельным проходом (buildFluidArrays)
         if (isCutout(id)) continue; // листва — отдельным проходом (buildLeavesArrays)
 
@@ -283,7 +286,7 @@ export function buildSliceArrays(
           if (occluded(volume, qx, qy, qz) === 1) continue;
 
           const roleY = dir[1] as -1 | 0 | 1;
-          const tile = tileForFace(id, roleY === 0 ? null : roleY);
+          const tile = tileForFace(id, roleY === 0 ? null : roleY, isBerryReady(raw));
           const rect = atlasUv(tile);
 
           // Два варьирующихся оси грани и знаки у каждого угла
@@ -414,7 +417,8 @@ export function buildLeavesArrays(
       const pz = z + 1;
       for (let x = 0; x < CHUNK_SIZE; x++) {
         const px = x + 1;
-        const id = volume.voxels[volIndex(volume, px, gy, pz)];
+        const raw = volume.voxels[volIndex(volume, px, gy, pz)];
+        const id = blockIdOf(raw);
         if (!isCutout(id)) continue;
 
         const wx = worldX(volume, px);
@@ -423,6 +427,37 @@ export function buildLeavesArrays(
         const wn = leafNormalAt(wx, wy, wz, crowns);
         const wWeight = windWeight(id);
 
+        // Targetable resource plants use the classic two diagonal crossed quads.
+        // This is deliberately separate from decorative FloraLayer instancing.
+        if (isCrossedPlant(id)) {
+          const tile = tileForFace(id, null, isBerryReady(raw));
+          const rect = atlasUv(tile);
+          const s = 0.16;
+          const quads: Array<{ points: [number, number, number][]; normal: [number, number, number] }> = [
+            { points: [[wx + s, wy, wz + s], [wx + s, wy + 1, wz + s], [wx + 1 - s, wy, wz + 1 - s], [wx + 1 - s, wy + 1, wz + 1 - s]], normal: [-Math.SQRT1_2, 0, Math.SQRT1_2] },
+            { points: [[wx + 1 - s, wy, wz + s], [wx + 1 - s, wy + 1, wz + s], [wx + s, wy, wz + 1 - s], [wx + s, wy + 1, wz + 1 - s]], normal: [Math.SQRT1_2, 0, Math.SQRT1_2] },
+          ];
+          const sky = skyCell(volume, px, gy, pz) / 15;
+          const block = blockCell(volume, px, gy, pz) / 15;
+          for (const quad of quads) {
+            const base = positions.length / 3;
+            for (let i = 0; i < 4; i++) {
+              const [u, v] = [[0, 1], [0, 0], [1, 1], [1, 0]][i];
+              positions.push(...quad.points[i]);
+              normals.push(...quad.normal);
+              colors.push(1, 1, 1);
+              uvs.push(rect.u0 + (rect.u1 - rect.u0) * u, rect.v0 + (rect.v1 - rect.v0) * v);
+              light.push(sky, block);
+              wind.push(0);
+              leafNormal.push(0, 1, 0);
+              flutter.push(0);
+              tintable.push(isTintable(id) ? 1 : 0);
+            }
+            indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+          }
+          continue;
+        }
+
         for (const face of FACES) {
           const dir = face.dir;
           const qx = px + dir[0];
@@ -430,15 +465,16 @@ export function buildLeavesArrays(
           const qz = pz + dir[2];
 
           // Сосед-листва НЕ скрывает грань — крона остаётся объёмной.
-          const nId =
+          const nRaw =
             qx < 0 || qx >= P || qy < 0 || qy >= volume.H || qz < 0 || qz >= P
               ? BlockId.Air
               : volume.voxels[volIndex(volume, qx, qy, qz)];
+          const nId = blockIdOf(nRaw);
           if (nId === id) continue;       // та же листва — внутренняя грань не нужна
           if (isOpaque(nId)) continue;    // за непрозрачным блоком не видно
 
           const roleY = dir[1] as -1 | 0 | 1;
-          const tile = tileForFace(id, roleY === 0 ? null : roleY);
+          const tile = tileForFace(id, roleY === 0 ? null : roleY, isBerryReady(raw));
           const rect = atlasUv(tile);
 
           const nAxis = dir[0] !== 0 ? 0 : dir[1] !== 0 ? 1 : 2;
@@ -597,7 +633,7 @@ export function addLeafPlates(
 
   const openAt = (px: number, gy: number, pz: number): boolean => {
     if (px < 0 || px >= P || gy < 0 || gy >= volume.H || pz < 0 || pz >= P) return true;
-    const n = volume.voxels[volIndex(volume, px, gy, pz)];
+    const n = blockIdOf(volume.voxels[volIndex(volume, px, gy, pz)]);
     return n === BlockId.Air;
   };
 
@@ -607,8 +643,9 @@ export function addLeafPlates(
       const pz = z + 1;
       for (let x = 0; x < CHUNK_SIZE; x++) {
         const px = x + 1;
-        const id = volume.voxels[volIndex(volume, px, gy, pz)];
-        if (!isCutout(id)) continue;
+        const raw = volume.voxels[volIndex(volume, px, gy, pz)];
+        const id = blockIdOf(raw);
+        if (!isCutout(id) || isCrossedPlant(id)) continue;
 
         const exposed =
           openAt(px + 1, gy, pz) || openAt(px - 1, gy, pz) ||
@@ -755,7 +792,8 @@ export function buildFluidArrays(
       const pz = z + 1;
       for (let x = 0; x < CHUNK_SIZE; x++) {
         const px = x + 1;
-        const id = volume.voxels[volIndex(volume, px, gy, pz)];
+        const raw = volume.voxels[volIndex(volume, px, gy, pz)];
+        const id = blockIdOf(raw);
         if (id !== BlockId.Water) continue;
 
         const wx = worldX(volume, px);
@@ -768,10 +806,11 @@ export function buildFluidArrays(
           const qy = gy + dir[1];
           const qz = pz + dir[2];
           // Соседняя вода скрывает грань; непрозрачный сосед тоже скрывает (её не видно)
-          const nId =
+          const nRaw =
             qx < 0 || qx >= P || qy < 0 || qy >= volume.H || qz < 0 || qz >= P
               ? BlockId.Air
               : volume.voxels[volIndex(volume, qx, qy, qz)];
+          const nId = blockIdOf(nRaw);
           if (nId === BlockId.Water) continue;
           if (isOpaque(nId)) continue;
 

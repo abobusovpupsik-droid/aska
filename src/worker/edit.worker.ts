@@ -4,6 +4,7 @@ import { buildSliceArrays, buildFluidArrays, buildLeavesArrays, type ChunkArrays
 import { forEachTree } from '../world/trees';
 import { tileUv } from '../world/atlasLayout';
 import { BlockId } from '../world/BlockRegistry';
+import { blockIdOf } from '../world/BlockState';
 import { CHUNK_HEIGHT } from '../utils/constants';
 
 /**
@@ -140,7 +141,7 @@ function handleEdit(req: EditRequest): void {
       // Высота грунта: ищем сверху вниз по объёму (в воркере нет генератора)
       for (let gy = volume.H - 1; gy >= 0; gy--) {
         const v = volume.voxels[gy * volume.P * volume.P + (z - volume.originZ + 1) * volume.P + (x - volume.originX + 1)];
-        if (v !== 0) return gy - 1;
+        if (blockIdOf(v) !== BlockId.Air) return gy - 1;
       }
       return 0;
     },

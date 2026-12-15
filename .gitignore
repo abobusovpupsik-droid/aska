@@ -49,6 +49,7 @@ scripts/gen-atlas-preview.mjs
 # Old hand-generated shots and videos were purged; keep the current phase evidence.
 docs/qa/*
 !docs/qa/phase-5-2/
+!docs/qa/phase-5-3/
 
 # Root-level captures / one-off recording output (not game assets)
 /*.png

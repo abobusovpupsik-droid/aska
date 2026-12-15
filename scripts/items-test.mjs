@@ -114,8 +114,8 @@ const pickups = await page.evaluate((TOTAL) => {
   let spawned = 0;
   while (spawned < TOTAL) {
     const n = Math.min(TOTAL - spawned, 1 + Math.floor(Math.random() * 8));
-    // чередуем камень/землю/уголь/железо/булыжник — разные тайлы, разные стаки
-    const id = [3, 2, 30, 31, 8][spawned % 5];
+    // Чередуем старые блоки и новые материалы Ф5.2: пуля, мясо, порох, кожа, медный слиток.
+    const id = [3, 2, 30, 31, 8, 321, 317, 320, 316, 310][spawned % 10];
     drops.spawn(id, cam.x + (Math.random() - 0.5) * 0.6, cam.y + 0.4, cam.z + (Math.random() - 0.5) * 0.6, n);
     spawned += n;
     g.debugAdvanceDrops(20); // ~0.33 с физики: магнит + подбор
@@ -125,7 +125,7 @@ const pickups = await page.evaluate((TOTAL) => {
     spawnedTotal: drops.spawned,
     pickedTotal: drops.picked,
     live: drops.liveCount,
-    inventoryTotal: [2, 3, 8, 30, 31].reduce((n, id) => n + inv.inventory.totalCount(id), 0),
+    inventoryTotal: [2, 3, 8, 30, 31, 321, 317, 320, 316, 310].reduce((n, id) => n + inv.inventory.totalCount(id), 0),
     validate: inv.inventory.validate(),
   };
 }, 500);
@@ -167,7 +167,12 @@ const physics = await page.evaluate(() => {
   const cam = g.camera.position;
   g.drops.clear();
   const x = cam.x + 6, z = cam.z;
-  g.drops.spawn(3, x, cam.y + 6, z, 1);
+  // Spawn above terrain at this column rather than assuming camera height maps to ground.
+  const gx = Math.floor(x), gz = Math.floor(z);
+  const ground = Math.floor(g.terrain.groundHeightAt(gx, gz));
+  // Deterministic collision fixture: don't rely on a generated column that may be water/air.
+  g.world.setBlockWorld(gx, ground, gz, 8);
+  g.drops.spawn(3, x, ground + 8, z, 1);
   const s0 = g.drops.snapshot();
   g.debugAdvanceDrops(180); // 3 с при 60 Гц
   const s1 = g.drops.snapshot();

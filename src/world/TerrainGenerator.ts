@@ -1,5 +1,7 @@
 import { Simplex, hash2D } from './noise';
 import { BlockId } from './BlockRegistry';
+import { encodeBlockState, STATE_BERRY_READY } from './BlockState';
+import { biomeAt, type BiomeSample } from './biomes';
 import { ORE_DEFINITIONS, oreHash } from './oreDefinitions';
 import { stampTrees } from './trees';
 import { CHUNK_SIZE, WORLD_HEIGHT } from '../utils/constants';
@@ -58,6 +60,7 @@ export class TerrainGenerator {
   private simplex: Simplex;
   /** Кэш колонковых (2D) величин: ключ `${wx},${wz}` */
   private cache = new Map<string, number>();
+  private biomeSampleCache = new Map<string, BiomeSample>();
   private oreCellCache = new Map<string, { ore: (typeof ORE_DEFINITIONS)[number] | null; points: Set<string> }>();
   private static readonly CACHE_LIMIT = 400_000;
 
@@ -76,13 +79,36 @@ export class TerrainGenerator {
     return value;
   }
 
+  private biomeSampleAt(wx: number, wz: number, height: number): BiomeSample {
+    const key = `${wx},${wz},${Math.floor(height)}`;
+    const hit = this.biomeSampleCache.get(key);
+    if (hit) return hit;
+    const sample = biomeAt(wx, wz, this.seed, height, SEA_LEVEL);
+    if (this.biomeSampleCache.size >= 100_000) this.biomeSampleCache.clear();
+    this.biomeSampleCache.set(key, sample);
+    return sample;
+  }
+
   /** Базовый рельеф (шумовая добавка над BASE_HEIGHT), непрерывный. Кэшируется */
   private baseHeightFloat(wx: number, wz: number): number {
     return this.cached('h', wx, wz, () => {
       const continent = this.simplex.fbm2D(wx * 0.006, wz * 0.006, 2);
       const hills = this.simplex.fbm2D(wx * 0.02, wz * 0.02, 3);
       const detail = this.simplex.noise2D(wx * 0.06, wz * 0.06);
-      return BASE_HEIGHT + continent * AMP + hills * DETAIL_AMP + detail * 2;
+      const base = BASE_HEIGHT + continent * AMP + hills * DETAIL_AMP + detail * 2;
+      const sample = biomeAt(wx, wz, this.seed, base, SEA_LEVEL);
+
+      // Abs-value noise makes broad dune ridges; the desert weight softly fades
+      // them at climate boundaries, without a costly secondary domain warp.
+      const duneRidge = 1 - Math.abs(this.simplex.noise2D(wx * 0.017, wz * 0.017));
+      const duneRelief = (duneRidge * duneRidge * 7.0 - 1.6) * sample.weights.desert;
+
+      // Reuse the mountain mask already computed by biomeAt. Ridged simplex
+      // detail adds steep faces and narrow peaks without multiplying climate
+      // noise evaluations per terrain column.
+      const ridge = 1 - Math.abs(this.simplex.noise2D(wx * 0.025, wz * 0.025));
+      const mountainRelief = sample.mountain * (3.0 + ridge * 35.0 + this.simplex.noise2D(wx * 0.055, wz * 0.055) * 2.5);
+      return base + duneRelief + mountainRelief;
     });
   }
 
@@ -227,19 +253,44 @@ export class TerrainGenerator {
     const g = this.groundHeightFloat(wx, wz);
     const h = Math.floor(g);
     if (wy > h) {
-      // Воздух → может быть водой (океан/озеро/река)
       const waterTop = this.waterLevelAt(wx, wz);
-      return wy <= waterTop ? BlockId.Water : BlockId.Air;
+      if (wy <= waterTop) {
+        if (wy === waterTop) {
+          const sample = this.biomeSampleAt(wx, wz, h);
+          if (sample.snowline > 0.52 && sample.weights.desert < 0.45) return BlockId.Ice;
+        }
+        return BlockId.Water;
+      }
+      return BlockId.Air;
     }
     if (this.caveAt(wx, wy, wz) && wy < h - 3) return BlockId.Air;
 
+    const depth = h - wy;
     const atBeach = h <= SEA_LEVEL + 2;
-    const inRiver = this.riverFactor(wx, wz) > 0 && wy >= h - 1; // песчаная отмостка русла
-    if (wy === h) return atBeach || inRiver ? BlockId.Sand : BlockId.Grass;
-    if (wy >= h - 2) return atBeach || inRiver ? BlockId.Sand : BlockId.Dirt;
-    // Руда (Ф5-1): только в каменной толще, детерминированно, кластерами.
+    const inRiver = depth <= 1 && this.riverFactor(wx, wz) > 0;
+
+    // Biome fields are needed only near the surface. Keeping this lazy avoids
+    // repeated cache-key construction/lookups for the bulk stone/air volume.
+    if (depth === 0) {
+      const sample = this.biomeSampleAt(wx, wz, h);
+      const highMountainRock = sample.mountain > 0.20 && h >= 34;
+      if (sample.snowline > 0.52 && sample.weights.desert < 0.45) return highMountainRock ? BlockId.Snow : BlockId.SnowGrass;
+      if (highMountainRock) return BlockId.Stone;
+      if (sample.weights.desert > 0.52) return BlockId.Sand;
+      if (inRiver || atBeach) return BlockId.Gravel;
+      return BlockId.Grass;
+    }
+    if (depth <= 2) {
+      if (this.biomeSampleAt(wx, wz, h).weights.desert > 0.52) return BlockId.Sand;
+      if (inRiver || atBeach) return BlockId.Gravel;
+      return BlockId.Dirt;
+    }
+
+    // Preserve the existing ore resolver at its original eligible depths; desert
+    // sandstone is only a host-surface layer and never shadows a valid ore cell.
     const ore = this.oreAt(wx, wy, wz);
     if (ore !== BlockId.Air) return ore;
+    if (depth <= 7 && this.biomeSampleAt(wx, wz, h).weights.desert > 0.52) return BlockId.Sandstone;
     return BlockId.Stone;
   }
 
@@ -337,6 +388,110 @@ export class TerrainGenerator {
     return path;
   }
 
+  /** Deterministic resource plant candidate for one global 6×6 cell. */
+  private resourcePlantAt(wx: number, wz: number): number {
+    const cellX = Math.floor(wx / 6);
+    const cellZ = Math.floor(wz / 6);
+    const px = cellX * 6 + Math.floor(hash2D(cellX, cellZ, this.seed ^ 0x51a7) * 6);
+    const pz = cellZ * 6 + Math.floor(hash2D(cellX, cellZ, this.seed ^ 0x2e19) * 6);
+    if (wx !== px || wz !== pz) return BlockId.Air;
+
+    const ground = this.groundHeightAt(wx, wz);
+    if (ground <= SEA_LEVEL + 1 || ground >= WORLD_HEIGHT - 2) return BlockId.Air;
+    const surface = this.baseBlockAt(wx, ground, wz);
+    if (surface !== BlockId.Grass && surface !== BlockId.Sand && surface !== BlockId.Dirt && surface !== BlockId.SnowGrass && surface !== BlockId.Stone) return BlockId.Air;
+    const biome = biomeAt(wx, wz, this.seed, ground, SEA_LEVEL).primary;
+    const chance = hash2D(cellX, cellZ, this.seed ^ 0x7b31);
+    const kind = hash2D(wx, wz, this.seed ^ 0x3a9d);
+    const sample = biomeAt(wx, wz, this.seed, ground, SEA_LEVEL);
+
+    // Reeds use their own wet-edge gate; no resource plant is placed in water.
+    let nextToWater = false;
+    if (surface === BlockId.Sand || surface === BlockId.Dirt || surface === BlockId.Grass) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const level = this.waterLevelAt(wx + dx, wz + dz);
+        if (level >= ground && this.baseBlockAt(wx + dx, level, wz + dz) === BlockId.Water) { nextToWater = true; break; }
+      }
+    }
+    if (nextToWater && kind < 0.32) return BlockId.Reed;
+
+    // Desert flora remains sparse and is tied to sand; cacti are placed by the
+    // same deterministic candidate grid and expanded upward by the stamping pass.
+    if (biome === 'desert') {
+      if (surface !== BlockId.Sand || chance > 0.20) return BlockId.Air;
+      if (kind < 0.10) {
+        const neighbors = [[1,0],[-1,0],[0,1],[0,-1]] as const;
+        if (neighbors.some(([dx,dz]) => this.baseBlockAt(wx+dx, ground+1, wz+dz) !== BlockId.Air)) return BlockId.Air;
+        return BlockId.Cactus;
+      }
+      if (kind < 0.16) return BlockId.Yucca;
+      return kind < 0.43 ? BlockId.DeadBush : BlockId.DryGrass;
+    }
+
+    if (surface !== BlockId.Grass && surface !== BlockId.Dirt && surface !== BlockId.SnowGrass && surface !== BlockId.Stone) return BlockId.Air;
+    if (sample.mountain > 0.42) {
+      if (surface === BlockId.Stone) return ground >= 40 && kind < 0.60 ? BlockId.Lichen : BlockId.Air;
+      if (ground >= 40 && kind < 0.22) return BlockId.Lichen;
+      if (chance > 0.10) return BlockId.Air;
+      return kind < 0.25 ? BlockId.MushroomBrown : BlockId.TallGrass;
+    }
+    if (biome === 'snowy') {
+      if (chance > 0.16) return BlockId.Air;
+      if (kind < 0.38) return BlockId.BerryLingonberry;
+      if (kind < 0.68) return kind < 0.53 ? BlockId.MushroomBrown : BlockId.MushroomRed;
+      return BlockId.TallGrass;
+    }
+    if (biome !== 'temperate' && biome !== 'taiga') return BlockId.Air;
+    if (chance > (biome === 'taiga' ? 0.42 : 0.72)) return BlockId.Air;
+
+    let id: number = BlockId.TallGrass;
+    if (biome === 'taiga') {
+      if (kind < 0.34) id = BlockId.BerryLingonberry;
+      else if (kind < 0.62) id = kind < 0.48 ? BlockId.MushroomBrown : BlockId.MushroomRed;
+      else if (kind < 0.70) id = BlockId.FlowerPoppy;
+      else if (kind < 0.76) id = BlockId.FlowerChamomile;
+    } else {
+      if (kind < 0.12) id = BlockId.BerryStrawberry;
+      else if (kind < 0.29) id = BlockId.BerrySeaBuckthorn;
+      else if (kind < 0.36) id = kind < 0.325 ? BlockId.MushroomBrown : BlockId.MushroomRed;
+      else if (kind < 0.51) id = BlockId.FlowerPoppy;
+      else if (kind < 0.66) id = BlockId.FlowerDandelion;
+      else if (kind < 0.81) id = BlockId.FlowerChamomile;
+      else if (kind < 0.92) id = BlockId.FlowerCornflower;
+    }
+
+    if (id === BlockId.BerryLingonberry || id === BlockId.BerryStrawberry || id === BlockId.BerrySeaBuckthorn) {
+      const ready = hash2D(wx, wz, this.seed ^ 0x411f) < 0.72;
+      return ready ? encodeBlockState(id, STATE_BERRY_READY) : id;
+    }
+    return id;
+  }
+
+  private stampResourcePlants(cx: number, cy: number, cz: number, out: Uint8Array): void {
+    const size = CHUNK_SIZE;
+    const ox = cx * size, oy = cy * size, oz = cz * size;
+    const minCellX = Math.floor(ox / 6), maxCellX = Math.floor((ox + size - 1) / 6);
+    const minCellZ = Math.floor(oz / 6), maxCellZ = Math.floor((oz + size - 1) / 6);
+    for (let cellX = minCellX; cellX <= maxCellX; cellX++) {
+      for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ++) {
+        const wx = cellX * 6 + Math.floor(hash2D(cellX, cellZ, this.seed ^ 0x51a7) * 6);
+        const wz = cellZ * 6 + Math.floor(hash2D(cellX, cellZ, this.seed ^ 0x2e19) * 6);
+        if (wx < ox || wx >= ox + size || wz < oz || wz >= oz + size) continue;
+        const raw = this.resourcePlantAt(wx, wz);
+        if (raw === BlockId.Air) continue;
+        const wy = this.groundHeightAt(wx, wz) + 1;
+        const height = raw === BlockId.Cactus ? 1 + Math.floor(hash2D(wx, wz, this.seed ^ 0xCA71) * 3) : 1;
+        for (let dy = 0; dy < height; dy++) {
+          const ly = wy + dy - oy;
+          if (ly < 0 || ly >= size) continue;
+          const idx = wx - ox + size * (wz - oz) + size * size * ly;
+          if (out[idx] === BlockId.Air) out[idx] = raw;
+          else break;
+        }
+      }
+    }
+  }
+
   /** Является ли колонка стволом дерева (детерминированно по хешу) */
   /**
    * Блок рельефа БЕЗ деревьев и без растительности.
@@ -374,10 +529,13 @@ export class TerrainGenerator {
         if (bx === wx && by === wy && bz === wz) result = id;
       },
     );
-    return result === BlockId.Air ? base : result;
+    if (result !== BlockId.Air) return result;
+    const ground = this.groundHeightAt(wx, wz);
+    if (wy === ground + 1) return this.resourcePlantAt(wx, wz);
+    return base;
   }
 
-  /** Заполняет воксельный массив чанка (локальные 0..SIZE-1): рельеф + деревья. */
+  /** Заполняет воксельный массив чанка (локальные 0..SIZE-1): рельеф + деревья + ресурсные растения. */
   fillChunk(
     cx: number,
     cy: number,
@@ -417,6 +575,9 @@ export class TerrainGenerator {
         if (out[idx] === BlockId.Air) out[idx] = id;
       },
     );
+    // 3) Targetable resource plants: deterministic world-coordinate candidates,
+    // stamped only into air after trees so trunks/crowns keep precedence.
+    this.stampResourcePlants(cx, cy, cz, out);
     return out;
   }
 }

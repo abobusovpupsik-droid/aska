@@ -20,6 +20,10 @@
  * сохранение хуже, чем честно сказать игроку, что файл правили.
  */
 
+import { blockIdOf, isBerryReady, validateBlockState } from '../world/BlockState';
+import { BlockId, isBerryBushId } from '../world/BlockRegistry';
+import { validFurnaceState, type FurnaceSaveEntry } from './Furnace';
+
 export interface SaveData {
   /** Версия формата: старые коды не ломаются при развитии */
   v: number;
@@ -37,6 +41,10 @@ export interface SaveData {
   player: { x: number; y: number; z: number; yaw: number; pitch: number };
   /** Правки мира: [x, y, z, id] — компактно, чтобы код не распухал */
   edits: Array<[number, number, number, number]>;
+  /** Sparse harvested-berry timers: [x,y,z,blockId,readyAt,duration], game-time seconds. */
+  berryCooldowns?: Array<[number, number, number, number, number, number]>;
+  /** Sparse persistent furnace block entities: world coords + machine slots/timers. */
+  furnaces?: FurnaceSaveEntry[];
   /** Наигранное время в секундах */
   playedSec: number;
   /** Рекорд: сколько блоков сломано (для статистики мира) */
@@ -47,6 +55,51 @@ const FORMAT_VERSION = 1;
 const GAME_VERSION = '0.0.1';
 /** Соль формата. Меняется вместе с версией — тогда старые коды отвергаются. */
 const SIGN_SALT = 'ASKA-ash&spark/save/v1/9f2c7a41';
+
+function validFurnaces(entries: SaveData['furnaces'], edits: SaveData['edits']): boolean {
+  if (entries === undefined) return true;
+  if (!Array.isArray(entries)) return false;
+  const seen = new Set<string>();
+  const editByPosition = new Map<string, number>();
+  for (const edit of edits ?? []) if (Array.isArray(edit) && edit.length === 4) editByPosition.set(`${edit[0]},${edit[1]},${edit[2]}`, edit[3]);
+  for (const entry of entries) {
+    if (!Array.isArray(entry) || entry.length !== 4) return false;
+    const [x, y, z, state] = entry;
+    if (![x, y, z].every(Number.isInteger) || !validFurnaceState(state)) return false;
+    const key = `${x},${y},${z}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const editedRaw = editByPosition.get(key);
+    if (editedRaw !== undefined && blockIdOf(editedRaw) !== BlockId.Furnace) return false;
+  }
+  return true;
+}
+
+function validBerryCooldowns(
+  cooldowns: SaveData['berryCooldowns'],
+  edits: SaveData['edits'],
+): boolean {
+  if (cooldowns === undefined) return true;
+  if (!Array.isArray(cooldowns)) return false;
+  const editByPosition = new Map<string, number>();
+  for (const edit of edits ?? []) {
+    if (Array.isArray(edit) && edit.length === 4) editByPosition.set(`${edit[0]},${edit[1]},${edit[2]}`, edit[3]);
+  }
+  const seen = new Set<string>();
+  for (const entry of cooldowns) {
+    if (!Array.isArray(entry) || entry.length !== 6) return false;
+    const [x, y, z, blockId, readyAt, duration] = entry;
+    if (![x, y, z, blockId, readyAt, duration].every(Number.isFinite)) return false;
+    if (![x, y, z, blockId, duration].every(Number.isInteger) || readyAt < 0 || duration < 60 || duration > 120) return false;
+    if (!isBerryBushId(blockId)) return false;
+    const key = `${x},${y},${z}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const raw = editByPosition.get(key);
+    if (raw === undefined || blockIdOf(raw) !== blockId || isBerryReady(raw)) return false;
+  }
+  return true;
+}
 
 /** SHA-256 для массива байт (реализация без зависимостей) */
 export async function sha256(data: Uint8Array): Promise<Uint8Array> {
@@ -164,6 +217,17 @@ function fromB64url(s: string): Uint8Array {
  * Префикс ASKA1 — версия формата, видна глазом и проверяется первой.
  */
 export async function encodeSave(data: SaveData): Promise<string> {
+  for (const edit of data.edits ?? []) {
+    if (!Array.isArray(edit) || edit.length !== 4 || !validateBlockState(edit[3]).valid) {
+      throw new RangeError(`Cannot save invalid raw BlockState byte: ${String(edit?.[3])}`);
+    }
+  }
+  if (!validBerryCooldowns(data.berryCooldowns, data.edits)) {
+    throw new RangeError('Cannot save invalid or orphaned berry cooldown entries');
+  }
+  if (!validFurnaces(data.furnaces, data.edits)) {
+    throw new RangeError('Cannot save invalid furnace block-entity entries');
+  }
   const json = JSON.stringify({ ...data, v: FORMAT_VERSION, game: GAME_VERSION });
   const payload = toBytes(json);
   const sign = await hmac(toBytes(SIGN_SALT), payload);
@@ -213,6 +277,17 @@ export async function decodeSave(code: string): Promise<DecodeResult> {
     const data = JSON.parse(new TextDecoder().decode(payload)) as SaveData;
     if (data.v !== FORMAT_VERSION) {
       return { ok: false, error: `Формат сохранения v${data.v} не поддерживается.` };
+    }
+    if (!Array.isArray(data.edits) || data.edits.some((edit) =>
+      !Array.isArray(edit) || edit.length !== 4 || !validateBlockState(edit[3]).valid
+    )) {
+      return { ok: false, error: 'Сохранение содержит недопустимый BlockState.' };
+    }
+    if (!validBerryCooldowns(data.berryCooldowns, data.edits)) {
+      return { ok: false, error: 'Сохранение содержит некорректный таймер ягодного куста.' };
+    }
+    if (!validFurnaces(data.furnaces, data.edits)) {
+      return { ok: false, error: 'Сохранение содержит некорректное состояние печи.' };
     }
     return { ok: true, data };
   } catch {

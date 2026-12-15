@@ -1,5 +1,6 @@
 import { CHUNK_SIZE, CHUNK_HEIGHT } from '../utils/constants';
 import { BlockId } from './BlockRegistry';
+import { normalizeBlockState } from './BlockState';
 
 /**
  * Класс Chunk (Фаза 2, утверждено):
@@ -71,15 +72,15 @@ export class Chunk {
     );
   }
 
-  /** Локальный доступ. Вне границ — воздух (0), чтобы мешер рисовал грани на стыках. */
+  /** Локальный доступ к raw BlockState. Вне границ — воздух. Consumers must call blockIdOf(). */
   getBlock(x: number, y: number, z: number): number {
     if (!Chunk.inBounds(x, y, z)) return BlockId.Air;
-    return this.voxels[Chunk.index(x, y, z)];
+    return normalizeBlockState(this.voxels[Chunk.index(x, y, z)]);
   }
 
   setBlock(x: number, y: number, z: number, id: number): void {
     if (!Chunk.inBounds(x, y, z)) return;
-    this.voxels[Chunk.index(x, y, z)] = id;
+    this.voxels[Chunk.index(x, y, z)] = normalizeBlockState(id);
   }
 
   /** Ключ для Map в World: "cx,cy,cz" */

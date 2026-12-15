@@ -47,6 +47,49 @@ export const BlockId = {
   LapisOre: 39,
   DiamondOre: 40,
   EmeraldOre: 41,
+  BerryLingonberry: 42,
+  BerryStrawberry: 43,
+  BerrySeaBuckthorn: 44,
+  TallGrass: 45,
+  FlowerPoppy: 46,
+  FlowerDandelion: 47,
+  FlowerCornflower: 48,
+  FlowerChamomile: 49,
+  MushroomRed: 50,
+  MushroomBrown: 51,
+  Reed: 52,
+  Clay: 53,
+  // Подшаг 5: append-only station blocks; both remain below BlockState bit 7.
+  Workbench: 54,
+  Furnace: 55,
+  // Phase 5.3 append-only IDs (56–82); BlockState reserves bit 7.
+  LogSpruce: 56,
+  LeavesSpruce: 57,
+  LogCedar: 58,
+  LeavesCedar: 59,
+  LogFir: 60,
+  LeavesFir: 61,
+  LogLarch: 62,
+  LeavesLarch: 63,
+  LeavesPineSnow: 64,
+  LeavesSpruceSnow: 65,
+  LeavesCedarSnow: 66,
+  LeavesFirSnow: 67,
+  LeavesLarchSnow: 68,
+  LogBaobab: 69,
+  LeavesBaobab: 70,
+  LogSaxaul: 71,
+  LogPalm: 72,
+  LeavesPalm: 73,
+  Yucca: 74,
+  Snow: 75,
+  SnowGrass: 76,
+  Ice: 77,
+  Sandstone: 78,
+  Cactus: 79,
+  DryGrass: 80,
+  DeadBush: 81,
+  Lichen: 82,
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -68,6 +111,10 @@ interface BlockDef {
   tintable?: boolean;
   /** Свой GLSL-вес ветра: 1 — листва (качается), 0 — не качается */
   wind?: number;
+  /** Resource plants use two crossed, alpha-tested quads instead of cube faces. */
+  crossed?: boolean;
+  /** Berry shrubs select this tile set when STATE_BERRY_READY is set. */
+  ripeTiles?: { top: TileName; side: TileName; bottom: TileName };
 }
 
 const T = (top: TileName, side: TileName, bottom?: TileName) => ({
@@ -82,6 +129,36 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.Dirt]: { name: 'Dirt', ruName: 'Земля', tiles: T('dirt', 'dirt'), opaque: true, light: 0 },
   [BlockId.Stone]: { name: 'Stone', ruName: 'Камень', tiles: T('stone', 'stone'), opaque: true, light: 0 },
   [BlockId.Sand]: { name: 'Sand', ruName: 'Песок', tiles: T('sand', 'sand'), opaque: true, light: 0 },
+  [BlockId.Clay]: { name: 'Clay', ruName: 'Глина', tiles: T('clay', 'clay'), opaque: true, light: 0 },
+  [BlockId.Workbench]: { name: 'Workbench', ruName: 'Верстак', tiles: { top: 'workbench_top', side: 'workbench_side', bottom: 'workbench_top' }, opaque: true, light: 0 },
+  [BlockId.Furnace]: { name: 'Furnace', ruName: 'Печь', tiles: T('furnace', 'furnace'), opaque: true, light: 0 },
+  [BlockId.LogSpruce]: { name: 'LogSpruce', ruName: 'Бревно ели', tiles: T('log_top', 'bark_spruce'), opaque: true, light: 0 },
+  [BlockId.LeavesSpruce]: { name: 'LeavesSpruce', ruName: 'Хвоя ели', tiles: T('leaves_spruce', 'leaves_spruce'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LogCedar]: { name: 'LogCedar', ruName: 'Бревно кедра', tiles: T('log_top', 'bark_cedar'), opaque: true, light: 0 },
+  [BlockId.LeavesCedar]: { name: 'LeavesCedar', ruName: 'Хвоя кедра', tiles: T('leaves_cedar', 'leaves_cedar'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.8 },
+  [BlockId.LogFir]: { name: 'LogFir', ruName: 'Бревно пихты', tiles: T('log_top', 'bark_fir'), opaque: true, light: 0 },
+  [BlockId.LeavesFir]: { name: 'LeavesFir', ruName: 'Хвоя пихты', tiles: T('leaves_fir', 'leaves_fir'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.9 },
+  [BlockId.LogLarch]: { name: 'LogLarch', ruName: 'Бревно лиственницы', tiles: T('log_top', 'bark_larch'), opaque: true, light: 0 },
+  [BlockId.LeavesLarch]: { name: 'LeavesLarch', ruName: 'Хвоя лиственницы', tiles: T('leaves_larch', 'leaves_larch'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesPineSnow]: { name: 'LeavesPineSnow', ruName: 'Заснеженная хвоя сосны', tiles: T('leaves_pine_snow_top', 'leaves_pine_snow'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesSpruceSnow]: { name: 'LeavesSpruceSnow', ruName: 'Заснеженная хвоя ели', tiles: T('leaves_spruce_snow_top', 'leaves_spruce_snow'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LeavesCedarSnow]: { name: 'LeavesCedarSnow', ruName: 'Заснеженная хвоя кедра', tiles: T('leaves_cedar_snow_top', 'leaves_cedar_snow'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.8 },
+  [BlockId.LeavesFirSnow]: { name: 'LeavesFirSnow', ruName: 'Заснеженная хвоя пихты', tiles: T('leaves_fir_snow_top', 'leaves_fir_snow'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.9 },
+  [BlockId.LeavesLarchSnow]: { name: 'LeavesLarchSnow', ruName: 'Заснеженная хвоя лиственницы', tiles: T('leaves_larch_snow_top', 'leaves_larch_snow'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.LogBaobab]: { name: 'LogBaobab', ruName: 'Бревно баобаба', tiles: T('log_top', 'bark_baobab'), opaque: true, light: 0 },
+  [BlockId.LeavesBaobab]: { name: 'LeavesBaobab', ruName: 'Листва баобаба', tiles: T('leaves_baobab', 'leaves_baobab'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.55 },
+  [BlockId.LogSaxaul]: { name: 'LogSaxaul', ruName: 'Ствол саксаула', tiles: T('log_top', 'bark_saxaul'), opaque: true, light: 0 },
+  [BlockId.LogPalm]: { name: 'LogPalm', ruName: 'Ствол пальмы', tiles: T('log_top', 'bark_palm'), opaque: true, light: 0 },
+  [BlockId.LeavesPalm]: { name: 'LeavesPalm', ruName: 'Листья пальмы', tiles: T('palm_fronds', 'palm_fronds'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
+  [BlockId.Yucca]: { name: 'Yucca', ruName: 'Юкка коротколиственная', tiles: T('yucca', 'yucca'), opaque: false, light: 0, cutout: true, crossed: true, wind: 1 },
+  [BlockId.Snow]: { name: 'Snow', ruName: 'Снег', tiles: T('snow', 'snow'), opaque: true, light: 0 },
+  [BlockId.SnowGrass]: { name: 'SnowGrass', ruName: 'Снежная трава', tiles: { top: 'snow', side: 'snow_grass_side', bottom: 'dirt' }, opaque: true, light: 0 },
+  [BlockId.Ice]: { name: 'Ice', ruName: 'Лёд', tiles: T('ice', 'ice'), opaque: true, light: 0 },
+  [BlockId.Sandstone]: { name: 'Sandstone', ruName: 'Песчаник', tiles: T('sandstone', 'sandstone'), opaque: true, light: 0 },
+  [BlockId.Cactus]: { name: 'Cactus', ruName: 'Кактус', tiles: T('cactus_top', 'cactus_side'), opaque: true, light: 0 },
+  [BlockId.DryGrass]: { name: 'DryGrass', ruName: 'Сухая трава', tiles: T('dry_grass', 'dry_grass'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.55 },
+  [BlockId.DeadBush]: { name: 'DeadBush', ruName: 'Мёртвый куст', tiles: T('dead_bush', 'dead_bush'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.2 },
+  [BlockId.Lichen]: { name: 'Lichen', ruName: 'Лишайник', tiles: T('lichen', 'lichen'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.15 },
   [BlockId.Log]: { name: 'Log', ruName: 'Брёвна', tiles: T('log_top', 'log_side'), opaque: true, light: 0 },
   [BlockId.Leaves]: { name: 'Leaves', ruName: 'Листва', tiles: T('leaves_oak', 'leaves_oak'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.Planks]: { name: 'Planks', ruName: 'Доски', tiles: T('planks', 'planks'), opaque: true, light: 0 },
@@ -113,6 +190,17 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.LapisOre]: { name: 'LapisOre', ruName: 'Лазуритовая руда', tiles: T('lapis_ore', 'lapis_ore'), opaque: true, light: 0 },
   [BlockId.DiamondOre]: { name: 'DiamondOre', ruName: 'Алмазная руда', tiles: T('diamond_ore', 'diamond_ore'), opaque: true, light: 0 },
   [BlockId.EmeraldOre]: { name: 'EmeraldOre', ruName: 'Изумрудная руда', tiles: T('emerald_ore', 'emerald_ore'), opaque: true, light: 0 },
+  [BlockId.BerryLingonberry]: { name: 'BerryLingonberry', ruName: 'Куст брусники', tiles: T('plant_berry_lingonberry', 'plant_berry_lingonberry'), ripeTiles: T('plant_berry_lingonberry_ripe', 'plant_berry_lingonberry_ripe'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.BerryStrawberry]: { name: 'BerryStrawberry', ruName: 'Куст земляники', tiles: T('plant_berry_strawberry', 'plant_berry_strawberry'), ripeTiles: T('plant_berry_strawberry_ripe', 'plant_berry_strawberry_ripe'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.BerrySeaBuckthorn]: { name: 'BerrySeaBuckthorn', ruName: 'Куст облепихи', tiles: T('plant_berry_seabuckthorn', 'plant_berry_seabuckthorn'), ripeTiles: T('plant_berry_seabuckthorn_ripe', 'plant_berry_seabuckthorn_ripe'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.TallGrass]: { name: 'TallGrass', ruName: 'Высокая трава', tiles: T('plant_tall_grass', 'plant_tall_grass'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.FlowerPoppy]: { name: 'FlowerPoppy', ruName: 'Мак', tiles: T('plant_flower_poppy', 'plant_flower_poppy'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.FlowerDandelion]: { name: 'FlowerDandelion', ruName: 'Одуванчик', tiles: T('plant_flower_dandelion', 'plant_flower_dandelion'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.FlowerCornflower]: { name: 'FlowerCornflower', ruName: 'Василёк', tiles: T('plant_flower_cornflower', 'plant_flower_cornflower'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.FlowerChamomile]: { name: 'FlowerChamomile', ruName: 'Ромашка', tiles: T('plant_flower_chamomile', 'plant_flower_chamomile'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.MushroomRed]: { name: 'MushroomRed', ruName: 'Красный гриб', tiles: T('plant_mushroom_red', 'plant_mushroom_red'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.MushroomBrown]: { name: 'MushroomBrown', ruName: 'Коричневый гриб', tiles: T('plant_mushroom_brown', 'plant_mushroom_brown'), opaque: false, light: 0, cutout: true, crossed: true },
+  [BlockId.Reed]: { name: 'Reed', ruName: 'Тростник', tiles: T('plant_reed', 'plant_reed'), opaque: false, light: 0, cutout: true, crossed: true },
   // Факел: непрозрачный для мешера (иначе нужен отдельный cutout-проход),
   // но со светом 14 — ровно как в каноне.
   [BlockId.Torch]: { name: 'Torch', ruName: 'Факел', tiles: T('torch', 'torch'), opaque: true, light: 14 },
@@ -134,6 +222,18 @@ export const HOTBAR_ORDER: number[] = [
   BlockId.Brick,
 ];
 
+export const BERRY_BUSH_IDS: ReadonlySet<number> = new Set([
+  BlockId.BerryLingonberry, BlockId.BerryStrawberry, BlockId.BerrySeaBuckthorn,
+]);
+
+export const RESOURCE_PLANT_IDS: ReadonlySet<number> = new Set([
+  ...BERRY_BUSH_IDS, BlockId.TallGrass, BlockId.FlowerPoppy, BlockId.FlowerDandelion,
+  BlockId.FlowerCornflower, BlockId.FlowerChamomile, BlockId.MushroomRed, BlockId.MushroomBrown, BlockId.Reed,
+]);
+
+export function isBerryBushId(id: number): boolean { return BERRY_BUSH_IDS.has(id); }
+export function isKnownBlockId(id: number): boolean { return Object.prototype.hasOwnProperty.call(BLOCKS, id); }
+
 export function getBlockDef(id: number): BlockDef {
   return BLOCKS[id] ?? BLOCKS[BlockId.Air];
 }
@@ -150,7 +250,9 @@ const LEAF_IDS = new Set<number>([
   BlockId.LeavesAsh,
   BlockId.LeavesBirch,
   BlockId.LeavesLinden,
-  BlockId.LeavesPine,
+  BlockId.LeavesPine, BlockId.LeavesSpruce, BlockId.LeavesCedar, BlockId.LeavesFir,
+  BlockId.LeavesLarch, BlockId.LeavesPineSnow, BlockId.LeavesSpruceSnow, BlockId.LeavesCedarSnow,
+  BlockId.LeavesFirSnow, BlockId.LeavesLarchSnow, BlockId.LeavesBaobab, BlockId.LeavesPalm,
 ]);
 
 export function isLeaves(id: number): boolean {
@@ -160,6 +262,10 @@ export function isLeaves(id: number): boolean {
 /** Блок — cutout (рисуется материалом листвы с alphaTest) */
 export function isCutout(id: number): boolean {
   return getBlockDef(id).cutout === true;
+}
+
+export function isCrossedPlant(id: number): boolean {
+  return getBlockDef(id).crossed === true;
 }
 
 /** Блок тинтуется цветом биома */
@@ -180,7 +286,9 @@ export function isBark(id: number): boolean {
     id === BlockId.BarkAsh ||
     id === BlockId.BarkBirch ||
     id === BlockId.BarkLinden ||
-    id === BlockId.BarkPine
+    id === BlockId.BarkPine ||
+    id === BlockId.LogSpruce || id === BlockId.LogCedar || id === BlockId.LogFir || id === BlockId.LogLarch ||
+    id === BlockId.LogBaobab || id === BlockId.LogSaxaul || id === BlockId.LogPalm
   );
 }
 
@@ -189,11 +297,12 @@ export function blockLightValue(id: number): number {
   return getBlockDef(id).light;
 }
 
-export function tileForFace(id: number, faceDirY: number | null): TileName {
+export function tileForFace(id: number, faceDirY: number | null, berryReady = false): TileName {
   const def = getBlockDef(id);
-  if (faceDirY === 1) return def.tiles.top;
-  if (faceDirY === -1) return def.tiles.bottom;
-  return def.tiles.side;
+  const tiles = berryReady && def.ripeTiles ? def.ripeTiles : def.tiles;
+  if (faceDirY === 1) return tiles.top;
+  if (faceDirY === -1) return tiles.bottom;
+  return tiles.side;
 }
 
 export function getBlockColor(id: number): number {

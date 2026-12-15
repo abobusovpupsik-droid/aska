@@ -1,4 +1,5 @@
 import { isOpaque, isLeaves, blockLightValue } from './BlockRegistry';
+import { blockIdOf } from './BlockState';
 import { CHUNK_SIZE, CHUNK_HEIGHT } from '../utils/constants';
 
 /**
@@ -261,12 +262,12 @@ export class LocalRelight {
         const z = wz + dz;
         let light = 15;
         for (let y = WORLD_TOP; y > this.y1; y--) {
-          const v = this.voxAt(x, y, z);
+          const v = blockIdOf(this.voxAt(x, y, z));
           if (isLeaves(v)) light = Math.max(0, light - 6);
           else if (isOpaque(v)) light = 0;
         }
         for (let y = this.y1; y >= this.y0; y--) {
-          const v = this.voxAt(x, y, z);
+          const v = blockIdOf(this.voxAt(x, y, z));
           if (isLeaves(v)) {
             this.skyPut(x, y, z, light);
             light = Math.max(0, light - 6);
@@ -320,7 +321,7 @@ export class LocalRelight {
         const ny = y + DIR[d][1];
         const nz = z + DIR[d][2];
         if (!this.inBox(nx, ny, nz)) continue;
-        if (isOpaque(this.voxAt(nx, ny, nz))) continue;
+        if (isOpaque(blockIdOf(this.voxAt(nx, ny, nz)))) continue;
         if (this.skyAt(nx, ny, nz) >= want) continue;
         this.skyPut(nx, ny, nz, want);
         if (tail < MAX_CELLS) queue[tail++] = PACK(nx, ny, nz);
@@ -369,7 +370,7 @@ export class LocalRelight {
     for (let y = this.y0; y <= this.y1; y++) {
       for (let z = this.z0; z <= this.z1; z++) {
         for (let x = this.x0; x <= this.x1; x++) {
-          const emit = blockLightValue(this.voxAt(x, y, z));
+          const emit = blockLightValue(blockIdOf(this.voxAt(x, y, z)));
           if (emit > 0) {
             this.blkPut(x, y, z, emit);
             if (tail < MAX_CELLS) queue[tail++] = PACK(x, y, z);
@@ -391,7 +392,7 @@ export class LocalRelight {
         const ny = y + DIR[d][1];
         const nz = z + DIR[d][2];
         if (!this.inBox(nx, ny, nz)) continue;
-        if (isOpaque(this.voxAt(nx, ny, nz))) continue;
+        if (isOpaque(blockIdOf(this.voxAt(nx, ny, nz)))) continue;
         if (this.blkAt(nx, ny, nz) >= want) continue;
         this.blkPut(nx, ny, nz, want);
         if (tail < MAX_CELLS) queue[tail++] = PACK(nx, ny, nz);

@@ -44,7 +44,28 @@ export type TileName =
   | 'iron_ore'
   | 'torch'
   | 'copper_ore' | 'tin_ore' | 'gold_ore' | 'niter_ore' | 'sulfur_ore'
-  | 'redstone_ore' | 'lapis_ore' | 'diamond_ore' | 'emerald_ore';
+  | 'redstone_ore' | 'lapis_ore' | 'diamond_ore' | 'emerald_ore'
+  // Ф5-2 targetable resource plants (separate from decorative flora instances)
+  | 'plant_berry_lingonberry' | 'plant_berry_lingonberry_ripe'
+  | 'plant_berry_strawberry' | 'plant_berry_strawberry_ripe'
+  | 'plant_berry_seabuckthorn' | 'plant_berry_seabuckthorn_ripe'
+  | 'plant_tall_grass' | 'plant_flower_poppy' | 'plant_flower_dandelion'
+  | 'plant_flower_cornflower' | 'plant_flower_chamomile'
+  | 'plant_mushroom_red' | 'plant_mushroom_brown' | 'plant_reed'
+  | 'clay'
+  // Подшаг 5 station block art (append-only atlas entries).
+  | 'workbench_top' | 'workbench_side' | 'furnace'
+  // Phase 5.3 biome surfaces, species and snow variants (append-only).
+  | 'bark_spruce' | 'leaves_spruce' | 'bark_cedar' | 'leaves_cedar'
+  | 'bark_fir' | 'leaves_fir' | 'bark_larch' | 'leaves_larch'
+  | 'leaves_pine_snow' | 'leaves_pine_snow_top'
+  | 'leaves_spruce_snow' | 'leaves_spruce_snow_top'
+  | 'leaves_cedar_snow' | 'leaves_cedar_snow_top'
+  | 'leaves_fir_snow' | 'leaves_fir_snow_top'
+  | 'leaves_larch_snow' | 'leaves_larch_snow_top'
+  | 'bark_baobab' | 'leaves_baobab' | 'bark_saxaul' | 'bark_palm' | 'palm_fronds'
+  | 'yucca' | 'snow' | 'snow_grass_side' | 'ice' | 'sandstone'
+  | 'cactus_top' | 'cactus_side' | 'dry_grass' | 'dead_bush' | 'lichen';
 
 export const TILE_ORDER: TileName[] = [
   'grass_top',
@@ -69,6 +90,23 @@ export const TILE_ORDER: TileName[] = [
   'coal_ore', 'iron_ore', 'torch',
   'copper_ore', 'tin_ore', 'gold_ore', 'niter_ore', 'sulfur_ore',
   'redstone_ore', 'lapis_ore', 'diamond_ore', 'emerald_ore',
+  // Append-only resource-plant art tiles.
+  'plant_berry_lingonberry', 'plant_berry_lingonberry_ripe',
+  'plant_berry_strawberry', 'plant_berry_strawberry_ripe',
+  'plant_berry_seabuckthorn', 'plant_berry_seabuckthorn_ripe',
+  'plant_tall_grass', 'plant_flower_poppy', 'plant_flower_dandelion',
+  'plant_flower_cornflower', 'plant_flower_chamomile',
+  'plant_mushroom_red', 'plant_mushroom_brown', 'plant_reed',
+  'clay',
+  'workbench_top', 'workbench_side', 'furnace',
+  'bark_spruce', 'leaves_spruce', 'bark_cedar', 'leaves_cedar',
+  'bark_fir', 'leaves_fir', 'bark_larch', 'leaves_larch',
+  'leaves_pine_snow', 'leaves_pine_snow_top', 'leaves_spruce_snow', 'leaves_spruce_snow_top',
+  'leaves_cedar_snow', 'leaves_cedar_snow_top', 'leaves_fir_snow', 'leaves_fir_snow_top',
+  'leaves_larch_snow', 'leaves_larch_snow_top',
+  'bark_baobab', 'leaves_baobab', 'bark_saxaul', 'bark_palm', 'palm_fronds',
+  'yucca', 'snow', 'snow_grass_side', 'ice', 'sandstone',
+  'cactus_top', 'cactus_side', 'dry_grass', 'dead_bush', 'lichen',
 ];
 
 export interface TileRect {

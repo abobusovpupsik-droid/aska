@@ -1,0 +1,119 @@
+{
+  "group": "snowy",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "03-snowfall.png",
+      "description": "Снежная поверхность, заснеженные хвойные, сильный снегопад",
+      "path": "/home/user/docs/qa/phase-5-3/03-snowfall.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 102,
+      "offlineWitness": {
+        "biome": "snowy",
+        "weights": {
+          "temperate": 0,
+          "taiga": 0.10462404264150059,
+          "desert": 0,
+          "snowy": 0.8953759573584993
+        },
+        "mountain": 0.7875850687739346,
+        "snowline": 0.8953759573584993,
+        "h": 37,
+        "species": {
+          "oak": {
+            "x": -2592,
+            "z": 2262,
+            "leaves": 14
+          },
+          "maple": {
+            "x": -2591,
+            "z": 2262,
+            "leaves": 15
+          },
+          "birch": {
+            "x": -2591,
+            "z": 2279,
+            "leaves": 17
+          },
+          "larch": {
+            "x": -2591,
+            "z": 2317,
+            "leaves": 68
+          },
+          "ash": {
+            "x": -2590,
+            "z": 2320,
+            "leaves": 16
+          },
+          "pine": {
+            "x": -2589,
+            "z": 2291,
+            "leaves": 19
+          },
+          "fir": {
+            "x": -2588,
+            "z": 2303,
+            "leaves": 61
+          },
+          "linden": {
+            "x": -2587,
+            "z": 2267,
+            "leaves": 18
+          },
+          "cedar": {
+            "x": -2586,
+            "z": 2335,
+            "leaves": 66
+          },
+          "spruce": {
+            "x": -2585,
+            "z": 2253,
+            "leaves": 57
+          },
+          "baobab": {
+            "x": -2557,
+            "z": 2246,
+            "leaves": 70
+          }
+        },
+        "plants": {},
+        "snowCappedKinds": [
+          "larch",
+          "pine",
+          "cedar",
+          "fir",
+          "spruce"
+        ]
+      },
+      "runtimeWitness": {
+        "biome": 75,
+        "weather": {
+          "time": 386.3833333333106,
+          "kind": "snow",
+          "precipitation": 1,
+          "temperature": 0,
+          "humidity": 0.4412947984541993,
+          "fog": 0.4270203033851894,
+          "cloud": 0.5668910103347701,
+          "wind": [
+            0.519701807407085,
+            -0.8543477227556758
+          ],
+          "windStrength": 1.05288137950236
+        },
+        "drawCount": 1400,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 1400
+      }
+    }
+  ],
+  "browserErrors": []
+}

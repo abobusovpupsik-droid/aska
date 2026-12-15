@@ -97,7 +97,7 @@ function syncMenuBackdrop(): void {
 function setGameUiVisible(visible: boolean): void {
   // lock-overlay тоже: при непрозрачном фоне меню его не было видно, а с
   // заставкой «кликни, чтобы играть» просвечивал сквозь главный экран.
-  for (const id of ['crosshair', 'hud', 'break-progress', 'lock-overlay']) {
+  for (const id of ['crosshair', 'hud', 'health-hud', 'break-progress', 'lock-overlay']) {
     const el = document.getElementById(id);
     if (!el) continue;
     if (visible) el.classList.remove('hidden');

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { biomeAt, climateAt } from '../src/world/biomes.ts';
+import { TerrainGenerator, SEA_LEVEL } from '../src/world/TerrainGenerator.ts';
+import { BlockId, MAX_BLOCK_ID, getBlockDef } from '../src/world/BlockRegistry.ts';
+import { PAINTERS } from '../src/world/tileArt.ts';
+import { TILE_ORDER } from '../src/world/atlasLayout.ts';
+import { weatherAt, WeatherParticles } from '../src/engine/Weather.ts';
+
+let checks = 0;
+const check = (name, fn) => { fn(); checks++; console.log(`✓ ${name}`); };
+
+const sample = biomeAt(-123.5, 45.25, 1337, 47, SEA_LEVEL);
+check('biomeAt is deterministic and normalized', () => {
+  assert.deepEqual(sample, biomeAt(-123.5, 45.25, 1337, 47, SEA_LEVEL));
+  assert.ok(Object.values(sample.weights).every((v) => v >= 0 && v <= 1));
+  assert.ok(Math.abs(Object.values(sample.weights).reduce((a,b) => a+b, 0) - 1) < 1e-8);
+});
+check('climateAt deterministic and finite', () => {
+  assert.deepEqual(climateAt(1234, -986, 42, 35), climateAt(1234, -986, 42, 35));
+  assert.ok(Object.values(climateAt(1234, -986, 42, 35)).every(Number.isFinite));
+});
+const kinds = new Set();
+for (let z = -2400; z <= 2400; z += 160) for (let x = -2400; x <= 2400; x += 160) kinds.add(biomeAt(x,z,1337,24).primary);
+check('all four climate biomes occur across the regional sample', () => assert.deepEqual([...kinds].sort(), ['desert','snowy','taiga','temperate']));
+
+const terrain = new TerrainGenerator(1337);
+const repeated = new TerrainGenerator(1337);
+check('ridged terrain heights deterministic and within world bounds', () => {
+  for (const [x,z] of [[-500,-500],[-120,70],[0,0],[550,840],[1000,-300]]) {
+    assert.equal(terrain.groundHeightAt(x,z), repeated.groundHeightAt(x,z));
+    assert.ok(terrain.groundHeightAt(x,z) >= 2 && terrain.groundHeightAt(x,z) < 112);
+  }
+});
+check('append-only material IDs remain under BlockState bit', () => {
+  assert.equal(MAX_BLOCK_ID, 0x7f);
+  assert.ok(Math.max(...Object.values(BlockId)) < 0x80);
+  for (let id = 56; id <= 82; id++) assert.ok(getBlockDef(id), `BlockId ${id} registered`);
+});
+check('biome surface eligibility: sand only desert, snow only snowline', () => {
+  for (let z = -1800; z <= 1800; z += 72) for (let x = -1800; x <= 1800; x += 72) {
+    const h = terrain.groundHeightAt(x,z);
+    const block = terrain.baseBlockAt(x,h,z);
+    const climate = biomeAt(x,z,1337,h,SEA_LEVEL);
+    if (block === BlockId.Sand || block === BlockId.Sandstone) assert.equal(climate.primary, 'desert');
+    if (block === BlockId.Snow || block === BlockId.SnowGrass) assert.ok(climate.snowline > 0.52);
+  }
+});
+check('every new atlas key has a painter', () => {
+  for (const key of TILE_ORDER.slice(TILE_ORDER.indexOf('bark_spruce'))) assert.equal(typeof PAINTERS[key], 'function', key);
+});
+
+const dry = weatherAt(1337, 40, { temperature: 0.78, humidity: 0.1 });
+const wetWarm = weatherAt(1337, 80, { temperature: 0.7, humidity: 0.98 });
+const wetCold = weatherAt(1337, 80, { temperature: 0.05, humidity: 0.98 });
+check('weather is deterministic, serializable and bounded', () => {
+  assert.deepEqual(wetWarm, weatherAt(1337,80,{temperature:0.7,humidity:0.98}));
+  assert.doesNotThrow(() => JSON.parse(JSON.stringify(wetCold)));
+  for (const w of [dry,wetWarm,wetCold]) assert.ok(w.precipitation >= 0 && w.precipitation <= 1 && w.fog >= 0 && w.fog <= 1 && w.cloud >= 0 && w.cloud <= 1);
+  assert.equal(wetCold.kind, wetCold.precipitation <= 0.01 ? 'none' : 'snow');
+  assert.equal(wetWarm.kind, wetWarm.precipitation <= 0.01 ? 'none' : 'rain');
+});
+check('weather particle pool is fixed and intensity-limited', () => {
+  const scene = new THREE.Scene();
+  const particles = new WeatherParticles(scene, 1337);
+  const camera = new THREE.Vector3(1,20,1);
+  const state = { ...wetWarm, precipitation: 0.5 };
+  particles.update(1/60,camera,state);
+  assert.equal(particles.points.geometry.drawRange.count, Math.floor(WeatherParticles.CAPACITY*0.5));
+  particles.update(1/60,camera,{...state,precipitation:0});
+  assert.equal(particles.points.geometry.drawRange.count,0);
+  const attribute = particles.points.geometry.getAttribute('position');
+  for (const intensity of [0.2,1,0.45,0]) {
+    particles.update(1/60,camera,{...state,precipitation:intensity});
+    assert.equal(particles.points.geometry.drawRange.count,Math.floor(WeatherParticles.CAPACITY*intensity));
+    assert.equal(particles.points.geometry.getAttribute('position'),attribute);
+    assert.equal(scene.children.filter((child) => child.type === 'Points').length,1);
+  }
+  assert.equal(WeatherParticles.CAPACITY,1400);
+  particles.dispose();
+});
+console.log(`Phase 5.3 tests: ${checks} passed`);

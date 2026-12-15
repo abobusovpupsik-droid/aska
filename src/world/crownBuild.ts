@@ -96,6 +96,13 @@ const BRANCHING: Record<SpeciesId, Branching> = {
   pine: { primary: 5, len: [2.2, 3.4], rise: 0.12, secondary: 0, len2: [0.6, 1.0], rise2: 0.1, droop: 0.05, clumpR: [1.1, 1.7], topClump: 1.6 },
   // Сакура: широко, плоско, повисло — «облако».
   sakura: { primary: 4, len: [2.2, 3.0], rise: 0.28, secondary: 2, len2: [1.0, 1.6], rise2: 0.15, droop: 0.28, clumpR: [1.2, 1.8], topClump: 1.6 },
+  cedar: { primary: 6, len: [2.4, 3.8], rise: 0.3, secondary: 2, len2: [1.0, 2.0], rise2: 0.2, droop: 0.05, clumpR: [1.6, 2.4], topClump: 2.0 },
+  spruce: { primary: 5, len: [1.8, 3.0], rise: 0.18, secondary: 1, len2: [0.8, 1.4], rise2: 0.2, droop: 0.02, clumpR: [1.0, 1.6], topClump: 1.4 },
+  fir: { primary: 6, len: [1.6, 2.5], rise: 0.12, secondary: 2, len2: [0.7, 1.2], rise2: 0.12, droop: 0, clumpR: [0.8, 1.3], topClump: 1.2 },
+  larch: { primary: 4, len: [2.0, 3.2], rise: 0.2, secondary: 1, len2: [0.8, 1.4], rise2: 0.15, droop: 0, clumpR: [1.0, 1.6], topClump: 1.4 },
+  baobab: { primary: 4, len: [3.0, 4.8], rise: 0.08, secondary: 2, len2: [1.6, 2.8], rise2: 0.04, droop: 0.15, clumpR: [1.8, 2.8], topClump: 2.4 },
+  saxaul: { primary: 3, len: [1.2, 2.0], rise: 0.5, secondary: 1, len2: [0.6, 1.2], rise2: 0.45, droop: 0, clumpR: [0.3, 0.7], topClump: 0.5 },
+  palm: { primary: 7, len: [3.0, 5.0], rise: -0.2, secondary: 0, len2: [0.6, 1.0], rise2: 0, droop: 0.25, clumpR: [0.6, 1.0], topClump: 0.5 },
 };
 
 export function branchingOf(kind: SpeciesId): Branching {

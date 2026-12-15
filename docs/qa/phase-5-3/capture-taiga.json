@@ -1,0 +1,113 @@
+{
+  "group": "taiga",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "01-taiga-five-conifers-berries.png",
+      "description": "Пять пород хвои: сосна, кедр, ель, пихта, лиственница; снег и куст брусники",
+      "path": "/home/user/docs/qa/phase-5-3/01-taiga-five-conifers-berries.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 157,
+      "offlineWitness": {
+        "biome": "taiga",
+        "weights": {
+          "temperate": 0,
+          "taiga": 1,
+          "desert": 0,
+          "snowy": 0
+        },
+        "mountain": 0,
+        "snowline": 1,
+        "h": 21,
+        "species": {
+          "pine": {
+            "x": -2687,
+            "z": 2264,
+            "leaves": 19
+          },
+          "maple": {
+            "x": -2687,
+            "z": 2292,
+            "leaves": 15
+          },
+          "fir": {
+            "x": -2686,
+            "z": 2239,
+            "leaves": 67
+          },
+          "linden": {
+            "x": -2685,
+            "z": 2294,
+            "leaves": 18
+          },
+          "oak": {
+            "x": -2685,
+            "z": 2299,
+            "leaves": 14
+          },
+          "larch": {
+            "x": -2684,
+            "z": 2286,
+            "leaves": 68
+          },
+          "cedar": {
+            "x": -2682,
+            "z": 2236,
+            "leaves": 66
+          },
+          "birch": {
+            "x": -2680,
+            "z": 2295,
+            "leaves": 17
+          },
+          "spruce": {
+            "x": -2677,
+            "z": 2239,
+            "leaves": 65
+          },
+          "ash": {
+            "x": -2671,
+            "z": 2232,
+            "leaves": 16
+          }
+        },
+        "plants": {
+          "BerryLingonberry": {
+            "x": -2686,
+            "y": 27,
+            "z": 2264
+          }
+        }
+      },
+      "runtimeWitness": {
+        "biome": 76,
+        "weather": {
+          "time": 440.98333333326093,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0,
+          "humidity": 0.580180377558646,
+          "fog": 0.5116769676534937,
+          "cloud": 0.6784546470530809,
+          "wind": [
+            0.519701807407085,
+            -0.8543477227556758
+          ],
+          "windStrength": 1.05288137950236
+        },
+        "drawCount": 0,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 0
+      }
+    }
+  ],
+  "browserErrors": []
+}

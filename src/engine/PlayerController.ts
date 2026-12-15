@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { PLAYER_MAX_HEALTH, healHealth, mitigateDamage } from '../game/Combat';
 
 /**
  * Управление от первого лица с КОЛЛИЗИЯМИ.
@@ -50,6 +51,11 @@ export class PlayerController {
   onGround = false;
   /** Игрок в воде (влияет на управление и HUD). */
   inWater = false;
+  readonly maxHealth = PLAYER_MAX_HEALTH;
+  health = PLAYER_MAX_HEALTH;
+  onHealthChange: ((health: number, maxHealth: number) => void) | null = null;
+  private armorDefenseProvider: () => number = () => 0;
+  private wearArmor: () => void = () => {};
   /** Начали ходьбу? Нужно один раз посадить камеру на поверхность. */
   private grounded = false;
 
@@ -89,6 +95,33 @@ export class PlayerController {
   setWorld(solid: SolidQuery, water: SolidQuery): void {
     this.solid = solid;
     this.waterQuery = water;
+  }
+
+  setArmor(defense: () => number, wear: () => void): void {
+    this.armorDefenseProvider = defense;
+    this.wearArmor = wear;
+  }
+
+  /** Apply raw incoming damage through one clamped armor-mitigation path. */
+  applyDamage(raw: number): number {
+    const before = this.health;
+    const dealt = Math.min(before, mitigateDamage(raw, this.armorDefenseProvider()));
+    this.health = Math.max(0, before - dealt);
+    if (dealt > 0) this.wearArmor();
+    if (this.health !== before) this.onHealthChange?.(this.health, this.maxHealth);
+    return dealt;
+  }
+
+  heal(amount: number): number {
+    const before = this.health;
+    this.health = healHealth(before, this.maxHealth, amount);
+    if (this.health !== before) this.onHealthChange?.(this.health, this.maxHealth);
+    return this.health - before;
+  }
+
+  setHealthForTest(value: number): void {
+    this.health = Math.max(0, Math.min(this.maxHealth, Number.isFinite(value) ? value : 0));
+    this.onHealthChange?.(this.health, this.maxHealth);
   }
 
   /** Телепорт (спавн, отладочная камера): ставит ноги на y, сбрасывает физику. */

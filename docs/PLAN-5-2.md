@@ -1,7 +1,17 @@
 # Фаза 5.2 — архитектурный план
 
-Статус: **на согласовании, кода фазы 5.2 не писать до «ОК»**.
-Основание: исследование в [`RESEARCH-5-2.md`](./RESEARCH-5-2.md).
+Статус: **Фаза 5.2 завершена, включая подшаги «Предметы, инструменты, броня, еда, здоровье, мушкет» и «Crafting, верстак, печь».** Все обязательные тесты, браузерные assertions, регрессии и пять скриншотов подшага 5.2.2 проверены; подробный протокол — [`QA-PHASE5-2.md`](./QA-PHASE5-2.md), сводка и скриншоты — [`qa/phase-5-2/README.md`](./qa/phase-5-2/README.md). Подтверждённые ранее scope-исключения и исторические результаты FSR 3.1 не переинтерпретированы. Известный production warning JS chunk >500 kB оставлен как release tech debt.
+Основание архитектуры: [`RESEARCH-5-2.md`](./RESEARCH-5-2.md).
+
+## Подшаг 5.2.2 — crafting, верстак и печь (выполнено)
+
+- Добавлен детерминированный TS-регистр сериализуемых shaped/shapeless-рецептов и общий matcher для 2×2 hand-grid и 3×3 workbench-grid; preview обновляется по сетке, commit атомарно списывает ингредиенты, shift-craft производит максимум доступного.
+- Закрытие UI безопасно возвращает предметы из craft grid/cursor; браузерный QA подтвердил отсутствие потерь и дюпов при результате, возврате и повторных открытиях.
+- Append-only `BlockId.Workbench=54`, `BlockId.Furnace=55`; placement, ПКМ-взаимодействия и break/drop. Станция не перехватывает соседние интерактивные блоки.
+- Печь имеет input/fuel/output, уголь и дерево с различными burn times, плавку руд и готовку, progress `0..1`; sparse block-entity state сериализуется через SaveCode и переживает закрытие UI и unload/reload чанка.
+- Unit: `crafting-test.ts` **35 PASS**, `workbench-test.ts` **24 PASS**, `furnace-test.ts` **28 PASS**. Сквозной browser QA: размещение `54`, furnace `55`, 3×3 = 9 слотов, pickaxe preview/result, shift-craft 12 досок за максимум партий, возврат items, furnace progress `0.4` сохранён при reopen и chunk unload вместе с input `31`, smelt output `282×1`; **500** open/close cycles, **1,000** station opens, geometries `17→17`, browser/page errors **0**.
+- Скриншоты: `12-crafting-2x2-inventory.png`, `13-workbench-3x3-pickaxe-preview.png`, `14-placed-workbench-world.png`, `15-furnace-smelting-progress.png`, `16-furnace-output.png` — все пять PNG проверены на чтение, формат `1280×720`.
+- Общие проверки: `npx tsc --noEmit` PASS; `npm run build` PASS (единственный известный warning — chunk >500 kB, не менялся); `npm run smoke` PASS; `node scripts/esc-test.mjs` **8/8 PASS**, включая новое закрытие Workbench через Esc без паузы; UI audit **25 menu + 22 station assertions, 0 issues**; `node scripts/items-test.mjs` PASS; `npx tsx scripts/block-state-test.mjs` **184 PASS**, **51** BlockId ≤ `0x7f`.
 
 ## Фиксированный content scope (утверждён пользователем)
 
@@ -15,6 +25,12 @@
 - Броня: кожаные и железные шлем/нагрудник/поножи/ботинки, defense points, `Player.applyDamage` с mitigation.
 - Расходники: факел; сырое/жареное мясо, ягоды, сырой/жареный гриб лечат здоровье; health HUD обязателен.
 - Станции: верстак 4 доски (2×2, открывает 3×3); печь 8 булыжников, smelting ores→ingots и cooking, fuel/progress block entity, данные round-trip.
+
+### Append-only ID allocation (item substep)
+
+- Блоки прежних диапазонов не перенумеровываются; глина добавлена как новый `BlockId.Clay = 53` (<128). Факел остаётся `BlockId.Torch = 32`.
+- `256–264`: исходные дерево/камень/железо инструменты (не менялись); `265–267`: бронзовые кирка/топор/лопата.
+- `280–296`: прежние ore/material IDs (не менялись); `297–301`: мечи ×4 + мушкет; `302–309`: броня (кожа/железо ×4); `310–322`: новые ingots и материалы (медь, олово, бронза, золото, глина, rope, leather, meat/cooked meat, cooked mushroom, gunpowder, bullet, shot). `IronIngot=282`, три ягоды `292–294`, гриб `295`, семена `296` сохраняют старые IDs.
 
 ## Архитектурные контракты
 
@@ -134,6 +150,10 @@ raw = id | (ready ? BERRY_READY_BIT : 0)
 - Screenshots: 2×2 inventory, 3×3 workbench, craft pickaxe preview/result, placed workbench, furnace with smelting progress, ripe/empty bush, cave ore, ore pickup.
 - Regression: smoke PASS incl AO; `esc-test.mjs`; UI audit; HUD; FSR 3.1 setting/build paths unchanged.
 - Final `npx tsc --noEmit`, `npx vite build`, smoke + unit scripts, diff review; only then commit/push.
+
+## Технический долг (не блокирует фазу)
+
+- `npx vite build` предупреждает о minified JS chunk >500 kB. Не менять в текущих контентных подшагах. До релиза спланировать code splitting, включая динамические imports для тяжёлых модулей и workers, затем измерить initial bundle и runtime-loading paths.
 
 ## Решения, требующие «ОК»
 

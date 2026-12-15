@@ -1,0 +1,97 @@
+{
+  "group": "forestDesert",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "06-transition-forest-desert.png",
+      "description": "Плавный лес → пустыня, без резкой стены",
+      "path": "/home/user/docs/qa/phase-5-3/06-transition-forest-desert.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 110,
+      "offlineWitness": {
+        "biome": "desert",
+        "weights": {
+          "temperate": 0.4458674639497896,
+          "taiga": 0,
+          "desert": 0.5541325360502104,
+          "snowy": 0
+        },
+        "mountain": 0,
+        "snowline": 0,
+        "h": 36,
+        "species": {
+          "maple": {
+            "x": -2688,
+            "z": 1973,
+            "leaves": 15
+          },
+          "linden": {
+            "x": -2688,
+            "z": 1983,
+            "leaves": 18
+          },
+          "birch": {
+            "x": -2687,
+            "z": 1957,
+            "leaves": 17
+          },
+          "oak": {
+            "x": -2687,
+            "z": 1992,
+            "leaves": 14
+          },
+          "ash": {
+            "x": -2683,
+            "z": 1958,
+            "leaves": 16
+          },
+          "saxaul": {
+            "x": -2658,
+            "z": 2005,
+            "leaves": 0
+          },
+          "baobab": {
+            "x": -2651,
+            "z": 1992,
+            "leaves": 70
+          },
+          "palm": {
+            "x": -2647,
+            "z": 2040,
+            "leaves": 73
+          }
+        },
+        "plants": {}
+      },
+      "runtimeWitness": {
+        "biome": 4,
+        "weather": {
+          "time": 187.18333333337443,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.3356135700585501,
+          "humidity": 0.07561210440553662,
+          "fog": 0.07512242088110732,
+          "cloud": 0.14448948692202088,
+          "wind": [
+            -0.7433500171815676,
+            -0.6689026475924305
+          ],
+          "windStrength": 0.8439514377294278
+        },
+        "drawCount": 0,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 0
+      }
+    }
+  ],
+  "browserErrors": []
+}

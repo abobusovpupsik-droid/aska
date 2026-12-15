@@ -29,7 +29,7 @@ await new Promise((r) => srv.close(r));
 const BASE = `http://127.0.0.1:${PORT}/`;
 const vite = spawn(
   process.execPath,
-  ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
+  ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
   { stdio: 'ignore', detached: true },
 );
 for (let i = 0; i < 80; i++) {
@@ -197,9 +197,52 @@ for (const vp of VIEWPORTS) {
   await page.close();
 }
 
+// Real inventory/workbench/furnace panel layout checks. Import the actual TS UI
+// module in Vite dev mode; no Game/WebGL context is needed for DOM layout.
+const panelReports = [];
+for (const vp of [{ w: 1280, h: 720 }, { w: 560, h: 900 }]) {
+  const page = await browser.newPage({ viewport: { width: vp.w, height: vp.h } });
+  await page.goto(`${BASE}?tier=low`, { waitUntil: 'domcontentloaded', timeout: 240000 });
+  const panel = await page.evaluate(async () => {
+    const { InventoryScreen } = await import('/src/game/InventoryScreen.ts');
+    const { createFurnaceState } = await import('/src/game/Furnace.ts');
+    const ui = new InventoryScreen(document.body);
+    const issues = [];
+    let checks = 0;
+    const check = (name, condition) => { checks++; if (!condition) issues.push(name); };
+    const panelEl = document.querySelector('#inventory-screen .inv-panel');
+    const within = () => {
+      const r = panelEl.getBoundingClientRect();
+      return r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+    };
+    ui.open();
+    check('hand mode is 2x2', document.querySelector('#inventory-screen')?.dataset.mode === 'hand' && document.querySelectorAll('#inv-craft [data-slot-area="craft"]:not(.hidden)').length === 4);
+    check('hand panel fits viewport', within());
+    check('hand panel has no horizontal overflow', panelEl.scrollWidth <= panelEl.clientWidth + 1);
+    ui.openWorkbench();
+    check('workbench mode is 3x3', document.querySelector('#inventory-screen')?.dataset.mode === 'workbench' && document.querySelectorAll('#inv-craft [data-slot-area="craft"]:not(.hidden)').length === 9);
+    check('workbench panel fits viewport', within());
+    check('workbench panel has no horizontal overflow', panelEl.scrollWidth <= panelEl.clientWidth + 1);
+    ui.openFurnace(createFurnaceState());
+    check('furnace mode visible', document.querySelector('#inventory-screen')?.dataset.mode === 'furnace' && !document.querySelector('#furnace-panel')?.classList.contains('hidden'));
+    check('furnace input/fuel/output slots present', ['furnaceInput','furnaceFuel','furnaceOutput'].every((a) => !!document.querySelector(`#furnace-panel [data-slot-area="${a}"]`)));
+    check('furnace panel fits viewport', within());
+    check('furnace panel has no horizontal overflow', panelEl.scrollWidth <= panelEl.clientWidth + 1);
+    check('Handjet font loaded for station panels', document.fonts.check('15px Handjet'));
+    ui.dispose();
+    return { checks, issues };
+  });
+  panelReports.push({ viewport: `${vp.w}x${vp.h}`, screen: 'station-panels', ...panel });
+  console.log(`${vp.w}x${vp.h} station-panels ${panel.checks} assertions · ${panel.issues.length ? panel.issues.length + ' problems' : 'ok'}`);
+  for (const issue of panel.issues) console.log('   •', issue);
+  await page.close();
+}
+report.push(...panelReports);
 writeFileSync('/tmp/audit-ui.json', JSON.stringify(report, null, 2));
 const total = report.reduce((s, r) => s + r.issues.length, 0);
-console.log(`\nВсего проблем: ${total}. JSON: /tmp/audit-ui.json`);
+const menuChecks = VIEWPORTS.length * SCREENS.length;
+const panelChecks = panelReports.reduce((s, r) => s + r.checks, 0);
+console.log(`\nВсего: ${menuChecks} menu screens + ${panelChecks} station assertions; проблем: ${total}. JSON: /tmp/audit-ui.json`);
 
 await browser.close();
 vite.kill('SIGTERM');

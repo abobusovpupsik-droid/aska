@@ -12,18 +12,28 @@
  * для дерева / камня / железа. Поэтому hardness здесь — «канонная» жёсткость
  * (камень 1.5, дерево 2.0 …), а не прежние «секунды руками».
  */
-import { BlockId, getBlockDef } from '../world/BlockRegistry';
+import { BlockId, getBlockDef, isBark } from '../world/BlockRegistry';
 import { ORE_BY_BLOCK, ORE_DEFINITIONS, OreItemId, type OreMiningTier } from '../world/oreDefinitions';
 
 export type ToolClass = 'pickaxe' | 'axe' | 'shovel';
-export type ToolTier = 'wood' | 'stone' | 'iron';
+export type ToolTier = 'wood' | 'stone' | 'bronze' | 'iron';
+export type ItemTag = 'planks' | 'logs' | 'stone_material' | 'fuel' | 'ore' | 'berries' | 'food' | 'leather' | 'iron_ingot' | 'wood_tool' | 'stone_tool' | 'bronze_tool' | 'iron_tool';
+export type ArmorSlot = 'head' | 'chest' | 'legs' | 'feet';
+export type AmmoKind = 'bullet' | 'shot';
 
 export interface ToolDef {
-  tool: ToolClass;
+  class: ToolClass;
   tier: ToolTier;
-  /** Канонная скорость (рука 1, дерево 2, камень 4, железо 6) */
   speed: number;
   maxDurability: number;
+}
+export interface ArmorDef { slot: ArmorSlot; defense: number; maxDurability: number }
+export interface FoodDef { heal: number }
+export interface AmmoDef { kind: AmmoKind; damage: number }
+export interface WeaponDef {
+  meleeDamage: number;
+  maxDurability: number;
+  ranged?: { ammoItemId: number; reloadSeconds: number; damage: number; range: number };
 }
 
 export interface ItemDef {
@@ -34,7 +44,12 @@ export interface ItemDef {
   tile: string;
   /** Если предмет — блок, его BlockId (нужно для постановки) */
   blockId?: number;
+  tags?: readonly ItemTag[];
   tool?: ToolDef;
+  armor?: ArmorDef;
+  food?: FoodDef;
+  weapon?: WeaponDef;
+  ammo?: AmmoDef;
 }
 
 // --- ID инструментов (append-only, 256+) ---
@@ -48,41 +63,47 @@ export const ToolItemId = {
   IronPickaxe: 262,
   IronAxe: 263,
   IronShovel: 264,
+  // Append-only: бронзовые инструменты добавлены после исходного диапазона.
+  BronzePickaxe: 265,
+  BronzeAxe: 266,
+  BronzeShovel: 267,
 } as const;
 
-/** Прочность по канону: дерево 60, камень 132, железо 250 */
-const DURABILITY: Record<ToolTier, number> = { wood: 60, stone: 132, iron: 250 };
-const SPEED: Record<ToolTier, number> = { wood: 2, stone: 4, iron: 6 };
+/** Тиры: дерево 60/×2, камень 132/×4, бронза 200/×5, железо 250/×6. */
+const DURABILITY: Record<ToolTier, number> = { wood: 60, stone: 132, bronze: 200, iron: 250 };
+const SPEED: Record<ToolTier, number> = { wood: 2, stone: 4, bronze: 5, iron: 6 };
 
 const TOOL_RU: Record<ToolClass, string> = {
   pickaxe: 'Кирка',
   axe: 'Топор',
   shovel: 'Лопата',
 };
-const TIER_RU: Record<ToolTier, string> = { wood: 'деревянная', stone: 'каменная', iron: 'железная' };
-const TIER_ADJ_M: Record<ToolTier, string> = { wood: 'деревянный', stone: 'каменный', iron: 'железный' };
+const TIER_RU: Record<ToolTier, string> = { wood: 'деревянная', stone: 'каменная', bronze: 'бронзовая', iron: 'железная' };
+const TIER_ADJ_M: Record<ToolTier, string> = { wood: 'деревянный', stone: 'каменный', bronze: 'бронзовый', iron: 'железный' };
 
-/** Имя тайла-заглушки для инструмента (реальная иконка рисуется векторно, см. InventoryScreen) */
-const TIER_TILE: Record<ToolTier, string> = { wood: 'planks', stone: 'cobble', iron: 'iron_ore' };
+/** Имя тайла-заглушки для инструмента; procedural icon is drawn in ItemIcons. */
+const TIER_TILE: Record<ToolTier, string> = { wood: 'planks', stone: 'cobble', bronze: 'copper_ore', iron: 'iron_ore' };
+
+const TOOL_IDS: Record<ToolTier, Record<ToolClass, number>> = {
+  wood: { pickaxe: ToolItemId.WoodPickaxe, axe: ToolItemId.WoodAxe, shovel: ToolItemId.WoodShovel },
+  stone: { pickaxe: ToolItemId.StonePickaxe, axe: ToolItemId.StoneAxe, shovel: ToolItemId.StoneShovel },
+  iron: { pickaxe: ToolItemId.IronPickaxe, axe: ToolItemId.IronAxe, shovel: ToolItemId.IronShovel },
+  bronze: { pickaxe: ToolItemId.BronzePickaxe, axe: ToolItemId.BronzeAxe, shovel: ToolItemId.BronzeShovel },
+};
 
 function toolDefs(): ItemDef[] {
   const out: ItemDef[] = [];
-  for (const tier of ['wood', 'stone', 'iron'] as ToolTier[]) {
-    for (const tool of ['pickaxe', 'axe', 'shovel'] as ToolClass[]) {
-      const id =
-        tool === 'pickaxe'
-          ? tier === 'wood' ? ToolItemId.WoodPickaxe : tier === 'stone' ? ToolItemId.StonePickaxe : ToolItemId.IronPickaxe
-          : tool === 'axe'
-            ? tier === 'wood' ? ToolItemId.WoodAxe : tier === 'stone' ? ToolItemId.StoneAxe : ToolItemId.IronAxe
-            : tier === 'wood' ? ToolItemId.WoodShovel : tier === 'stone' ? ToolItemId.StoneShovel : ToolItemId.IronShovel;
-      const noun = tool === 'pickaxe' ? TOOL_RU.pickaxe : tool === 'axe' ? TOOL_RU.axe : TOOL_RU.shovel;
-      const adj = tool === 'pickaxe' ? TIER_RU[tier] : TIER_ADJ_M[tier];
+  for (const tier of ['wood', 'stone', 'bronze', 'iron'] as ToolTier[]) {
+    for (const toolClass of ['pickaxe', 'axe', 'shovel'] as ToolClass[]) {
+      const noun = TOOL_RU[toolClass];
+      const adj = toolClass === 'pickaxe' ? TIER_RU[tier] : TIER_ADJ_M[tier];
       out.push({
-        id,
+        id: TOOL_IDS[tier][toolClass],
         ruName: `${adj} ${noun.toLowerCase()}`,
         maxStack: 1,
         tile: TIER_TILE[tier],
-        tool: { tool, tier, speed: SPEED[tier], maxDurability: DURABILITY[tier] },
+        tags: [`${tier}_tool` as ItemTag],
+        tool: { class: toolClass, tier, speed: SPEED[tier], maxDurability: DURABILITY[tier] },
       });
     }
   }
@@ -95,6 +116,9 @@ const BLOCK_ITEM_IDS: number[] = [
   BlockId.Dirt,
   BlockId.Stone,
   BlockId.Sand,
+  BlockId.Clay,
+  BlockId.Workbench,
+  BlockId.Furnace,
   BlockId.Log,
   BlockId.Leaves,
   BlockId.Planks,
@@ -112,7 +136,35 @@ const BLOCK_ITEM_IDS: number[] = [
   BlockId.BarkLinden,
   BlockId.BarkPine,
   BlockId.LeavesSakura,
+  BlockId.BerryLingonberry,
+  BlockId.BerryStrawberry,
+  BlockId.BerrySeaBuckthorn,
+  BlockId.TallGrass,
+  BlockId.FlowerPoppy,
+  BlockId.FlowerDandelion,
+  BlockId.FlowerCornflower,
+  BlockId.FlowerChamomile,
+  BlockId.MushroomRed,
+  BlockId.MushroomBrown,
+  BlockId.Reed,
+  // Phase 5.3 biome blocks; all are append-only, under 0x80.
+  BlockId.LogSpruce, BlockId.LeavesSpruce, BlockId.LogCedar, BlockId.LeavesCedar,
+  BlockId.LogFir, BlockId.LeavesFir, BlockId.LogLarch, BlockId.LeavesLarch,
+  BlockId.LeavesPineSnow, BlockId.LeavesSpruceSnow, BlockId.LeavesCedarSnow, BlockId.LeavesFirSnow, BlockId.LeavesLarchSnow,
+  BlockId.LogBaobab, BlockId.LeavesBaobab, BlockId.LogSaxaul, BlockId.LogPalm, BlockId.LeavesPalm, BlockId.Yucca,
+  BlockId.Snow, BlockId.SnowGrass, BlockId.Ice, BlockId.Sandstone, BlockId.Cactus,
+  BlockId.DryGrass, BlockId.DeadBush, BlockId.Lichen,
 ];
+
+function blockTags(id: number): ItemTag[] {
+  const tags: ItemTag[] = [];
+  if (id === BlockId.Planks) tags.push('planks', 'fuel');
+  if (isBark(id)) tags.push('logs', 'fuel');
+  if (new Set<number>([BlockId.Stone, BlockId.Cobble, BlockId.Brick, BlockId.Gravel, BlockId.Sandstone]).has(id)) tags.push('stone_material');
+  if (ORE_BY_BLOCK.has(id)) tags.push('ore');
+  if (id === BlockId.CoalOre) tags.push('fuel');
+  return tags;
+}
 
 export const ITEM_DEFS: Record<number, ItemDef> = Object.fromEntries([
   ...BLOCK_ITEM_IDS.map((id) => [
@@ -123,6 +175,7 @@ export const ITEM_DEFS: Record<number, ItemDef> = Object.fromEntries([
       maxStack: 64,
       tile: getBlockDef(id).tiles.top,
       blockId: id,
+      tags: blockTags(id),
     } as ItemDef,
   ]),
   ...toolDefs().map((d) => [d.id, d] as const),
@@ -142,32 +195,112 @@ export const MaterialItemId = {
   Lapis: OreItemId.Lapis,
   Diamond: OreItemId.Diamond,
   Emerald: OreItemId.Emerald,
+  Lingonberry: 292,
+  Strawberry: 293,
+  SeaBuckthorn: 294,
+  Mushroom: 295,
+  Seeds: 296,
+  // Append-only material/equipment IDs (all new items begin after 296).
+  CopperIngot: 310,
+  TinIngot: 311,
+  BronzeIngot: 312,
+  GoldIngot: 313,
+  Clay: 314,
+  Rope: 315,
+  Leather: 316,
+  RawMeat: 317,
+  CookedMeat: 318,
+  CookedMushroom: 319,
+  Gunpowder: 320,
+  Bullet: 321,
+  Shot: 322,
+} as const;
+
+export const EquipmentItemId = {
+  WoodenSword: 297,
+  StoneSword: 298,
+  BronzeSword: 299,
+  IronSword: 300,
+  FlintlockMusket: 301,
+  LeatherHelmet: 302,
+  LeatherChestplate: 303,
+  LeatherLeggings: 304,
+  LeatherBoots: 305,
+  IronHelmet: 306,
+  IronChestplate: 307,
+  IronLeggings: 308,
+  IronBoots: 309,
 } as const;
 
 const MATERIAL_DEFS: ItemDef[] = [
-  { id: MaterialItemId.Coal, ruName: 'Уголь', maxStack: 64, tile: 'coal_ore' },
-  { id: MaterialItemId.Stick, ruName: 'Палка', maxStack: 64, tile: 'planks' },
-  { id: MaterialItemId.IronIngot, ruName: 'Железный слиток', maxStack: 64, tile: 'iron_ore' },
-  { id: MaterialItemId.TinOre, ruName: 'Оловянная руда', maxStack: 64, tile: 'tin_ore' },
-  { id: MaterialItemId.CopperOre, ruName: 'Медная руда', maxStack: 64, tile: 'copper_ore' },
-  { id: MaterialItemId.GoldOre, ruName: 'Золотая руда', maxStack: 64, tile: 'gold_ore' },
-  { id: MaterialItemId.Niter, ruName: 'Селитра', maxStack: 64, tile: 'niter_ore' },
-  { id: MaterialItemId.Sulfur, ruName: 'Сера', maxStack: 64, tile: 'sulfur_ore' },
-  { id: MaterialItemId.Redstone, ruName: 'Красный камень', maxStack: 64, tile: 'redstone_ore' },
-  { id: MaterialItemId.Lapis, ruName: 'Лазурит', maxStack: 64, tile: 'lapis_ore' },
-  { id: MaterialItemId.Diamond, ruName: 'Алмаз', maxStack: 64, tile: 'diamond_ore' },
-  { id: MaterialItemId.Emerald, ruName: 'Изумруд', maxStack: 64, tile: 'emerald_ore' },
+  { id: MaterialItemId.Coal, ruName: 'Уголь', maxStack: 64, tile: 'coal_ore', tags: ['ore', 'fuel'] },
+  { id: MaterialItemId.Stick, ruName: 'Палка', maxStack: 64, tile: 'planks', tags: ['fuel'] },
+  { id: MaterialItemId.IronIngot, ruName: 'Железный слиток', maxStack: 64, tile: 'iron_ore', tags: ['iron_ingot'] },
+  { id: MaterialItemId.TinOre, ruName: 'Оловянная руда', maxStack: 64, tile: 'tin_ore', tags: ['ore'] },
+  { id: MaterialItemId.CopperOre, ruName: 'Медная руда', maxStack: 64, tile: 'copper_ore', tags: ['ore'] },
+  { id: MaterialItemId.GoldOre, ruName: 'Золотая руда', maxStack: 64, tile: 'gold_ore', tags: ['ore'] },
+  { id: MaterialItemId.Niter, ruName: 'Селитра', maxStack: 64, tile: 'niter_ore', tags: ['ore'] },
+  { id: MaterialItemId.Sulfur, ruName: 'Сера', maxStack: 64, tile: 'sulfur_ore', tags: ['ore'] },
+  { id: MaterialItemId.Redstone, ruName: 'Красный камень', maxStack: 64, tile: 'redstone_ore', tags: ['ore'] },
+  { id: MaterialItemId.Lapis, ruName: 'Лазурит', maxStack: 64, tile: 'lapis_ore', tags: ['ore'] },
+  { id: MaterialItemId.Diamond, ruName: 'Алмаз', maxStack: 64, tile: 'diamond_ore', tags: ['ore'] },
+  { id: MaterialItemId.Emerald, ruName: 'Изумруд', maxStack: 64, tile: 'emerald_ore', tags: ['ore'] },
+  { id: MaterialItemId.Lingonberry, ruName: 'Брусника', maxStack: 64, tile: 'plant_berry_lingonberry_ripe', tags: ['berries', 'food'], food: { heal: 2 } },
+  { id: MaterialItemId.Strawberry, ruName: 'Земляника', maxStack: 64, tile: 'plant_berry_strawberry_ripe', tags: ['berries', 'food'], food: { heal: 2 } },
+  { id: MaterialItemId.SeaBuckthorn, ruName: 'Облепиха', maxStack: 64, tile: 'plant_berry_seabuckthorn_ripe', tags: ['berries', 'food'], food: { heal: 2 } },
+  { id: MaterialItemId.Mushroom, ruName: 'Гриб', maxStack: 64, tile: 'plant_mushroom_brown', tags: ['food'], food: { heal: 1 } },
+  { id: MaterialItemId.Seeds, ruName: 'Семена', maxStack: 64, tile: 'plant_tall_grass' },
+  { id: MaterialItemId.CopperIngot, ruName: 'Медный слиток', maxStack: 64, tile: 'copper_ore' },
+  { id: MaterialItemId.TinIngot, ruName: 'Оловянный слиток', maxStack: 64, tile: 'tin_ore' },
+  { id: MaterialItemId.BronzeIngot, ruName: 'Бронзовый слиток', maxStack: 64, tile: 'gold_ore' },
+  { id: MaterialItemId.GoldIngot, ruName: 'Золотой слиток', maxStack: 64, tile: 'gold_ore' },
+  { id: MaterialItemId.Clay, ruName: 'Глина', maxStack: 64, tile: 'dirt' },
+  { id: MaterialItemId.Rope, ruName: 'Верёвка', maxStack: 64, tile: 'plant_reed' },
+  { id: MaterialItemId.Leather, ruName: 'Кожа', maxStack: 64, tile: 'leaves' , tags: ['leather'] },
+  { id: MaterialItemId.RawMeat, ruName: 'Сырое мясо', maxStack: 64, tile: 'brick', tags: ['food'], food: { heal: 2 } },
+  { id: MaterialItemId.CookedMeat, ruName: 'Жареное мясо', maxStack: 64, tile: 'brick', tags: ['food'], food: { heal: 6 } },
+  { id: MaterialItemId.CookedMushroom, ruName: 'Жареный гриб', maxStack: 64, tile: 'plant_mushroom_brown', tags: ['food'], food: { heal: 4 } },
+  { id: MaterialItemId.Gunpowder, ruName: 'Порох', maxStack: 64, tile: 'coal_ore' },
+  { id: MaterialItemId.Bullet, ruName: 'Пуля', maxStack: 64, tile: 'iron_ore', ammo: { kind: 'bullet', damage: 12 } },
+  { id: MaterialItemId.Shot, ruName: 'Дробь', maxStack: 64, tile: 'gravel', ammo: { kind: 'shot', damage: 6 } },
 ];
 for (const d of MATERIAL_DEFS) ITEM_DEFS[d.id] = d;
+
+const TIER_TAG: Record<ToolTier, ItemTag> = { wood: 'wood_tool', stone: 'stone_tool', bronze: 'bronze_tool', iron: 'iron_tool' };
+const SWORD_DEFS: ItemDef[] = [
+  { id: EquipmentItemId.WoodenSword, ruName: 'Деревянный меч', maxStack: 1, tile: 'planks', tags: [TIER_TAG.wood], weapon: { meleeDamage: 4, maxDurability: 60 } },
+  { id: EquipmentItemId.StoneSword, ruName: 'Каменный меч', maxStack: 1, tile: 'cobble', tags: [TIER_TAG.stone], weapon: { meleeDamage: 5, maxDurability: 132 } },
+  { id: EquipmentItemId.BronzeSword, ruName: 'Бронзовый меч', maxStack: 1, tile: 'copper_ore', tags: [TIER_TAG.bronze], weapon: { meleeDamage: 6, maxDurability: 200 } },
+  { id: EquipmentItemId.IronSword, ruName: 'Железный меч', maxStack: 1, tile: 'iron_ore', tags: [TIER_TAG.iron], weapon: { meleeDamage: 7, maxDurability: 250 } },
+  { id: EquipmentItemId.FlintlockMusket, ruName: 'Кремнёвый мушкет', maxStack: 1, tile: 'iron_ore', weapon: { meleeDamage: 2, maxDurability: 180, ranged: { ammoItemId: MaterialItemId.Bullet, reloadSeconds: 2, damage: 12, range: 48 } } },
+];
+const ARMOR_DEFS: ItemDef[] = [
+  { id: EquipmentItemId.LeatherHelmet, ruName: 'Кожаный шлем', maxStack: 1, tile: 'leaves', tags: ['leather'], armor: { slot: 'head', defense: 1, maxDurability: 55 } },
+  { id: EquipmentItemId.LeatherChestplate, ruName: 'Кожаная куртка', maxStack: 1, tile: 'leaves', tags: ['leather'], armor: { slot: 'chest', defense: 3, maxDurability: 80 } },
+  { id: EquipmentItemId.LeatherLeggings, ruName: 'Кожаные штаны', maxStack: 1, tile: 'leaves', tags: ['leather'], armor: { slot: 'legs', defense: 2, maxDurability: 75 } },
+  { id: EquipmentItemId.LeatherBoots, ruName: 'Кожаные ботинки', maxStack: 1, tile: 'leaves', tags: ['leather'], armor: { slot: 'feet', defense: 1, maxDurability: 65 } },
+  { id: EquipmentItemId.IronHelmet, ruName: 'Железный шлем', maxStack: 1, tile: 'iron_ore', armor: { slot: 'head', defense: 2, maxDurability: 165 } },
+  { id: EquipmentItemId.IronChestplate, ruName: 'Железный нагрудник', maxStack: 1, tile: 'iron_ore', armor: { slot: 'chest', defense: 6, maxDurability: 240 } },
+  { id: EquipmentItemId.IronLeggings, ruName: 'Железные поножи', maxStack: 1, tile: 'iron_ore', armor: { slot: 'legs', defense: 5, maxDurability: 225 } },
+  { id: EquipmentItemId.IronBoots, ruName: 'Железные ботинки', maxStack: 1, tile: 'iron_ore', armor: { slot: 'feet', defense: 2, maxDurability: 195 } },
+];
+for (const d of [...SWORD_DEFS, ...ARMOR_DEFS]) ITEM_DEFS[d.id] = d;
 
 /** Блоки, которые выпадают не собой, а другим предметом (камень → булыжник) */
 const DROP_OVERRIDE: Record<number, number> = {
   [BlockId.Stone]: BlockId.Cobble,
   [BlockId.Grass]: BlockId.Dirt,
+  [BlockId.Clay]: MaterialItemId.Clay,
   [BlockId.CoalOre]: MaterialItemId.Coal,
   [BlockId.IronOre]: BlockId.IronOre,
   [BlockId.Leaves]: BlockId.Leaves,
   [BlockId.LeavesSakura]: BlockId.Leaves,
+  [BlockId.BerryLingonberry]: MaterialItemId.Lingonberry,
+  [BlockId.BerryStrawberry]: MaterialItemId.Strawberry,
+  [BlockId.BerrySeaBuckthorn]: MaterialItemId.SeaBuckthorn,
+  [BlockId.MushroomRed]: MaterialItemId.Mushroom,
+  [BlockId.MushroomBrown]: MaterialItemId.Mushroom,
+  [BlockId.TallGrass]: MaterialItemId.Seeds,
 };
 
 export function getItemDef(id: number): ItemDef | undefined {
@@ -180,6 +313,20 @@ export function isItem(id: number): boolean {
 
 export function isTool(id: number): boolean {
   return ITEM_DEFS[id]?.tool !== undefined;
+}
+
+export function isEquipment(id: number): boolean {
+  const d = ITEM_DEFS[id];
+  return !!(d?.tool || d?.weapon || d?.armor);
+}
+
+export function maxDurabilityOf(id: number): number {
+  const d = ITEM_DEFS[id];
+  return d?.tool?.maxDurability ?? d?.weapon?.maxDurability ?? d?.armor?.maxDurability ?? 0;
+}
+
+export function hasItemTag(id: number, tag: ItemTag): boolean {
+  return ITEM_DEFS[id]?.tags?.includes(tag) ?? false;
 }
 
 export function toolOf(id: number): ToolDef | undefined {
@@ -196,29 +343,32 @@ export function dropOfBlock(blockId: number): number {
   return ORE_BY_BLOCK.get(blockId)?.dropId ?? DROP_OVERRIDE[blockId] ?? blockId;
 }
 
-const TIER_RANK: Record<ToolTier, number> = { wood: 0, stone: 1, iron: 2 };
-const ORE_TIER_RANK: Record<OreMiningTier, number> = { wood: 0, stone: 1, iron: 2 };
+const TIER_RANK: Record<ToolTier, number> = { wood: 0, stone: 1, bronze: 2, iron: 3 };
+const ORE_TIER_RANK: Record<OreMiningTier, number> = { wood: 0, stone: 1, iron: 3 };
 
 /** Null means no item drop: ores require a pickaxe of at least their configured tier. */
 export function miningDropOfBlock(blockId: number, toolId: number | null): number | null {
   const ore = ORE_BY_BLOCK.get(blockId);
   if (!ore) return dropOfBlock(blockId);
   const tool = toolId === null ? undefined : toolOf(toolId);
-  if (!tool || tool.tool !== 'pickaxe' || TIER_RANK[tool.tier] < ORE_TIER_RANK[ore.requiredTier]) return null;
+  if (!tool || tool.class !== 'pickaxe' || TIER_RANK[tool.tier] < ORE_TIER_RANK[ore.requiredTier]) return null;
   return ore.dropId;
 }
 
 // --- Классы блоков для бонуса инструмента ---
 const PICKAXE_BLOCKS = new Set<number>([
+  BlockId.Furnace, BlockId.Sandstone, BlockId.Ice,
   BlockId.Stone, BlockId.Cobble, BlockId.Brick, BlockId.Glowrock,
   ...ORE_DEFINITIONS.map((ore) => ore.blockId),
 ]);
 const AXE_BLOCKS = new Set<number>([
+  BlockId.Workbench,
   BlockId.Log, BlockId.Planks,
   BlockId.BarkMaple, BlockId.BarkAsh, BlockId.BarkBirch, BlockId.BarkLinden, BlockId.BarkPine,
+  BlockId.LogSpruce, BlockId.LogCedar, BlockId.LogFir, BlockId.LogLarch, BlockId.LogBaobab, BlockId.LogSaxaul, BlockId.LogPalm,
 ]);
 const SHOVEL_BLOCKS = new Set<number>([
-  BlockId.Dirt, BlockId.Grass, BlockId.Sand, BlockId.Gravel,
+  BlockId.Dirt, BlockId.Grass, BlockId.Sand, BlockId.Gravel, BlockId.Clay, BlockId.Snow, BlockId.SnowGrass,
 ]);
 
 /** Какой класс инструмента нужен блоку (null — ломается любым) */
@@ -240,6 +390,9 @@ const HARDNESS: Record<number, number> = {
   [BlockId.Grass]: 0.6,
   [BlockId.Dirt]: 0.5,
   [BlockId.Sand]: 0.5,
+  [BlockId.Clay]: 0.6,
+  [BlockId.Workbench]: 2.0,
+  [BlockId.Furnace]: 3.5,
   [BlockId.Gravel]: 0.6,
   [BlockId.Log]: 2.0,
   [BlockId.Planks]: 2.0,
@@ -248,6 +401,10 @@ const HARDNESS: Record<number, number> = {
   [BlockId.BarkBirch]: 2.0,
   [BlockId.BarkLinden]: 2.0,
   [BlockId.BarkPine]: 2.0,
+  [BlockId.LogSpruce]: 2.0, [BlockId.LogCedar]: 2.0, [BlockId.LogFir]: 2.0, [BlockId.LogLarch]: 2.0,
+  [BlockId.LogBaobab]: 2.0, [BlockId.LogSaxaul]: 1.4, [BlockId.LogPalm]: 1.8,
+  [BlockId.Snow]: 0.2, [BlockId.SnowGrass]: 0.6, [BlockId.Ice]: 0.5, [BlockId.Sandstone]: 2.0,
+  [BlockId.Cactus]: 0.4, [BlockId.DryGrass]: 0.1, [BlockId.DeadBush]: 0.1, [BlockId.Lichen]: 0.1,
   [BlockId.Stone]: 1.5,
   [BlockId.Cobble]: 2.0,
   [BlockId.Brick]: 2.0,
@@ -272,6 +429,17 @@ const HARDNESS: Record<number, number> = {
   [BlockId.LeavesBirch]: 0.2,
   [BlockId.LeavesLinden]: 0.2,
   [BlockId.LeavesPine]: 0.2,
+  [BlockId.BerryLingonberry]: 0.1,
+  [BlockId.BerryStrawberry]: 0.1,
+  [BlockId.BerrySeaBuckthorn]: 0.1,
+  [BlockId.TallGrass]: 0.1,
+  [BlockId.FlowerPoppy]: 0.1,
+  [BlockId.FlowerDandelion]: 0.1,
+  [BlockId.FlowerCornflower]: 0.1,
+  [BlockId.FlowerChamomile]: 0.1,
+  [BlockId.MushroomRed]: 0.1,
+  [BlockId.MushroomBrown]: 0.1,
+  [BlockId.Reed]: 0.1,
 };
 
 /** Канонная жёсткость блока. Infinity — не ломается. */
@@ -293,7 +461,7 @@ export function breakTimeSeconds(blockId: number, toolId: number | null): number
   const tool = toolId === null ? undefined : toolOf(toolId);
   if (tool) {
     const cls = toolClassForBlock(blockId);
-    if (cls && cls === tool.tool) speed = tool.speed;
+    if (cls && cls === tool.class) speed = tool.speed;
   }
   return (hardness * 1.6) / speed;
 }

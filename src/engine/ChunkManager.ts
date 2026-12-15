@@ -1,3 +1,4 @@
+import { blockIdOf } from '../world/BlockState';
 import { CHUNK_SIZE, RENDER_RADIUS } from '../utils/constants';
 import { World } from '../world/World';
 import type { GenerateResponse, WorkerEdit } from '../worker/terrain.worker';
@@ -115,7 +116,7 @@ export class ChunkManager {
       if (!this.flora) return;
       this.flora.addChunk(cx, cz, this.lodCx, this.lodCz, (x, z) => {
         const g = world.groundHeightAtWorld(x, z);
-        return { y: g, block: world.getBlockWorld(x, g, z) };
+        return { y: g, block: blockIdOf(world.getBlockWorld(x, g, z)) };
       });
     };
   }

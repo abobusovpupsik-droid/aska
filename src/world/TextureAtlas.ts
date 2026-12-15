@@ -110,7 +110,7 @@ export function paintTile(name: TileName, size: number): HTMLCanvasElement {
   // пиксели с a=0 (у непрозрачных тайлов это маска тинта, например земля под
   // травой) иначе почернеют. Прозрачность нужна только листве (cutout),
   // поэтому у остальных тайлов альфу поднимаем до 255.
-  const isCutoutTile = name.startsWith('leaves');
+  const isCutoutTile = name.startsWith('leaves') || name.startsWith('plant_');
   const rgba = new Uint8ClampedArray(art.rgba);
   if (!isCutoutTile) {
     for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;

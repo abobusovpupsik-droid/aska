@@ -14,11 +14,18 @@ import { InputRouter } from './InputRouter';
 import { runMesherTests } from '../world/mesherValidation';
 import { runTerrainTests } from '../world/terrainValidation';
 import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
-import { BlockId } from '../world/BlockRegistry';
+import { BlockId, isCrossedPlant } from '../world/BlockRegistry';
+import { blockIdOf, normalizeBlockState } from '../world/BlockState';
+import { hash2D } from '../world/noise';
+import { berryHarvestOf } from '../game/berryHarvest';
 import { ChunkManager } from './ChunkManager';
 import { FloraLayer } from '../world/FloraLayer';
 import { InventoryScreen } from '../game/InventoryScreen';
-import { breakTimeSeconds, costsDurability, miningDropOfBlock } from '../game/items';
+import { FurnaceSystem } from '../game/Furnace';
+import { stationTypeForBlock } from '../game/Stations';
+import { cachedIconIds } from '../game/ItemIcons';
+import { breakTimeSeconds, costsDurability, miningDropOfBlock, getItemDef, EquipmentItemId, MaterialItemId } from '../game/items';
+import { tryFireRangedWeapon, type RangedUseState } from '../game/Combat';
 import { ItemEntities } from './ItemEntities';
 import { ToolItemId } from '../game/items';
 import { CrackOverlay } from './CrackOverlay';
@@ -48,6 +55,8 @@ import type { SsgiEffectCompat as SSGICompat } from './SsgiEffectCompat';
 import type { SSGIEffect } from 'realism-effects';
 import { ExposureEffect } from './ExposureEffect';
 import { ColorGradingEffect } from './ColorGradingEffect';
+import { climateAt } from '../world/biomes';
+import { weatherAt, WeatherParticles, type WeatherState } from './Weather';
 
 /**
  * Игровой цикл (Шаг 3):
@@ -166,8 +175,16 @@ export class Game {
   /** Публично: роутеру ввода нужно знать, открыт ли инвентарь */
   inventoryScreen!: InventoryScreen;
   private drops: ItemEntities;
+  /** Sparse persistent furnace block entities keyed by world coordinates. */
+  private readonly furnaces = new FurnaceSystem();
   private crack: CrackOverlay;
+  private weatherParticles: WeatherParticles | null = null;
+  private weatherState: WeatherState | null = null;
+  private baseFogBeta = 0;
+  private precipitationOverride: number | null = null;
   private inventoryOpen = false;
+  private rangedUseState: RangedUseState = { readyAt: 0, shotsFired: 0 };
+  lastWeaponAction: { kind: 'melee' | 'shot'; damage: number; ammoItemId?: number; range?: number; direction?: [number, number, number] } | null = null;
   private breakHeld = false;
   private breaking: { x: number; y: number; z: number; progress: number } | null = null;
   /** Перенос незавершённого удара (отпустили ЛКМ / прицел мигнул) */
@@ -330,6 +347,8 @@ export class Game {
       this.settings = applyTier(this.settings, tierParam);
     }
     const lightMode0 = (params0.get('light') ?? 'high').toLowerCase();
+    const seedParam = Number(params0.get('seed'));
+    const worldSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam | 0 : SEED;
 
     // --- Renderer ---
     // preserveDrawingBuffer: без него toDataURL/скриншот из скриптов отдаёт
@@ -363,10 +382,12 @@ export class Game {
 
     // --- Атлас + мир ---
     this.atlas = new TextureAtlas();
-    this.terrain = new TerrainGenerator(SEED);
+    this.terrain = new TerrainGenerator(worldSeed);
     // --- Ветер (Б-4): один набор униформ на мир, флору и облака ---
     this.wind = new WindState(createWindUniforms());
     this.wind.setWeather((params.get('weather') as 'calm' | 'breeze' | 'storm') ?? 'breeze');
+    this.baseFogBeta = this.lighting.uFogBeta.value;
+    this.weatherParticles = new WeatherParticles(this.scene, worldSeed);
     this.world = new World({
       atlasTexture: this.atlas.texture,
       atlasNormal: this.atlas.normalMap,
@@ -374,10 +395,7 @@ export class Game {
       atlasUv: tileUv,
       fallback: (x, y, z) => this.terrain.blockAtWithTrees(x, y, z),
       // Сид приходит из меню (?seed=…); без него — константа для smoke-тестов
-      seed: (() => {
-        const q = Number(new URLSearchParams(window.location.search).get('seed'));
-        return Number.isFinite(q) && q > 0 ? q : SEED;
-      })(),
+      seed: worldSeed,
       lightingUniforms: this.lighting,
       windUniforms: this.wind.uniforms,
       windEnabled: params.get('wind') !== '0',
@@ -662,8 +680,8 @@ export class Game {
     // Коллизии: контроллер спрашивает мир про твёрдость и воду. Вода —
     // отдельный запрос: в неё можно входить, но не «сквозь всё» как раньше.
     this.player.setWorld(
-      (x, y, z) => this.world.getBlockWorld(x, y, z) !== BlockId.Air && this.world.getBlockWorld(x, y, z) !== BlockId.Water,
-      (x, y, z) => this.world.getBlockWorld(x, y, z) === BlockId.Water,
+      (x, y, z) => { const id = blockIdOf(this.world.getBlockWorld(x, y, z)); return id !== BlockId.Air && id !== BlockId.Water && !isCrossedPlant(id); },
+      (x, y, z) => blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.Water,
     );
     // Спавн на поверхность, а не в воздухе: пользователь на тесте летал над
     // миром и не мог проверить воду/коллизии.
@@ -701,10 +719,20 @@ export class Game {
     this.inventoryScreen.addItem(ToolItemId.WoodPickaxe, 1);
     this.inventoryScreen.addItem(ToolItemId.WoodAxe, 1);
     this.inventoryScreen.addItem(ToolItemId.WoodShovel, 1);
+    this.player.setArmor(
+      () => this.inventoryScreen.inventory.getArmorDefense(),
+      () => { this.inventoryScreen.inventory.damageArmor(1); this.inventoryScreen.renderAll(); },
+    );
+    this.player.onHealthChange = (health, max) => this.updateHealthHud(health, max);
+    this.updateHealthHud(this.player.health, this.player.maxHealth);
 
     this.drops = new ItemEntities();
     this.drops.setAtlas(this.atlas.texture);
     this.scene.add(this.drops.mesh);
+    this.inventoryScreen.onOverflow = (id, count, durability) => {
+      const p = this.camera.position;
+      this.drops.spawn(id, p.x + 0.4, p.y - 0.35, p.z, count, durability);
+    };
     this.crack = new CrackOverlay();
     this.scene.add(this.crack.mesh);
     this.breakFill = document.getElementById('break-fill');
@@ -757,8 +785,8 @@ export class Game {
     this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
     this.renderer.domElement.addEventListener('mousedown', (e) => {
       if (!this.player.isLocked || this.inventoryOpen) return;
-      if (e.button === 0) this.startBreak();
-      else if (e.button === 2) this.placeBlock();
+      if (e.button === 0) { if (!this.useSelectedWeapon()) this.startBreak(); }
+      else if (e.button === 2) { if (!this.interactStation() && !this.eatSelectedFood() && !this.useTargetBlock()) this.placeBlock(); }
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.cancelBreak();
@@ -821,9 +849,18 @@ export class Game {
     (window as unknown as { __askaFpsSnapshot?: () => { times: number[] } }).__askaFpsSnapshot = () => ({
       times: this.benchTimes ? this.benchTimes.slice() : [],
     });
+    // Wall-clock frame samples (unclamped), separate from simulation dt which
+    // is capped at 100 ms and therefore cannot be used as an FPS benchmark.
+    const fpsDebug = window as unknown as {
+      __askaFrameTimeReset?: () => void;
+      __askaFrameTimeSnapshot?: () => { times: number[] };
+    };
+    fpsDebug.__askaFrameTimeReset = () => { this.frameStamps = []; this.lastFrameStamp = performance.now(); };
+    fpsDebug.__askaFrameTimeSnapshot = () => ({ times: this.frameStamps.slice() });
 
     // Отладочный хэндл (используется smoke-тестом для детерминированной камеры)
     (window as unknown as { __game?: Game }).__game = this;
+    (window as unknown as { __askaItemIconCacheIds?: () => number[] }).__askaItemIconCacheIds = () => cachedIconIds();
 
     this.updateStats();
   }
@@ -1246,7 +1283,9 @@ export class Game {
         pitch: this.camera.rotation.x,
       },
       edits,
-      playedSec: Math.round(this.playedSec),
+      berryCooldowns: this.world.berryCooldownSnapshot(),
+      furnaces: this.furnaces.snapshot(),
+      playedSec: this.playedSec,
       broken: this.brokenCount,
     };
   }
@@ -1260,8 +1299,13 @@ export class Game {
     // Журнал правок: применяем ДО первого меша, иначе чанки соберутся без них
     this.world.editLog.clear();
     for (const [x, y, z, id] of data.edits ?? []) {
-      this.world.editLog.set(`${x},${y},${z}`, id);
+      this.world.editLog.set(`${x},${y},${z}`, normalizeBlockState(id));
     }
+    this.world.restoreBerryCooldowns(data.berryCooldowns);
+    const validFurnaces = (data.furnaces ?? []).filter(([x, y, z]) =>
+      blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.Furnace,
+    );
+    this.furnaces.restore(validFurnaces);
     if (Number.isFinite(data.dayTime)) {
       this.dayTime = data.dayTime;
       this.frozenTime = null;
@@ -1743,6 +1787,17 @@ export class Game {
     return { x: x0, z: z0, ground: this.terrain.groundHeightAt(x0, z0), yaw: 0 };
   }
 
+  private updateHealthHud(health: number, maxHealth: number): void {
+    const fill = document.getElementById('health-fill');
+    const value = document.getElementById('health-value');
+    const pct = maxHealth > 0 ? Math.max(0, Math.min(1, health / maxHealth)) : 0;
+    if (fill) fill.style.width = `${(pct * 100).toFixed(1)}%`;
+    if (value) value.textContent = `${Math.ceil(health)}/${maxHealth}`;
+    const hud = document.getElementById('health-hud');
+    hud?.setAttribute('aria-valuenow', String(health));
+    hud?.setAttribute('aria-valuemax', String(maxHealth));
+  }
+
   private updateStats(): void {
     const s = this.world.stats;
     const q = this.chunkManager.queueSize;
@@ -2069,8 +2124,8 @@ export class Game {
       dir,
       8,
       (x, y, z) => {
-        const id = this.world.getBlockWorld(x, y, z);
-        return id === BlockId.Water ? 0 : id;
+        const raw = this.world.getBlockWorld(x, y, z);
+        return blockIdOf(raw) === BlockId.Water ? 0 : raw;
       },
     );
 
@@ -2165,10 +2220,10 @@ export class Game {
       dt,
       this.camera.position,
       (x, y, z) => {
-        const b = this.world.getBlockWorld(x, y, z);
-        return b !== BlockId.Air && b !== BlockId.Water;
+        const b = blockIdOf(this.world.getBlockWorld(x, y, z));
+        return b !== BlockId.Air && b !== BlockId.Water && !isCrossedPlant(b);
       },
-      (x, y, z) => this.world.getBlockWorld(x, y, z) === BlockId.Water,
+      (x, y, z) => blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.Water,
       (id, count, durability) => {
         // Сколько реально влезло — остаток остаётся лежать в мире
         const leftover = this.inventoryScreen.addItem(id, count, durability);
@@ -2212,7 +2267,8 @@ export class Game {
       return;
     }
     this.breakCarry = Math.max(0, this.breakCarry - dt * 1.2);
-    const id = this.world.getBlockWorld(hit.x, hit.y, hit.z);
+    const raw = this.world.getBlockWorld(hit.x, hit.y, hit.z);
+    const id = blockIdOf(raw);
     if (id === BlockId.Air) {
       if (this.breaking) this.cancelBreak();
       return;
@@ -2252,11 +2308,20 @@ export class Game {
 
     if (this.breaking.progress >= 1) {
       if (hit.y > 0) {
+        // Станционная block entity живёт отдельно от чанка; при добыче печи
+        // возвращаем содержимое как pickup до удаления записи.
+        if (id === BlockId.Furnace) {
+          const state = this.furnaces.remove(hit.x, hit.y, hit.z);
+          if (state) for (const stack of [state.input, state.fuel, state.output]) {
+            if (stack) this.drops.spawn(stack.id, hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, stack.count, stack.durability);
+          }
+        }
         // Блок уничтожен → превращается в выпавший предмет
         this.world.setBlockWorld(hit.x, hit.y, hit.z, BlockId.Air);
         // Блок → предмет: камень даёт булыжник, руда — уголь/руду, трава — землю
         const dropId = miningDropOfBlock(id, this.inventoryScreen.inventory.getSelected()?.id ?? null);
-        if (dropId !== null) this.drops.spawn(dropId, hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, 1);
+        const plantSeedDrops = id !== BlockId.TallGrass || hash2D(hit.x, hit.z, this.world.getSeed() ^ hit.y) < 0.28;
+        if (dropId !== null && plantSeedDrops) this.drops.spawn(dropId, hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, 1);
         // Износ инструмента: −1 за блок (листва и трава бесплатны)
         if (costsDurability(id)) {
           if (this.inventoryScreen.damageSelectedTool()) this.playToolBreak();
@@ -2268,6 +2333,84 @@ export class Game {
     }
   }
 
+  /** Primary action for melee weapons and the flintlock; no mobs are required yet. */
+  private useSelectedWeapon(): boolean {
+    const selected = this.inventoryScreen.inventory.getSelected();
+    const def = selected ? getItemDef(selected.id) : undefined;
+    const weapon = def?.weapon;
+    if (!selected || !weapon) return false;
+    if (weapon.ranged) {
+      const result = tryFireRangedWeapon(
+        weapon,
+        this.rangedUseState,
+        this.playedSec,
+        (ammoId) => this.inventoryScreen.inventory.countOwned(ammoId) > 0 &&
+          getItemDef(ammoId)?.ammo?.kind === getItemDef(weapon.ranged!.ammoItemId)?.ammo?.kind,
+      );
+      if (!result.fired || result.ammoItemId === null) return true;
+      if (!this.inventoryScreen.inventory.consumeItem(result.ammoItemId, 1)) return true;
+      this.rangedUseState = result.state;
+      const direction = new THREE.Vector3();
+      this.camera.getWorldDirection(direction);
+      this.lastWeaponAction = {
+        kind: 'shot', damage: result.damage, ammoItemId: result.ammoItemId,
+        range: weapon.ranged.range, direction: [direction.x, direction.y, direction.z],
+      };
+      if (this.inventoryScreen.damageSelectedEquipment()) this.playToolBreak();
+      this.inventoryScreen.renderAll();
+      return true;
+    }
+    this.lastWeaponAction = { kind: 'melee', damage: weapon.meleeDamage };
+    if (this.inventoryScreen.damageSelectedEquipment()) this.playToolBreak();
+    else this.inventoryScreen.renderAll();
+    return true;
+  }
+
+  eatSelectedFood(): boolean {
+    const selected = this.inventoryScreen.inventory.getSelected();
+    const food = selected ? getItemDef(selected.id)?.food : undefined;
+    if (!selected || !food || this.player.health >= this.player.maxHealth) return false;
+    const healed = this.player.heal(food.heal);
+    if (healed <= 0) return false;
+    this.inventoryScreen.consumeSelected(1);
+    return true;
+  }
+
+  /** Debug/test API: exact same action path as the primary mouse button. */
+  debugUseSelectedWeapon(): boolean { return this.useSelectedWeapon(); }
+  debugApplyDamage(raw: number): number { return this.player.applyDamage(raw); }
+
+  /** Right-click station interaction; only the actual raycast target may consume use. */
+  private interactStation(): boolean {
+    const hit = this.currentHit;
+    if (!hit) return false;
+    const id = blockIdOf(this.world.getBlockWorld(hit.x, hit.y, hit.z));
+    const station = stationTypeForBlock(id);
+    if (station === 'workbench') {
+      this.inventoryScreen.openWorkbench();
+      return true;
+    }
+    if (station === 'furnace') {
+      this.inventoryScreen.openFurnace(this.furnaces.getOrCreate(hit.x, hit.y, hit.z));
+      return true;
+    }
+    return false;
+  }
+
+  /** Right-click use action for ripe berry shrubs. Empty shrubs deliberately pass through. */
+  private useTargetBlock(): boolean {
+    const hit = this.currentHit;
+    if (!hit || this.inventoryScreen.inventory.getSelected()) return false;
+    const raw = this.world.getBlockWorld(hit.x, hit.y, hit.z);
+    const harvest = berryHarvestOf(raw, hit.x, hit.y, hit.z, this.world.getSeed());
+    if (!harvest) return false;
+    this.world.setBlockWorld(hit.x, hit.y, hit.z, harvest.emptyRaw);
+    this.world.scheduleBerryRegrowth(hit.x, hit.y, hit.z, this.playedSec);
+    const leftover = this.inventoryScreen.addItem(harvest.itemId, harvest.count);
+    if (leftover > 0) this.drops.spawn(harvest.itemId, hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, leftover);
+    return true;
+  }
+
   private placeBlock(): void {
     if (!this.currentHit) return;
     const placedId = this.inventoryScreen.selectedBlockId;
@@ -2275,7 +2418,7 @@ export class Game {
     const px = this.currentHit.x + this.currentHit.nx;
     const py = this.currentHit.y + this.currentHit.ny;
     const pz = this.currentHit.z + this.currentHit.nz;
-    if (this.world.getBlockWorld(px, py, pz) !== BlockId.Air) return;
+    if (blockIdOf(this.world.getBlockWorld(px, py, pz)) !== BlockId.Air) return;
     // Не ставим блок внутрь игрока
     const cp = this.camera.position;
     if (
@@ -2294,6 +2437,11 @@ export class Game {
   start(): void {
     let statsTimer = 0;
     const params0 = new URLSearchParams(window.location.search);
+    const debugWindow = window as unknown as { __askaWeather?: () => WeatherState | null; __askaSetPrecipitation?: (value: number | null) => void };
+    debugWindow.__askaWeather = () => this.weatherState ? { ...this.weatherState, wind: [...this.weatherState.wind] as [number, number] } : null;
+    debugWindow.__askaSetPrecipitation = (value) => {
+      this.precipitationOverride = value === null ? null : Math.max(0, Math.min(1, Number(value) || 0));
+    };
     const recordMode = params0.has('record');
     // ?record=1&drain: у батчевой записи ролика нет ни одного «живого» кадра —
     // первый render() создаёт теневые карты, SSGI-историю и PMREM, а без
@@ -2343,6 +2491,10 @@ export class Game {
         this.dayTime = (this.dayTime + dt / DAY_SECONDS) % 1;
       }
       this.elapsed += dt;
+      this.playedSec += dt;
+      this.world.updateBerryRegrowth(this.playedSec);
+      this.furnaces.update(dt);
+      this.inventoryScreen.renderFurnaceProgress();
       // ЧЕСТНОСТЬ SSGI: доля дневного света. Ночью отскок гаснет вместе с
       // солнцем — иначе он остаётся дневным и светит из ничего.
       if (this.ssgiEffect && this.ssgiEffect.honesty.uDayGate) {
@@ -2365,8 +2517,23 @@ export class Game {
           (this.lighting.uSunIntensity.value as number) / Math.max(1e-3, LIGHTING.sun.intensity),
         );
       }
-      // Ветер: продвигаем время порывов и плавно подтягиваем силу к погоде
+      // Weather is a pure function of the saved world seed, elapsed world time,
+      // and local climate; one fixed GPU pool drives snow/rain at bounded cost.
+      const wx = this.camera.position.x, wz = this.camera.position.z;
+      const localClimate = climateAt(wx, wz, this.terrain.seed, this.camera.position.y);
+      const sampledWeather = weatherAt(this.terrain.seed, this.elapsed, { temperature: localClimate.temp, humidity: localClimate.moisture });
+      if (this.precipitationOverride !== null) {
+        sampledWeather.precipitation = this.precipitationOverride;
+        sampledWeather.kind = this.precipitationOverride <= 0.01 ? 'none' : localClimate.temp < 0.34 ? 'snow' : 'rain';
+      }
+      this.weatherState = sampledWeather;
+      const weather = sampledWeather;
+      this.wind.uniforms.uWindDir.value.set(weather.wind[0], weather.wind[1]);
       this.wind.update(dt);
+      this.wind.uniforms.uWindStrength.value += (weather.windStrength - this.wind.uniforms.uWindStrength.value) * Math.min(1, dt * 0.8);
+      this.lighting.uFogBeta.value = this.baseFogBeta * (1 + weather.fog * 2.0);
+      this.skyDome.setWeatherCloudCoverage(0.18 + weather.cloud * 0.64, dt);
+      this.weatherParticles?.update(dt, this.camera.position, weather, params0.get('precip') !== '0');
       // Круги от всплеска: фронт расходится, пена гаснет
       {
         const u = this.waterSurface.material.uniforms;
@@ -2379,6 +2546,7 @@ export class Game {
       }
       const tod = computeTimeOfDay(this.dayTime);
       applyTimeOfDay(this.lighting, tod);
+      this.lighting.uSunIntensity.value *= 1 - weather.cloud * 0.20;
       this.profiler.measure('shadows', () => this.cascades.update(this.camera, tod.sunDir));
       this.skyDome.update(this.camera.position, this.elapsed);
       this.envTimer += dt;
@@ -2872,7 +3040,7 @@ export class Game {
             for (let z = z0; z <= z1; z += step) {
               let top = 0;
               for (let y = 60; y >= 1; y--) {
-                if (this.world.getBlockWorld(x, y, z) !== BlockId.Air) { top = y; break; }
+                if (blockIdOf(this.world.getBlockWorld(x, y, z)) !== BlockId.Air) { top = y; break; }
               }
               out.push([x, z, this.terrain.groundHeightAt(x, z), this.terrain.waterLevelAt(x, z), top]);
             }

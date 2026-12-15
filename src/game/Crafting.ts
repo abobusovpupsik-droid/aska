@@ -1,184 +1,296 @@
 /**
- * КРАФТ ASKA (Ф5-1): рецепты + бэкенд-логика сетки 3×3.
- *
- * Рецепт — это ФОРМА (shape) или набор (shapeless):
- *   shape: ['##.', '##.', '##.'] — символы, ' ' или '.' = пусто.
- * Совпадение формы проверяется с учётом позиции: сетка 3×3 совпадает, если
- * массив слотов contains шаблон в ЛЮБОМ смещении (как в каноне — рецепт 2×2
- * можно собрать в правом верхнем углу). Зеркальные варианты не поддерживаем:
- * у нас нет несимметричных рецептов.
+ * Deterministic, data-only crafting registry and pure matcher.
+ * Recipe definitions remain JSON-compatible TypeScript data; matching never
+ * touches DOM, Three.js, or mutable game state.
  */
 import { BlockId } from '../world/BlockRegistry';
-import { MaterialItemId, ToolItemId } from './items';
-import type { Slot } from './Inventory';
+import { hasItemTag, MaterialItemId, ToolItemId, type ItemTag } from './items';
+import { Inventory, type ItemStack, type Slot } from './Inventory';
 
+export interface Ingredient {
+  id?: number;
+  tag?: ItemTag;
+  count?: number;
+}
+export type CraftStation = 'hand' | 'workbench';
 export interface Recipe {
-  /** Уникальный ключ (для тестов и логов) */
   key: string;
-  /** Что даёт рецепт */
+  station: CraftStation;
   out: { id: number; count: number };
-  /** Форма 1..3 строк по 1..3 символа; пробел/'.' = пусто */
-  shape?: string[];
-  /** Карта символ → id предмета */
-  keyMap?: Record<string, number>;
-  /** Бесформенный рецепт: набор id (порядок не важен) */
-  shapeless?: number[];
+  shape?: readonly string[];
+  keyMap?: Readonly<Record<string, Ingredient>>;
+  shapeless?: readonly Ingredient[];
+  mirrored?: boolean;
+}
+export interface CraftGrid {
+  width: number;
+  height: number;
+  slots: readonly Slot[];
+  station: CraftStation;
+}
+export interface SmeltRecipe {
+  key: string;
+  input: Ingredient;
+  seconds: number;
+  out: { id: number; count: number };
 }
 
-export const RECIPES: Recipe[] = [
-  {
-    key: 'planks_from_log',
-    out: { id: BlockId.Planks, count: 4 },
-    shapeless: [BlockId.Log],
-  },
-  {
-    key: 'planks_from_bark',
-    out: { id: BlockId.Planks, count: 4 },
-    shapeless: [BlockId.BarkMaple],
-  },
-  {
-    key: 'sticks_from_planks',
-    out: { id: MaterialItemId.Stick, count: 4 },
-    shape: ['#', '#'],
-    keyMap: { '#': BlockId.Planks },
-  },
-  {
-    key: 'wood_pickaxe',
-    out: { id: ToolItemId.WoodPickaxe, count: 1 },
-    shape: ['###', ' | ', ' | '],
-    keyMap: { '#': BlockId.Planks, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'wood_axe',
-    out: { id: ToolItemId.WoodAxe, count: 1 },
-    shape: ['##', '#|', ' |'],
-    keyMap: { '#': BlockId.Planks, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'wood_shovel',
-    out: { id: ToolItemId.WoodShovel, count: 1 },
-    shape: ['#', '|', '|'],
-    keyMap: { '#': BlockId.Planks, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'stone_pickaxe',
-    out: { id: ToolItemId.StonePickaxe, count: 1 },
-    shape: ['###', ' | ', ' | '],
-    keyMap: { '#': BlockId.Cobble, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'stone_axe',
-    out: { id: ToolItemId.StoneAxe, count: 1 },
-    shape: ['##', '#|', ' |'],
-    keyMap: { '#': BlockId.Cobble, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'stone_shovel',
-    out: { id: ToolItemId.StoneShovel, count: 1 },
-    shape: ['#', '|', '|'],
-    keyMap: { '#': BlockId.Cobble, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'iron_pickaxe',
-    out: { id: ToolItemId.IronPickaxe, count: 1 },
-    shape: ['###', ' | ', ' | '],
-    keyMap: { '#': MaterialItemId.IronIngot, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'torches_from_coal',
-    out: { id: BlockId.Torch, count: 4 },
-    shape: ['#', '|'],
-    keyMap: { '#': MaterialItemId.Coal, '|': MaterialItemId.Stick },
-  },
-  {
-    key: 'glowrock_from_coal',
-    out: { id: BlockId.Glowrock, count: 1 },
-    shape: ['###', '#@#', '###'].map((r) => r.replace(/\./g, ' ')),
-    keyMap: { '#': BlockId.Cobble, '@': MaterialItemId.Coal },
-  },
+const exact = (id: number, count = 1): Ingredient => ({ id, count });
+const tag = (name: ItemTag, count = 1): Ingredient => ({ tag: name, count });
+
+/** Stable append-only recipe table. Keep definitions data-only for serialization. */
+export const RECIPES: readonly Recipe[] = [
+  { key: 'planks_from_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.Log)] },
+  { key: 'planks_from_bark_maple', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.BarkMaple)] },
+  { key: 'planks_from_bark_ash', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.BarkAsh)] },
+  { key: 'planks_from_bark_birch', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.BarkBirch)] },
+  { key: 'planks_from_bark_linden', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.BarkLinden)] },
+  { key: 'planks_from_bark_pine', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.BarkPine)] },
+  { key: 'planks_from_spruce_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogSpruce)] },
+  { key: 'planks_from_cedar_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogCedar)] },
+  { key: 'planks_from_fir_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogFir)] },
+  { key: 'planks_from_larch_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogLarch)] },
+  { key: 'planks_from_baobab_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogBaobab)] },
+  { key: 'planks_from_saxaul_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogSaxaul)] },
+  { key: 'planks_from_palm_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogPalm)] },
+  { key: 'sticks_from_planks', station: 'hand', out: { id: MaterialItemId.Stick, count: 4 }, shape: ['#', '#'], keyMap: { '#': tag('planks') } },
+  { key: 'wood_pickaxe', station: 'workbench', out: { id: ToolItemId.WoodPickaxe, count: 1 }, shape: ['###', ' | ', ' | '], keyMap: { '#': tag('planks'), '|': exact(MaterialItemId.Stick) } },
+  { key: 'wood_axe', station: 'workbench', out: { id: ToolItemId.WoodAxe, count: 1 }, shape: ['##', '#|', ' |'], keyMap: { '#': tag('planks'), '|': exact(MaterialItemId.Stick) } },
+  { key: 'wood_shovel', station: 'workbench', out: { id: ToolItemId.WoodShovel, count: 1 }, shape: ['#', '|', '|'], keyMap: { '#': tag('planks'), '|': exact(MaterialItemId.Stick) } },
+  { key: 'stone_pickaxe', station: 'workbench', out: { id: ToolItemId.StonePickaxe, count: 1 }, shape: ['###', ' | ', ' | '], keyMap: { '#': tag('stone_material'), '|': exact(MaterialItemId.Stick) } },
+  { key: 'stone_axe', station: 'workbench', out: { id: ToolItemId.StoneAxe, count: 1 }, shape: ['##', '#|', ' |'], keyMap: { '#': tag('stone_material'), '|': exact(MaterialItemId.Stick) } },
+  { key: 'stone_shovel', station: 'workbench', out: { id: ToolItemId.StoneShovel, count: 1 }, shape: ['#', '|', '|'], keyMap: { '#': tag('stone_material'), '|': exact(MaterialItemId.Stick) } },
+  { key: 'iron_pickaxe', station: 'workbench', out: { id: ToolItemId.IronPickaxe, count: 1 }, shape: ['###', ' | ', ' | '], keyMap: { '#': exact(MaterialItemId.IronIngot), '|': exact(MaterialItemId.Stick) } },
+  { key: 'iron_axe', station: 'workbench', out: { id: ToolItemId.IronAxe, count: 1 }, shape: ['##', '#|', ' |'], keyMap: { '#': exact(MaterialItemId.IronIngot), '|': exact(MaterialItemId.Stick) } },
+  { key: 'iron_shovel', station: 'workbench', out: { id: ToolItemId.IronShovel, count: 1 }, shape: ['#', '|', '|'], keyMap: { '#': exact(MaterialItemId.IronIngot), '|': exact(MaterialItemId.Stick) } },
+  { key: 'workbench', station: 'hand', out: { id: BlockId.Workbench, count: 1 }, shape: ['##', '##'], keyMap: { '#': tag('planks') } },
+  { key: 'furnace', station: 'workbench', out: { id: BlockId.Furnace, count: 1 }, shape: ['###', '# #', '###'], keyMap: { '#': exact(BlockId.Cobble) } },
+  { key: 'torches_from_coal', station: 'hand', out: { id: BlockId.Torch, count: 4 }, shape: ['#', '|'], keyMap: { '#': exact(MaterialItemId.Coal), '|': exact(MaterialItemId.Stick) } },
 ];
 
-/** Привести строку формы к «плотному» виду (без пустых рядов/колонок) */
-function trimShape(rows: string[]): string[] {
-  const grid = rows.map((r) => r.replace(/\./g, ' ').split(''));
-  const w = Math.max(...grid.map((r) => r.length));
-  for (const r of grid) while (r.length < w) r.push(' ');
+export const SMELT_RECIPES: readonly SmeltRecipe[] = [
+  { key: 'iron_ingot', input: exact(BlockId.IronOre), seconds: 5, out: { id: MaterialItemId.IronIngot, count: 1 } },
+  { key: 'copper_ingot', input: exact(BlockId.CopperOre), seconds: 4, out: { id: MaterialItemId.CopperIngot, count: 1 } },
+  { key: 'tin_ingot', input: exact(BlockId.TinOre), seconds: 4, out: { id: MaterialItemId.TinIngot, count: 1 } },
+  { key: 'gold_ingot', input: exact(BlockId.GoldOre), seconds: 6, out: { id: MaterialItemId.GoldIngot, count: 1 } },
+  { key: 'cooked_meat', input: exact(MaterialItemId.RawMeat), seconds: 4, out: { id: MaterialItemId.CookedMeat, count: 1 } },
+  { key: 'cooked_mushroom', input: exact(MaterialItemId.Mushroom), seconds: 3, out: { id: MaterialItemId.CookedMushroom, count: 1 } },
+];
 
-  // убрать пустые столбцы слева/справа
-  const colUsed = new Array(w).fill(false);
-  grid.forEach((r) => r.forEach((c, i) => { if (c !== ' ') colUsed[i] = true; }));
-  const firstCol = colUsed.indexOf(true);
-  const lastCol = colUsed.lastIndexOf(true);
-  const cleaned = grid.map((r) => (firstCol < 0 ? '' : r.slice(firstCol, lastCol + 1).join('')));
-  // убрать пустые строки сверху/снизу
-  while (cleaned.length && cleaned[0].trim() === '') cleaned.shift();
-  while (cleaned.length && cleaned[cleaned.length - 1].trim() === '') cleaned.pop();
-  return cleaned;
+interface Cell { x: number; y: number; ingredient: Ingredient }
+function normalizeRows(rows: readonly string[]): string[] {
+  const width = Math.max(0, ...rows.map((row) => row.length));
+  const grid = rows.map((row) => row.padEnd(width, ' ').replace(/\./g, ' ').split(''));
+  let left = width, right = -1, top = grid.length, bottom = -1;
+  for (let y = 0; y < grid.length; y++) for (let x = 0; x < width; x++) {
+    if (grid[y][x] !== ' ') { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  }
+  if (right < left || bottom < top) return [];
+  return grid.slice(top, bottom + 1).map((row) => row.slice(left, right + 1).join(''));
 }
-
-/** «Плотный» ключ сетки 3×3 — форма + порядок, устойчивый к сдвигу */
-function gridPattern(grid: Slot[]): string {
-  const rows: string[] = [];
-  for (let y = 0; y < 3; y++) {
-    let row = '';
-    for (let x = 0; x < 3; x++) {
-      const s = grid[y * 3 + x];
-      row += s ? String(s.id) : '.';
+function idOfIngredient(i: Ingredient): number { return i.count ?? 1; }
+function matches(stack: Slot, ingredient: Ingredient): boolean {
+  if (!stack || stack.count < idOfIngredient(ingredient)) return false;
+  if (ingredient.id !== undefined) return stack.id === ingredient.id;
+  if (ingredient.tag !== undefined) return hasItemTag(stack.id, ingredient.tag);
+  return false;
+}
+function cellsFor(recipe: Recipe): Cell[] {
+  if (!recipe.shape || !recipe.keyMap) return [];
+  const rows = normalizeRows(recipe.shape);
+  const cells: Cell[] = [];
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === ' ') return;
+    const ingredient = recipe.keyMap![ch];
+    if (ingredient) cells.push({ x, y, ingredient });
+  }));
+  return cells;
+}
+function dimensions(recipe: Recipe): [number, number] {
+  const rows = normalizeRows(recipe.shape ?? []);
+  return [Math.max(0, ...rows.map((r) => r.length)), rows.length];
+}
+function slotAt(grid: CraftGrid, x: number, y: number): Slot { return grid.slots[y * grid.width + x] ?? null; }
+function shapedMatch(grid: CraftGrid, recipe: Recipe): boolean {
+  const [rw, rh] = dimensions(recipe);
+  if (!rw || !rh || rw > grid.width || rh > grid.height) return false;
+  const rows = normalizeRows(recipe.shape ?? []);
+  const cells = cellsFor(recipe);
+  const mirrors = recipe.mirrored === false ? [false] : [false, true];
+  for (let oy = 0; oy <= grid.height - rh; oy++) for (let ox = 0; ox <= grid.width - rw; ox++) for (const mirror of mirrors) {
+    let ok = true;
+    for (let y = 0; y < grid.height && ok; y++) for (let x = 0; x < grid.width; x++) {
+      const rx = x - ox, ry = y - oy;
+      if (rx < 0 || ry < 0 || rx >= rw || ry >= rh) { if (slotAt(grid, x, y)) ok = false; continue; }
+      const mx = mirror ? rw - 1 - rx : rx;
+      const ch = rows[ry]?.[mx] ?? ' ';
+      const ingredient = ch === ' ' ? undefined : recipe.keyMap?.[ch];
+      const stack = slotAt(grid, x, y);
+      if (!ingredient ? !!stack : !matches(stack, ingredient)) { ok = false; break; }
     }
-    rows.push(row);
+    if (ok && cells.length) return true;
   }
-  return trimShape(rows).join('/');
+  return false;
+}
+function shapelessAssignment(grid: CraftGrid, recipe: Recipe): Array<[number, Ingredient]> | null {
+  const entries = recipe.shapeless ?? [];
+  const occupied: Array<[number, NonNullable<Slot>]> = [];
+  grid.slots.forEach((s, i) => { if (s) occupied.push([i, s]); });
+  if (!occupied.length || occupied.length !== entries.length) return null;
+  const order = entries.map((ingredient, i) => i).sort((a, b) => {
+    const aa = entries[a], bb = entries[b];
+    return Number(aa.tag !== undefined) - Number(bb.tag !== undefined);
+  });
+  const used = new Set<number>();
+  const result: Array<[number, Ingredient]> = [];
+  const visit = (n: number): boolean => {
+    if (n === order.length) return true;
+    const ingredient = entries[order[n]];
+    for (const [index, stack] of occupied) {
+      if (used.has(index) || !matches(stack, ingredient)) continue;
+      used.add(index); result.push([index, ingredient]);
+      if (visit(n + 1)) return true;
+      result.pop(); used.delete(index);
+    }
+    return false;
+  };
+  return visit(0) ? result : null;
+}
+function stationAllows(recipe: Recipe, station: CraftStation): boolean {
+  return station === 'workbench' || recipe.station === 'hand';
 }
 
-function recipePattern(r: Recipe): string | null {
-  if (!r.shape) return null;
-  const rows = r.shape.map((row) =>
-    row
-      .replace(/\./g, ' ')
-      .split('')
-      .map((ch) => (ch === ' ' ? '.' : String(r.keyMap?.[ch] ?? '?')))
-      .join(''),
-  );
-  return trimShape(rows).join('/');
-}
-
-/**
- * Подобрать рецепт для сетки 3×3. Возвращает рецепт или null.
- * Сначала формы (они специфичнее), потом бесформенные.
- */
-export function matchRecipe(grid: Slot[]): Recipe | null {
-  const filled = grid.filter((s) => s !== null) as NonNullable<Slot>[];
-  if (filled.length === 0) return null;
-
-  const pattern = gridPattern(grid);
-  for (const r of RECIPES) {
-    if (!r.shape) continue;
-    if (recipePattern(r) === pattern) return r;
-  }
-
-  // Бесформенные: мультимножество id должно совпасть точно
-  const have = filled.map((s) => s.id).sort((a, b) => a - b);
-  for (const r of RECIPES) {
-    if (!r.shapeless) continue;
-    if (r.shapeless.length !== have.length) continue;
-    const want = [...r.shapeless].sort((a, b) => a - b);
-    if (want.every((id, i) => id === have[i])) return r;
+/** Accepts a sized grid; legacy single-array callers are interpreted as 3×3 bench. */
+export function matchRecipe(grid: CraftGrid): Recipe | null;
+export function matchRecipe(slots: readonly Slot[], width?: number, height?: number, station?: CraftStation): Recipe | null;
+export function matchRecipe(input: CraftGrid | readonly Slot[], width = 3, height = 3, station: CraftStation = 'workbench'): Recipe | null {
+  const legacySlots = Array.isArray(input) ? [...input] : null;
+  if (legacySlots && width === 3 && height === 3 && legacySlots.length < 9) legacySlots.push(...new Array(9 - legacySlots.length).fill(null));
+  const grid: CraftGrid = legacySlots
+    ? { slots: legacySlots, width, height, station }
+    : input as CraftGrid;
+  if (grid.slots.length !== grid.width * grid.height || grid.width < 1 || grid.height < 1) return null;
+  for (const recipe of RECIPES) {
+    if (!stationAllows(recipe, grid.station)) continue;
+    if (recipe.shape ? shapedMatch(grid, recipe) : shapelessAssignment(grid, recipe) !== null) return recipe;
   }
   return null;
 }
 
-/** Сколько раз рецепт можно скрафтить из текущей сетки (1 для формы, n для стака) */
-export function craftableCount(grid: Slot[], r: Recipe): number {
+export function countCraftable(grid: CraftGrid, recipe: Recipe): number {
+  if (!stationAllows(recipe, grid.station) || matchRecipe(grid)?.key !== recipe.key) return 0;
   let n = Infinity;
-  for (const s of grid) if (s) n = Math.min(n, s.count);
-  return n === Infinity ? 0 : Math.max(0, n);
+  if (recipe.shape) {
+    const rows = normalizeRows(recipe.shape);
+    let offset: { x: number; y: number; mirror: boolean } | null = null;
+    const [rw, rh] = dimensions(recipe);
+    outer: for (let oy = 0; oy <= grid.height - rh; oy++) for (let ox = 0; ox <= grid.width - rw; ox++) for (const mirror of recipe.mirrored === false ? [false] : [false, true]) {
+      const candidate = { x: ox, y: oy, mirror };
+      const test = { ...grid, slots: grid.slots };
+      let ok = true;
+      for (let y = 0; y < grid.height && ok; y++) for (let x = 0; x < grid.width; x++) {
+        const rx = x - ox, ry = y - oy;
+        const ch = rx < 0 || ry < 0 || rx >= rw || ry >= rh ? ' ' : rows[ry]?.[mirror ? rw - 1 - rx : rx] ?? ' ';
+        const ingredient = ch === ' ' ? undefined : recipe.keyMap?.[ch];
+        if (ingredient ? !matches(slotAt(test, x, y), ingredient) : !!slotAt(test, x, y)) { ok = false; break; }
+      }
+      if (ok) { offset = candidate; break outer; }
+    }
+    if (!offset) return 0;
+    for (const cell of cellsFor(recipe)) {
+      const x = offset.x + (offset.mirror ? rw - 1 - cell.x : cell.x);
+      const stack = slotAt(grid, x, offset.y + cell.y);
+      if (!stack) return 0;
+      n = Math.min(n, Math.floor(stack.count / idOfIngredient(cell.ingredient)));
+    }
+  } else {
+    const assignment = shapelessAssignment(grid, recipe);
+    if (!assignment) return 0;
+    for (const [index, ingredient] of assignment) {
+      const stack = grid.slots[index];
+      if (!stack) return 0;
+      n = Math.min(n, Math.floor(stack.count / idOfIngredient(ingredient)));
+    }
+  }
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
 }
 
-/** Съесть по одному предмету из каждого непустого слота; вернуть новый массив */
-export function consumeGrid(grid: Slot[], times = 1): Slot[] {
-  return grid.map((s) => {
-    if (!s) return null;
-    const count = s.count - times;
-    return count > 0 ? { ...s, count } : null;
+export function consumeRecipe(grid: CraftGrid, recipe: Recipe, times = 1): Slot[] | null {
+  if (!Number.isInteger(times) || times < 1 || countCraftable(grid, recipe) < times) return null;
+  const next = grid.slots.map((s) => s ? { ...s } : null);
+  const consume = (index: number, count: number) => {
+    const stack = next[index];
+    if (!stack) return false;
+    stack.count -= count * times;
+    if (stack.count <= 0) next[index] = null;
+    return true;
+  };
+  if (recipe.shape) {
+    const rows = normalizeRows(recipe.shape), [rw] = dimensions(recipe);
+    let match: { x: number; y: number; mirror: boolean } | null = null;
+    outer: for (let oy = 0; oy <= grid.height - rows.length; oy++) for (let ox = 0; ox <= grid.width - rw; ox++) for (const mirror of recipe.mirrored === false ? [false] : [false, true]) {
+      const candidateGrid = { ...grid, slots: next };
+      const cells = cellsFor(recipe);
+      let ok = true;
+      for (let y = 0; y < grid.height && ok; y++) for (let x = 0; x < grid.width; x++) {
+        const rx = x - ox, ry = y - oy;
+        const ch = rx < 0 || ry < 0 || rx >= rw || ry >= rows.length ? ' ' : rows[ry]?.[mirror ? rw - 1 - rx : rx] ?? ' ';
+        const ingredient = ch === ' ' ? undefined : recipe.keyMap?.[ch];
+        if (ingredient ? !matches(slotAt(candidateGrid, x, y), ingredient) : !!slotAt(candidateGrid, x, y)) { ok = false; break; }
+      }
+      if (ok && cells.length) { match = { x: ox, y: oy, mirror }; break outer; }
+    }
+    if (!match) return null;
+    for (const cell of cellsFor(recipe)) {
+      const x = match.x + (match.mirror ? rw - 1 - cell.x : cell.x);
+      if (!consume((match.y + cell.y) * grid.width + x, idOfIngredient(cell.ingredient))) return null;
+    }
+  } else {
+    const assignment = shapelessAssignment(grid, recipe);
+    if (!assignment) return null;
+    for (const [index, ingredient] of assignment) if (!consume(index, idOfIngredient(ingredient))) return null;
+  }
+  return next;
+}
+
+/** Atomic commit helper shared by UI and tests. No ingredient is consumed unless the full output fits. */
+export function craftIntoInventory(inventory: Inventory, grid: CraftGrid, recipe: Recipe, times = 1): { slots: Slot[]; produced: number } | null {
+  if (!Number.isInteger(times) || times < 1 || countCraftable(grid, recipe) < times) return null;
+  const outputCount = recipe.out.count * times;
+  if (!inventory.canFitItem(recipe.out.id, outputCount)) return null;
+  const next = consumeRecipe(grid, recipe, times);
+  if (!next) return null;
+  if (inventory.addItem(recipe.out.id, outputCount) !== 0) return null;
+  return { slots: next, produced: outputCount };
+}
+
+/** Return crafting-grid items without loss; caller handles any returned overflow. */
+export function returnGridItems(inventory: Inventory, slots: readonly Slot[]): Slot[] {
+  return slots.map((stack) => {
+    if (!stack) return null;
+    const remaining = inventory.addItem(stack.id, stack.count, stack.durability);
+    return remaining > 0 ? { ...stack, count: remaining } : null;
   });
+}
+
+/** Compatibility helper retained for older callers/tests. */
+export function consumeGrid(grid: readonly Slot[], times = 1): Slot[] {
+  const recipe = matchRecipe(grid);
+  if (!recipe) return grid.map((s) => s ? { ...s } : null);
+  return consumeRecipe({ slots: grid, width: 3, height: 3, station: 'workbench' }, recipe, times) ?? grid.map((s) => s ? { ...s } : null);
+}
+
+/** Compatibility helper retained for older tests. */
+export function craftableCount(grid: readonly Slot[], recipe: Recipe): number {
+  return countCraftable({ slots: grid, width: 3, height: 3, station: 'workbench' }, recipe);
+}
+
+/** Validate registry is stable JSON-compatible data (used by station tests). */
+export function serializeRecipeRegistry(): string {
+  return JSON.stringify({ recipes: RECIPES, smelting: SMELT_RECIPES });
+}
+
+export function findSmeltRecipe(input: Slot): SmeltRecipe | null {
+  if (!input) return null;
+  return SMELT_RECIPES.find((recipe) => matches(input, recipe.input)) ?? null;
 }

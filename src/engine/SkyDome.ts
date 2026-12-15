@@ -226,6 +226,12 @@ export class SkyDome {
   }
 
   /** Подстройка формы облаков (в том числе из URL для отладки) */
+  setWeatherCloudCoverage(coverage: number, dt = 0.1): void {
+    const target = Math.max(0.12, Math.min(0.90, coverage));
+    const current = this.uniforms.uCloudCoverage.value as number;
+    this.uniforms.uCloudCoverage.value = current + (target - current) * Math.min(1, Math.max(0, dt) * 0.35);
+  }
+
   setCloudTuning(t: { base?: number; top?: number; coverage?: number; density?: number; scale?: number }): void {
     if (Number.isFinite(t.base)) this.uniforms.uCloudBase.value = t.base;
     if (Number.isFinite(t.top)) this.uniforms.uCloudTop.value = t.top;

@@ -1,0 +1,301 @@
+{
+  "group": "ridges",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "04-mountain-overlay.png",
+      "description": "Горный overlay: скалы, обрывы, высотные пояса",
+      "path": "/home/user/docs/qa/phase-5-3/04-mountain-overlay.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 68,
+      "offlineWitness": {
+        "biome": "snowy",
+        "weights": {
+          "temperate": 0,
+          "taiga": 0,
+          "desert": 0,
+          "snowy": 1
+        },
+        "mountain": 0.7005525258165914,
+        "snowline": 1,
+        "h": 36,
+        "species": {
+          "ash": {
+            "x": -2688,
+            "z": 2474,
+            "leaves": 16
+          },
+          "spruce": {
+            "x": -2687,
+            "z": 2431,
+            "leaves": 65
+          },
+          "fir": {
+            "x": -2687,
+            "z": 2438,
+            "leaves": 67
+          },
+          "pine": {
+            "x": -2687,
+            "z": 2482,
+            "leaves": 19
+          },
+          "birch": {
+            "x": -2667,
+            "z": 2482,
+            "leaves": 17
+          },
+          "larch": {
+            "x": -2661,
+            "z": 2406,
+            "leaves": 68
+          },
+          "cedar": {
+            "x": -2628,
+            "z": 2403,
+            "leaves": 66
+          }
+        },
+        "plants": {}
+      },
+      "runtimeWitness": {
+        "biome": 75,
+        "weather": {
+          "time": 123.78333333332759,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0,
+          "humidity": 0.4368371730351173,
+          "fog": 0.14736743460702345,
+          "cloud": 0.3657144732600958,
+          "wind": [
+            0.740794617963755,
+            -0.6717315937157744
+          ],
+          "windStrength": 0.7071571088582278
+        },
+        "drawCount": 0,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 0
+      }
+    },
+    {
+      "file": "05-transition-forest-taiga.png",
+      "description": "Плавный лес → тайга, без резкой стены",
+      "path": "/home/user/docs/qa/phase-5-3/05-transition-forest-taiga.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 98,
+      "offlineWitness": {
+        "biome": "temperate",
+        "weights": {
+          "temperate": 0.7027869062139299,
+          "taiga": 0.2972130937860701,
+          "desert": 0,
+          "snowy": 0
+        },
+        "mountain": 0.1314800901577761,
+        "snowline": 0.0024660069865827597,
+        "h": 26,
+        "species": {
+          "pine": {
+            "x": -2624,
+            "z": 2240,
+            "leaves": 19
+          },
+          "oak": {
+            "x": -2623,
+            "z": 2282,
+            "leaves": 14
+          },
+          "birch": {
+            "x": -2623,
+            "z": 2305,
+            "leaves": 17
+          },
+          "linden": {
+            "x": -2620,
+            "z": 2305,
+            "leaves": 18
+          },
+          "ash": {
+            "x": -2617,
+            "z": 2335,
+            "leaves": 16
+          },
+          "maple": {
+            "x": -2613,
+            "z": 2298,
+            "leaves": 15
+          },
+          "fir": {
+            "x": -2610,
+            "z": 2308,
+            "leaves": 61
+          },
+          "spruce": {
+            "x": -2599,
+            "z": 2318,
+            "leaves": 57
+          },
+          "cedar": {
+            "x": -2599,
+            "z": 2330,
+            "leaves": 59
+          },
+          "larch": {
+            "x": -2591,
+            "z": 2317,
+            "leaves": 68
+          },
+          "baobab": {
+            "x": -2557,
+            "z": 2246,
+            "leaves": 70
+          }
+        },
+        "plants": {}
+      },
+      "runtimeWitness": {
+        "biome": 1,
+        "weather": {
+          "time": 374.78333333332114,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0,
+          "humidity": 0.6193902719693786,
+          "fog": 0.3487855058616922,
+          "cloud": 0.5898707781730528,
+          "wind": [
+            0.519701807407085,
+            -0.8543477227556758
+          ],
+          "windStrength": 0.9343601391569639
+        },
+        "drawCount": 0,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 0
+      }
+    },
+    {
+      "file": "06-transition-forest-desert.png",
+      "description": "Плавный лес → пустыня, без резкой стены",
+      "path": "/home/user/docs/qa/phase-5-3/06-transition-forest-desert.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 58,
+      "offlineWitness": {
+        "biome": "desert",
+        "weights": {
+          "temperate": 0.3751397435721736,
+          "taiga": 0,
+          "desert": 0.6248602564278264,
+          "snowy": 0
+        },
+        "mountain": 0,
+        "snowline": 0,
+        "h": 12,
+        "species": {
+          "saxaul": {
+            "x": -2559,
+            "z": 2185,
+            "leaves": 0
+          },
+          "baobab": {
+            "x": -2557,
+            "z": 2182,
+            "leaves": 70
+          },
+          "pine": {
+            "x": -2554,
+            "z": 2225,
+            "leaves": 19
+          },
+          "ash": {
+            "x": -2544,
+            "z": 2236,
+            "leaves": 16
+          },
+          "palm": {
+            "x": -2538,
+            "z": 2209,
+            "leaves": 73
+          },
+          "larch": {
+            "x": -2536,
+            "z": 2232,
+            "leaves": 63
+          },
+          "maple": {
+            "x": -2528,
+            "z": 2208,
+            "leaves": 15
+          },
+          "spruce": {
+            "x": -2525,
+            "z": 2239,
+            "leaves": 57
+          },
+          "fir": {
+            "x": -2523,
+            "z": 2233,
+            "leaves": 61
+          },
+          "linden": {
+            "x": -2521,
+            "z": 2206,
+            "leaves": 18
+          },
+          "oak": {
+            "x": -2503,
+            "z": 2226,
+            "leaves": 14
+          },
+          "birch": {
+            "x": -2503,
+            "z": 2236,
+            "leaves": 17
+          }
+        },
+        "plants": {}
+      },
+      "runtimeWitness": {
+        "biome": 4,
+        "weather": {
+          "time": 228.78333333340754,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.2207872924678509,
+          "humidity": 0.31207750781087557,
+          "fog": 0.12241550156217512,
+          "cloud": 0.27218080476090395,
+          "wind": [
+            -0.7433500171815676,
+            -0.6689026475924305
+          ],
+          "windStrength": 1.3690243115019987
+        },
+        "drawCount": 0,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 0
+      }
+    }
+  ],
+  "browserErrors": []
+}

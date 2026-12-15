@@ -36,6 +36,16 @@
       #lock-overlay p { margin: 4px 0; opacity: 0.9; }
       #lock-overlay .keys { margin-top: 12px; background: rgba(255,255,255,0.08); padding: 10px 16px; border-radius: 8px; font-size: 14px; }
       .hidden { display: none !important; }
+      #health-hud {
+        position: fixed; left: 12px; bottom: 86px; z-index: 10; width: 230px;
+        display: flex; align-items: center; gap: 9px; padding: 7px 10px;
+        border: 1px solid rgba(255,255,255,.22); border-radius: 7px;
+        background: rgba(8,10,16,.7); color: #ff6b72; font: 14px Consolas, monospace;
+        pointer-events: none; user-select: none;
+      }
+      #health-track { flex: 1; height: 9px; background: rgba(0,0,0,.7); border-radius: 5px; overflow: hidden; }
+      #health-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #a71d37, #ff5267); transition: width .12s ease; }
+      #health-value { color: #fff; min-width: 45px; text-align: right; font-size: 12px; }
       #crosshair {
         position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
         z-index: 10; color: #fff; font-size: 22px; line-height: 1;
@@ -96,6 +106,8 @@
       .inv-grid-main { margin-bottom: 10px; }
       .inv-grid-hotbar { border-top: 1px solid rgba(255,215,94,0.25); padding-top: 10px; }
       .inv-grid-label { font-size: 11px; opacity: 0.6; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+      .inv-armor-grid { display: grid; grid-template-columns: repeat(4, 54px); gap: 6px; margin-bottom: 10px; }
+      .inv-armor-grid .inv-slot::after { content: attr(data-armor-slot); position: absolute; top: 2px; left: 3px; font: 8px Consolas, monospace; opacity: .48; text-transform: uppercase; pointer-events: none; }
       .inv-slot {
         position: relative; width: 54px; height: 54px; box-sizing: border-box;
         background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.16);
@@ -113,6 +125,19 @@
       }
       .inv-craft .inv-grid-label { grid-column: 1 / -1; margin-bottom: 0; }
       .inv-grid-craft { grid-template-columns: repeat(3, 54px); gap: 4px; }
+      .inv-grid-craft.craft-grid-2x2 { grid-template-columns: repeat(2, 54px); }
+      .inv-craft #craft-panel { display: grid; grid-template-columns: 176px 30px 74px; align-items: center; gap: 8px 6px; }
+      .inv-craft #craft-panel .inv-grid-label, .inv-craft #craft-panel .inv-recipe { grid-column: 1 / -1; }
+      .inv-craft.furnace-mode { display: block; min-width: 300px; }
+      .furnace-slots { display: grid; grid-template-columns: 60px 24px 60px; gap: 8px; align-items: center; justify-content: center; }
+      .furnace-slots > div:last-child { grid-column: 1; }
+      .furnace-caption { font-size: 10px; opacity: .62; text-align: center; margin: 3px 0; text-transform: uppercase; }
+      .furnace-arrow { color: #ffd75e; text-align: center; font-size: 20px; }
+      .furnace-meter { height: 8px; margin: 9px 10px 4px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,215,94,.28); border-radius: 4px; overflow: hidden; }
+      #furnace-progress-fill { width: 0; height: 100%; background: linear-gradient(90deg,#b7642d,#ffd75e); transition: width .12s linear; }
+      .furnace-fuel-meter { height: 5px; margin-top: 4px; }
+      #furnace-fuel-fill { width: 0; height: 100%; background: #e97835; }
+      #furnace-panel { min-width: 280px; }
       .inv-grid-result { grid-template-columns: 54px; }
       .inv-arrow { font-size: 22px; color: rgba(255,215,94,0.75); text-align: center; }
       .inv-recipe {
@@ -122,6 +147,22 @@
       .inv-grid-result .inv-slot { width: 60px; height: 60px; border-color: rgba(255,215,94,0.4); }
       .inv-slot.has-result { background: rgba(255,215,94,0.14); }
       .inv-slot.drag-over { border-color: #ffd75e; background: rgba(255,215,94,0.2); }
+      @media (max-width: 900px) {
+        #inventory-screen { box-sizing: border-box; padding: 8px; overflow: auto; }
+        .inv-panel { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 14px; }
+        .inv-body { flex-direction: column; align-items: center; gap: 12px; }
+        .inv-left { width: min(100%, 520px); }
+        .inv-craft { border-left: 0; border-top: 1px solid rgba(255,215,94,0.22); padding: 12px 0 0; }
+      }
+      @media (max-width: 600px) {
+        .inv-title { font-size: 18px; }
+        .inv-hint { font-size: 10px; }
+        .inv-grid-main, .inv-grid-hotbar { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px; }
+        .inv-grid-main .inv-slot, .inv-grid-hotbar .inv-slot { width: min(54px, calc((100vw - 80px) / 9)); height: auto; aspect-ratio: 1; }
+        .inv-armor-grid { grid-template-columns: repeat(4, minmax(0, 54px)); gap: 3px; }
+        .inv-armor-grid .inv-slot { width: min(54px, calc((100vw - 80px) / 9)); height: auto; aspect-ratio: 1; }
+        .inv-craft #craft-panel { grid-template-columns: 164px 24px 64px; gap: 6px 4px; }
+      }
       .dur-track {
         position: absolute; left: 4px; right: 4px; bottom: 3px; height: 4px;
         background: rgba(0,0,0,0.65); border-radius: 2px; overflow: hidden; pointer-events: none;
@@ -138,6 +179,10 @@
   <body>
     <div id="app"></div>
     <div id="crosshair">+</div>
+    <div id="health-hud" role="meter" aria-label="Здоровье игрока">
+      <span aria-hidden="true">♥</span><div id="health-track"><div id="health-fill"></div></div>
+      <span id="health-value">20/20</span>
+    </div>
     <div id="break-progress" class="hidden"><div id="break-fill"></div></div>
     <div id="hud">
       <span id="fps">…</span>
@@ -150,7 +195,7 @@
       <p>Кликни, чтобы играть</p>
       <p>Ходьба с коллизиями · F — полёт</p>
       <div class="keys">WASD — движение · Мышь — обзор · Space — прыжок · Ctrl — бег · F — полёт<br/>ЛКМ (держать) — ломать · ПКМ — поставить · E — инвентарь · 1–9 / колесо — выбор</div>
-      <div class="version">ASKA <b>B-5</b></div>
+      <div class="version">ASKA <b>0.0.0.5-3</b></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

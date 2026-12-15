@@ -1,0 +1,95 @@
+{
+  "renderer": "Chromium headless / SwiftShader (software; not physical-GPU benchmark)",
+  "viewport": "960x540",
+  "radius": 1,
+  "queueDrained": {
+    "p": {
+      "queue": 0,
+      "ready": true
+    },
+    "c": 32
+  },
+  "withoutWeather": {
+    "frames": 9,
+    "avgFrameMs": 2940.0555555555557,
+    "fps": 0.3401296271801364,
+    "medianFrameMs": 3675.899999999907,
+    "p95FrameMs": 3779.2999999998137,
+    "p95Fps": 0.26459926441405796,
+    "state": {
+      "time": 7.495299999999339,
+      "kind": "none",
+      "precipitation": 0,
+      "temperature": 0,
+      "humidity": 0.336501500324721,
+      "fog": 0.1273003000649442,
+      "cloud": 0.31153320999648176,
+      "wind": [
+        0.740794617963755,
+        -0.6717315937157744
+      ],
+      "windStrength": 0.5066004992666802
+    },
+    "poolDrawCount": 0,
+    "poolCapacity": 1400,
+    "geometries": 36,
+    "textures": 20,
+    "pointsObjects": 1
+  },
+  "rain": {
+    "frames": 8,
+    "avgFrameMs": 3107.787500000035,
+    "fps": 0.3217723219492931,
+    "medianFrameMs": 4059.1999999997206,
+    "p95FrameMs": 4220.300000000279,
+    "p95Fps": 0.23694997985923602,
+    "state": {
+      "time": 8.24209999999915,
+      "kind": "rain",
+      "precipitation": 1,
+      "temperature": 0.834427701479669,
+      "humidity": 0.24457246853925674,
+      "fog": 0.10891449370785135,
+      "cloud": 0.2618915328323311,
+      "wind": [
+        0.740794617963755,
+        -0.6717315937157744
+      ],
+      "windStrength": 0.5199333524206996
+    },
+    "poolDrawCount": 1400,
+    "poolCapacity": 1400,
+    "geometries": 28,
+    "textures": 20,
+    "pointsObjects": 1
+  },
+  "snow": {
+    "frames": 25,
+    "avgFrameMs": 1147.1080000000075,
+    "fps": 0.8717574979862345,
+    "medianFrameMs": 676.5,
+    "p95FrameMs": 4253.700000000186,
+    "p95Fps": 0.23508945153629926,
+    "state": {
+      "time": 10.358799999999793,
+      "kind": "snow",
+      "precipitation": 1,
+      "temperature": 0,
+      "humidity": 0.336501500324721,
+      "fog": 0.1273003000649442,
+      "cloud": 0.31153320999648176,
+      "wind": [
+        0.740794617963755,
+        -0.6717315937157744
+      ],
+      "windStrength": 0.5598288283450041
+    },
+    "poolDrawCount": 1400,
+    "poolCapacity": 1400,
+    "geometries": 38,
+    "textures": 20,
+    "pointsObjects": 1
+  },
+  "poolStableAcrossSwitches": true,
+  "errors": []
+}

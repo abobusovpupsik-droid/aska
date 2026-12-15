@@ -80,10 +80,10 @@ console.log('\n[3] Инварианты ItemStack');
 eq('validate() чистого инвентаря', inv.validate(), []);
 ok('пустой слот = null, не {count:0}', inv.hotbar[5] === null);
 eq('невалидный count отсекается', checkStack({ id: BlockId.Stone, count: 0, durability: 0 }), 'stack: count=0 < 1');
-eq('инструмент с count=2 отсекается', checkStack({ id: ToolItemId.WoodAxe, count: 2, durability: 60 }), 'stack: инструмент с count=2');
+eq('инструмент с count=2 отсекается', checkStack({ id: ToolItemId.WoodAxe, count: 2, durability: 60 }), 'stack: экипировка с count=2');
 eq('прочность > max отсекается', checkStack({ id: ToolItemId.WoodAxe, count: 1, durability: 999 }), 'stack: прочность 999 > max 60');
 eq('прочность у не-инструмента отсекается', checkStack({ id: BlockId.Stone, count: 5, durability: 3 }), 'stack: у не-инструмента durability=3');
-eq('0 прочности = удалять', checkStack({ id: ToolItemId.WoodAxe, count: 1, durability: 0 }), 'stack: инструмент с прочностью 0 (должен быть удалён)');
+eq('0 прочности = удалять', checkStack({ id: ToolItemId.WoodAxe, count: 1, durability: 0 }), 'stack: экипировка с прочностью 0 (должна исчезнуть)');
 ok('makeStack инструмента даёт полную прочность', makeStack(ToolItemId.StoneShovel).durability === 132);
 eq('maxStack инструмента = 1', maxStackOf(ToolItemId.IronPickaxe), 1);
 eq('maxStack камня = 64', maxStackOf(BlockId.Stone), 64);
@@ -147,16 +147,22 @@ process.exit(failed === 0 ? 0 : 1);
 /** Собрать сетку из рецепта — для проверки, что рецепт вообще матчится */
 function recipeToGrid(r: (typeof RECIPES)[number]): (null | { id: number; count: number; durability: number })[] {
   const out = new Array(9).fill(null);
+  const testId = (ingredient: { id?: number; tag?: string; count?: number }): number => {
+    if (ingredient.id !== undefined) return ingredient.id;
+    if (ingredient.tag === 'planks') return BlockId.Planks;
+    if (ingredient.tag === 'stone_material') return BlockId.Cobble;
+    throw new Error(`No test fixture for tag ${ingredient.tag}`);
+  };
   if (r.shape) {
     r.shape.forEach((row, y) => {
-      row.split('').forEach((ch, x) => {
-        const id = r.keyMap?.[ch];
-        if (id !== undefined) out[y * 3 + x] = { id, count: 1, durability: 0 };
+      [...row].forEach((ch, x) => {
+        const ingredient = r.keyMap?.[ch];
+        if (ch !== ' ' && ingredient) out[y * 3 + x] = { id: testId(ingredient), count: ingredient.count ?? 1, durability: 0 };
       });
     });
   } else if (r.shapeless) {
-    r.shapeless.slice(0, 9).forEach((id, i) => {
-      out[i] = { id, count: 1, durability: 0 };
+    r.shapeless.slice(0, 9).forEach((ingredient, i) => {
+      out[i] = { id: testId(ingredient), count: ingredient.count ?? 1, durability: 0 };
     });
   }
   return out;

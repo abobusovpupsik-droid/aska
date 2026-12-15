@@ -108,13 +108,19 @@ await esc();
 st = await state();
 check(st.router === 'PLAYING' && !st.menuOpen, 'Esc в инвентаре → игра, не пауза', st);
 
-// Инвентарь → E закрывает, состояние возвращается в игру
+// E closes the inventory, and Esc also closes the shared station overlay without pausing.
 await page.evaluate(() => window.__askaInventory?.().open());
 await delay(300);
 await page.evaluate(() => window.__askaInventory?.().close());
 await delay(300);
+const afterEE = await state();
+await page.evaluate(() => window.__askaGameRef?.().inventoryScreen.openWorkbench());
+await delay(300);
+const stationOpen = await state();
+await esc();
 st = await state();
-check(st.router === 'PLAYING', 'E/E закрытие инвентаря → игра', st);
+check(afterEE.router === 'PLAYING' && stationOpen.router === 'INVENTORY' && st.router === 'PLAYING' && !st.menuOpen,
+  'E/E closes inventory; Esc closes Workbench without pausing', st);
 
 console.log(`\nИтог: ${pass} пройдено, ${fail} провалено`);
 await browser.close();

@@ -1,0 +1,109 @@
+{
+  "group": "river",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "07-river.png",
+      "description": "Естественная река: природные water voxels над руслом",
+      "path": "/home/user/docs/qa/phase-5-3/07-river.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 74,
+      "offlineWitness": {
+        "biome": "temperate",
+        "weights": {
+          "temperate": 1,
+          "taiga": 0,
+          "desert": 0,
+          "snowy": 0
+        },
+        "mountain": 0,
+        "snowline": 0,
+        "h": 17,
+        "species": {
+          "ash": {
+            "x": -800,
+            "z": 131,
+            "leaves": 16
+          },
+          "larch": {
+            "x": -800,
+            "z": 179,
+            "leaves": 68
+          },
+          "saxaul": {
+            "x": -800,
+            "z": 220,
+            "leaves": 0
+          },
+          "fir": {
+            "x": -799,
+            "z": 152,
+            "leaves": 61
+          },
+          "oak": {
+            "x": -795,
+            "z": 143,
+            "leaves": 14
+          },
+          "baobab": {
+            "x": -794,
+            "z": 172,
+            "leaves": 70
+          },
+          "maple": {
+            "x": -794,
+            "z": 217,
+            "leaves": 15
+          },
+          "pine": {
+            "x": -793,
+            "z": 185,
+            "leaves": 19
+          },
+          "palm": {
+            "x": -793,
+            "z": 217,
+            "leaves": 73
+          },
+          "spruce": {
+            "x": -791,
+            "z": 130,
+            "leaves": 57
+          },
+          "birch": {
+            "x": -791,
+            "z": 149,
+            "leaves": 17
+          },
+          "linden": {
+            "x": -773,
+            "z": 180,
+            "leaves": 18
+          }
+        },
+        "plants": {},
+        "waterWitness": {
+          "x": -760,
+          "y": 20,
+          "z": 170,
+          "id": 12,
+          "riverFactor": 0.9655688726178706
+        }
+      },
+      "runtimeWitness": {
+        "waterId": 12,
+        "waterY": 20,
+        "riverFactor": 0.9655688726178706,
+        "edits": 0
+      }
+    }
+  ],
+  "browserErrors": []
+}
