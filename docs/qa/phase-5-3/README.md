@@ -98,7 +98,9 @@ GLSL `askaBiomeTint` переписан:
 | 08 | `08-lake.png` | taiga (0.55) | waterId=12, riverFactor=0, edits=0 | `(668, 584)` |
 | 09 | `09-natural-cave-ore.png` | temperate (1.0) | cave=Air, ore=RedstoneOre, hit=136,16,-120, edits=0 | `(137, -120)` |
 
-С 무엇인지: все кадры сняты на seed 1337, radius 6, viewport 960×540, SSGI/SSAO/off, low tier, pbr=0. Захват по готовности локального радиуса 1 (3×3 чанков). HUD скрыт.
+Перезахват на финальной закоммиченной сборке (commit `572337d`, 2026-12-15 16:02): все 9 PNG переписаны 16:19–16:34. Свидетельства в capture-*.json перезаписаны. Старые кадры (15:46–15:57) и старые JSON (13:40–14:29) заменены.
+
+Захват: seed 1337, radius 6, viewport 960×540, SSGI/SSAO/off, low tier, pbr=0. По готовности локального радиуса 1 (3×3 чанков). HUD скрыт.
 
 ## Погода на кадрах
 
