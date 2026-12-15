@@ -14,7 +14,7 @@
       "localRegionColumns": "3x3",
       "streamingQueueAtCapture": 160,
       "streamingReadyAtCapture": false,
-      "seconds": 110,
+      "seconds": 95,
       "offlineWitness": {
         "biome": "desert",
         "weights": {
@@ -73,18 +73,18 @@
       "runtimeWitness": {
         "biome": 4,
         "weather": {
-          "time": 187.18333333337443,
+          "time": 179.38333333336823,
           "kind": "none",
           "precipitation": 0,
           "temperature": 0.3356135700585501,
           "humidity": 0.07561210440553662,
           "fog": 0.07512242088110732,
-          "cloud": 0.14448948692202088,
+          "cloud": 0.1706529362001222,
           "wind": [
-            -0.7433500171815676,
-            -0.6689026475924305
+            0.740794617963755,
+            -0.6717315937157744
           ],
-          "windStrength": 0.8439514377294278
+          "windStrength": 0.4301709818100009
         },
         "drawCount": 0,
         "capacity": 1400,

@@ -1,0 +1,100 @@
+{
+  "group": "caveOre",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "09-natural-cave-ore.png",
+      "description": "Естественная пещера и руда в стене; raycast witness без ручных правок",
+      "path": "/home/user/docs/qa/phase-5-3/09-natural-cave-ore.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 71,
+      "offlineWitness": {
+        "biome": "temperate",
+        "weights": {
+          "temperate": 1,
+          "taiga": 0,
+          "desert": 0,
+          "snowy": 0
+        },
+        "mountain": 0.6324729555811665,
+        "snowline": 0,
+        "h": 34,
+        "species": {
+          "maple": {
+            "x": 96,
+            "z": -128,
+            "leaves": 15
+          },
+          "ash": {
+            "x": 96,
+            "z": -111,
+            "leaves": 16
+          },
+          "birch": {
+            "x": 96,
+            "z": -94,
+            "leaves": 17
+          },
+          "spruce": {
+            "x": 96,
+            "z": -78,
+            "leaves": 57
+          },
+          "pine": {
+            "x": 98,
+            "z": -83,
+            "leaves": 64
+          },
+          "oak": {
+            "x": 99,
+            "z": -159,
+            "leaves": 14
+          },
+          "larch": {
+            "x": 101,
+            "z": -119,
+            "leaves": 63
+          },
+          "linden": {
+            "x": 101,
+            "z": -111,
+            "leaves": 18
+          },
+          "fir": {
+            "x": 104,
+            "z": -80,
+            "leaves": 67
+          },
+          "cedar": {
+            "x": 137,
+            "z": -108,
+            "leaves": 66
+          }
+        },
+        "plants": {},
+        "caveOreWitness": {
+          "cave": 0,
+          "ore": 38
+        }
+      },
+      "runtimeWitness": {
+        "cave": 0,
+        "ore": 38,
+        "hit": [
+          136,
+          16,
+          -120
+        ],
+        "edits": 0
+      }
+    }
+  ],
+  "browserErrors": []
+}

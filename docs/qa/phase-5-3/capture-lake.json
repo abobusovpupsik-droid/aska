@@ -1,0 +1,99 @@
+{
+  "group": "lake",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "08-lake.png",
+      "description": "Естественное озеро: природные water voxels, не река",
+      "path": "/home/user/docs/qa/phase-5-3/08-lake.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 82,
+      "offlineWitness": {
+        "biome": "taiga",
+        "weights": {
+          "temperate": 0.4532651315080203,
+          "taiga": 0.5467348684919797,
+          "desert": 0,
+          "snowy": 0
+        },
+        "mountain": 0,
+        "snowline": 0.06972676290012862,
+        "h": 12,
+        "species": {
+          "birch": {
+            "x": 608,
+            "z": 558,
+            "leaves": 17
+          },
+          "oak": {
+            "x": 609,
+            "z": 555,
+            "leaves": 14
+          },
+          "larch": {
+            "x": 609,
+            "z": 626,
+            "leaves": 68
+          },
+          "pine": {
+            "x": 610,
+            "z": 576,
+            "leaves": 19
+          },
+          "cedar": {
+            "x": 610,
+            "z": 624,
+            "leaves": 66
+          },
+          "spruce": {
+            "x": 611,
+            "z": 577,
+            "leaves": 57
+          },
+          "ash": {
+            "x": 613,
+            "z": 586,
+            "leaves": 16
+          },
+          "fir": {
+            "x": 618,
+            "z": 615,
+            "leaves": 67
+          },
+          "maple": {
+            "x": 633,
+            "z": 559,
+            "leaves": 15
+          },
+          "linden": {
+            "x": 685,
+            "z": 594,
+            "leaves": 18
+          }
+        },
+        "plants": {},
+        "waterWitness": {
+          "x": 668,
+          "y": 14,
+          "z": 584,
+          "id": 12,
+          "riverFactor": 0
+        }
+      },
+      "runtimeWitness": {
+        "waterId": 12,
+        "waterY": 14,
+        "riverFactor": 0,
+        "edits": 0
+      }
+    }
+  ],
+  "browserErrors": []
+}
