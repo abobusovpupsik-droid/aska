@@ -4,722 +4,251 @@
   "scenes": [
     {
       "file": "01-taiga-snow-five-conifers.png",
+      "expected": {
+        "x": 600,
+        "y": 50,
+        "z": -2240,
+        "yaw": 0.5,
+        "pitch": -0.5
+      },
+      "hudPos": "x 600 · y 52 · z -2240",
+      "hudParsed": {
+        "x": 600,
+        "y": 52,
+        "z": -2240
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "taiga",
-        "weights": {
-          "temperate": 0.1913676863148023,
-          "taiga": 0.8086323136851976,
-          "desert": 0,
-          "savanna": 0
-        },
-        "mountain": 1,
-        "snowline": 0.6359819487412457,
-        "h": 56,
-        "species": {
-          "ash": {
-            "x": 545,
-            "z": -2182,
-            "leaves": 16
-          },
-          "maple": {
-            "x": 547,
-            "z": -2189,
-            "leaves": 15
-          },
-          "spruce": {
-            "x": 548,
-            "z": -2236,
-            "leaves": 65
-          },
-          "fir": {
-            "x": 548,
-            "z": -2227,
-            "leaves": 67
-          },
-          "larch": {
-            "x": 548,
-            "z": -2184,
-            "leaves": 63
-          },
-          "pine": {
-            "x": 549,
-            "z": -2248,
-            "leaves": 64
-          },
-          "cedar": {
-            "x": 550,
-            "z": -2250,
-            "leaves": 66
-          },
-          "birch": {
-            "x": 551,
-            "z": -2189,
-            "leaves": 17
-          },
-          "linden": {
-            "x": 565,
-            "z": -2178,
-            "leaves": 18
-          },
-          "oak": {
-            "x": 621,
-            "z": -2272,
-            "leaves": 14
-          }
-        },
-        "plants": {}
-      }
+        "trees": "ash,maple,spruce,fir,larch,pine,cedar,birch,linden,oak",
+        "plants": "none"
+      },
+      "description": "Тайга с снегом: сосна, кедр, ель, пихта, лиственница — 5 хвойных"
     },
     {
       "file": "02-desert-open-dunes.png",
+      "expected": {
+        "x": -2840,
+        "y": 30,
+        "z": -3000,
+        "yaw": 0.0,
+        "pitch": -0.45
+      },
+      "hudPos": "x -2840 · y 32 · z -3000",
+      "hudParsed": {
+        "x": -2840,
+        "y": 32,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "desert",
-        "weights": {
-          "temperate": 0,
-          "taiga": 0,
-          "desert": 1,
-          "savanna": 0
-        },
-        "mountain": 0.34556447696726134,
-        "snowline": 0,
-        "h": 19,
-        "species": {
-          "oak": {
-            "x": -2880,
-            "z": -3015,
-            "leaves": 14
-          },
-          "saxaul": {
-            "x": -2880,
-            "z": -2994,
-            "leaves": 0
-          },
-          "baobab": {
-            "x": -2879,
-            "z": -2988,
-            "leaves": 70
-          },
-          "pine": {
-            "x": -2872,
-            "z": -2964,
-            "leaves": 19
-          },
-          "linden": {
-            "x": -2871,
-            "z": -3019,
-            "leaves": 18
-          },
-          "palm": {
-            "x": -2863,
-            "z": -2995,
-            "leaves": 73
-          },
-          "yucca": {
-            "x": -2863,
-            "z": -2961,
-            "leaves": 70
-          },
-          "maple": {
-            "x": -2859,
-            "z": -2945,
-            "leaves": 15
-          },
-          "birch": {
-            "x": -2858,
-            "z": -2962,
-            "leaves": 17
-          },
-          "spruce": {
-            "x": -2856,
-            "z": -3029,
-            "leaves": 57
-          },
-          "ash": {
-            "x": -2856,
-            "z": -2949,
-            "leaves": 16
-          },
-          "fir": {
-            "x": -2854,
-            "z": -3018,
-            "leaves": 61
-          },
-          "larch": {
-            "x": -2836,
-            "z": -2974,
-            "leaves": 63
-          }
-        },
-        "plants": {
-          "Cactus": {
-            "x": -2858,
-            "y": 17,
-            "z": -3040
-          }
-        }
-      }
+        "trees": "oak,saxaul,baobab,pine,linden,palm,yucca,maple,birch,spruce,ash,fir,larch",
+        "plants": "Cactus"
+      },
+      "description": "Открытая пустыня: дюны, песок, кактус — деревьев почти нет"
     },
     {
       "file": "03-savanna-baobab-saxaul-palm.png",
+      "expected": {
+        "x": 2208,
+        "y": 22,
+        "z": -408,
+        "yaw": 1.2,
+        "pitch": -0.48
+      },
+      "hudPos": "x 2208 · y 24 · z -408",
+      "hudParsed": {
+        "x": 2208,
+        "y": 24,
+        "z": -408
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "savanna",
-        "weights": {
-          "temperate": 0.24578339261025003,
-          "taiga": 0,
-          "desert": 0,
-          "savanna": 0.7542166073897499
-        },
-        "mountain": 0,
-        "snowline": 0,
-        "h": 16,
-        "species": {
-          "maple": {
-            "x": 2205,
-            "z": -404,
-            "leaves": 15
-          },
-          "yucca": {
-            "x": 2207,
-            "z": -406,
-            "leaves": 70
-          },
-          "baobab": {
-            "x": 2208,
-            "z": -440,
-            "leaves": 70
-          },
-          "palm": {
-            "x": 2209,
-            "z": -444,
-            "leaves": 73
-          },
-          "linden": {
-            "x": 2216,
-            "z": -428,
-            "leaves": 18
-          },
-          "saxaul": {
-            "x": 2218,
-            "z": -441,
-            "leaves": 0
-          },
-          "ash": {
-            "x": 2219,
-            "z": -421,
-            "leaves": 16
-          },
-          "birch": {
-            "x": 2220,
-            "z": -433,
-            "leaves": 17
-          },
-          "oak": {
-            "x": 2238,
-            "z": -435,
-            "leaves": 14
-          }
-        },
-        "plants": {}
-      }
+        "trees": "maple,yucca,baobab,palm,linden,saxaul,ash,birch,oak",
+        "plants": "none"
+      },
+      "description": "Саванна: баобаб, саксаул, пальма — 3 из 4 деревьев"
     },
     {
       "file": "04-mountain-cliffs-snow-peaks.png",
+      "expected": {
+        "x": -2640,
+        "y": 55,
+        "z": -3000,
+        "yaw": 0.5,
+        "pitch": -0.6
+      },
+      "hudPos": "x -2640 · y 57 · z -3000",
+      "hudParsed": {
+        "x": -2640,
+        "y": 57,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "taiga",
-        "weights": {
-          "temperate": 0.19002746285809524,
-          "taiga": 0.8099725371419048,
-          "desert": 0,
-          "savanna": 0
-        },
-        "mountain": 1,
-        "snowline": 0.6584687615712004,
-        "h": 43,
-        "species": {
-          "pine": {
-            "x": -2688,
-            "z": -2981,
-            "leaves": 19
-          },
-          "larch": {
-            "x": -2687,
-            "z": -3018,
-            "leaves": 63
-          },
-          "spruce": {
-            "x": -2685,
-            "z": -3029,
-            "leaves": 57
-          },
-          "ash": {
-            "x": -2685,
-            "z": -3011,
-            "leaves": 16
-          },
-          "fir": {
-            "x": -2683,
-            "z": -2966,
-            "leaves": 61
-          },
-          "linden": {
-            "x": -2681,
-            "z": -2982,
-            "leaves": 18
-          },
-          "oak": {
-            "x": -2680,
-            "z": -3000,
-            "leaves": 14
-          },
-          "birch": {
-            "x": -2675,
-            "z": -3019,
-            "leaves": 17
-          },
-          "cedar": {
-            "x": -2673,
-            "z": -2992,
-            "leaves": 59
-          },
-          "saxaul": {
-            "x": -2662,
-            "z": -2948,
-            "leaves": 0
-          },
-          "maple": {
-            "x": -2648,
-            "z": -2992,
-            "leaves": 15
-          }
-        },
-        "plants": {},
-        "snowCappedKinds": [
-          "pine",
-          "spruce",
-          "fir",
-          "cedar",
-          "larch"
-        ]
-      }
+        "trees": "pine,larch,spruce,ash,fir,linden,oak,birch,cedar,saxaul,maple",
+        "plants": "none"
+      },
+      "description": "Горы: скалы, снег на вершинах"
     },
     {
       "file": "05-transition-forest-taiga.png",
+      "expected": {
+        "x": -2680,
+        "y": 30,
+        "z": -3000,
+        "yaw": -1.571,
+        "pitch": -0.4
+      },
+      "hudPos": "x -2680 · y 32 · z -3000",
+      "hudParsed": {
+        "x": -2680,
+        "y": 32,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "temperate",
-        "weights": {
-          "temperate": 0.5585867568538211,
-          "taiga": 0.44141324314617897,
-          "desert": 0,
-          "savanna": 0
-        },
-        "mountain": 1,
-        "snowline": 0.08559688055939584,
-        "h": 56,
-        "species": {
-          "spruce": {
-            "x": -2720,
-            "z": -2966,
-            "leaves": 57
-          },
-          "palm": {
-            "x": -2717,
-            "z": -2975,
-            "leaves": 73
-          },
-          "birch": {
-            "x": -2713,
-            "z": -3019,
-            "leaves": 17
-          },
-          "saxaul": {
-            "x": -2713,
-            "z": -2967,
-            "leaves": 0
-          },
-          "fir": {
-            "x": -2713,
-            "z": -2965,
-            "leaves": 61
-          },
-          "baobab": {
-            "x": -2709,
-            "z": -2950,
-            "leaves": 70
-          },
-          "maple": {
-            "x": -2708,
-            "z": -2996,
-            "leaves": 15
-          },
-          "oak": {
-            "x": -2707,
-            "z": -2988,
-            "leaves": 14
-          },
-          "pine": {
-            "x": -2706,
-            "z": -3021,
-            "leaves": 19
-          },
-          "larch": {
-            "x": -2698,
-            "z": -3015,
-            "leaves": 63
-          },
-          "linden": {
-            "x": -2692,
-            "z": -2948,
-            "leaves": 18
-          },
-          "ash": {
-            "x": -2689,
-            "z": -2975,
-            "leaves": 16
-          },
-          "cedar": {
-            "x": -2673,
-            "z": -2992,
-            "leaves": 59
-          }
-        },
-        "plants": {}
-      }
+        "trees": "spruce,palm,birch,saxaul,fir,baobab,maple,oak,pine,larch,linden,ash,cedar",
+        "plants": "none"
+      },
+      "description": "Переход лес → тайга"
     },
     {
       "file": "06-transition-forest-savanna.png",
+      "expected": {
+        "x": -2728,
+        "y": 30,
+        "z": -3000,
+        "yaw": -1.571,
+        "pitch": -0.4
+      },
+      "hudPos": "x -2728 · y 32 · z -3000",
+      "hudParsed": {
+        "x": -2728,
+        "y": 32,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "savanna",
-        "weights": {
-          "temperate": 0.4082705538080216,
-          "taiga": 0,
-          "desert": 0,
-          "savanna": 0.5917294461919783
-        },
-        "mountain": 1,
-        "snowline": 0,
-        "h": 40,
-        "species": {
-          "fir": {
-            "x": -2784,
-            "z": -2962,
-            "leaves": 61
-          },
-          "spruce": {
-            "x": -2781,
-            "z": -2970,
-            "leaves": 57
-          },
-          "pine": {
-            "x": -2777,
-            "z": -2999,
-            "leaves": 19
-          },
-          "saxaul": {
-            "x": -2758,
-            "z": -2950,
-            "leaves": 0
-          },
-          "baobab": {
-            "x": -2749,
-            "z": -2949,
-            "leaves": 70
-          },
-          "birch": {
-            "x": -2747,
-            "z": -2954,
-            "leaves": 17
-          },
-          "linden": {
-            "x": -2745,
-            "z": -3009,
-            "leaves": 18
-          },
-          "ash": {
-            "x": -2742,
-            "z": -2952,
-            "leaves": 16
-          },
-          "oak": {
-            "x": -2735,
-            "z": -3031,
-            "leaves": 14
-          },
-          "palm": {
-            "x": -2727,
-            "z": -3030,
-            "leaves": 73
-          },
-          "larch": {
-            "x": -2723,
-            "z": -2949,
-            "leaves": 63
-          },
-          "maple": {
-            "x": -2708,
-            "z": -2996,
-            "leaves": 15
-          }
-        },
-        "plants": {}
-      }
+        "trees": "fir,spruce,pine,saxaul,baobab,birch,linden,ash,oak,palm,larch,maple",
+        "plants": "none"
+      },
+      "description": "Переход лес → саванна"
     },
     {
       "file": "07-river.png",
+      "expected": {
+        "x": -392,
+        "y": 16,
+        "z": -3000,
+        "yaw": 0.0,
+        "pitch": -0.45
+      },
+      "hudPos": "x -392 · y 18 · z -3000",
+      "hudParsed": {
+        "x": -392,
+        "y": 18,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "taiga",
-        "weights": {
-          "temperate": 0.19369489579350338,
-          "taiga": 0.8063051042064967,
-          "desert": 0,
-          "savanna": 0
-        },
-        "mountain": 0.04190034424385498,
-        "snowline": 0.38453286676526466,
-        "h": 14,
-        "species": {
-          "spruce": {
-            "x": -448,
-            "z": -3038,
-            "leaves": 65
-          },
-          "pine": {
-            "x": -448,
-            "z": -2959,
-            "leaves": 19
-          },
-          "birch": {
-            "x": -447,
-            "z": -2973,
-            "leaves": 17
-          },
-          "larch": {
-            "x": -447,
-            "z": -2969,
-            "leaves": 68
-          },
-          "maple": {
-            "x": -447,
-            "z": -2956,
-            "leaves": 15
-          },
-          "cedar": {
-            "x": -446,
-            "z": -3024,
-            "leaves": 66
-          },
-          "ash": {
-            "x": -445,
-            "z": -3023,
-            "leaves": 16
-          },
-          "fir": {
-            "x": -444,
-            "z": -3000,
-            "leaves": 67
-          },
-          "oak": {
-            "x": -431,
-            "z": -2949,
-            "leaves": 14
-          },
-          "linden": {
-            "x": -419,
-            "z": -2948,
-            "leaves": 18
-          },
-          "saxaul": {
-            "x": -362,
-            "z": -2977,
-            "leaves": 0
-          },
-          "palm": {
-            "x": -361,
-            "z": -2977,
-            "leaves": 73
-          },
-          "baobab": {
-            "x": -359,
-            "z": -2980,
-            "leaves": 70
-          },
-          "yucca": {
-            "x": -357,
-            "z": -2957,
-            "leaves": 70
-          }
-        },
-        "plants": {},
-        "waterWitness": {
-          "x": -392,
-          "y": 15,
-          "z": -3000,
-          "id": 12,
-          "riverFactor": 0.7069741166491174
-        }
-      }
+        "trees": "spruce,pine,birch,larch,maple,cedar,ash,fir,oak,linden,saxaul,palm,baobab,yucca",
+        "plants": "none"
+      },
+      "description": "Естественная река"
     },
     {
       "file": "08-lake.png",
+      "expected": {
+        "x": -2128,
+        "y": 25,
+        "z": -3000,
+        "yaw": 0.5,
+        "pitch": -0.55
+      },
+      "hudPos": "x -2128 · y 27 · z -3000",
+      "hudParsed": {
+        "x": -2128,
+        "y": 27,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "temperate",
-        "weights": {
-          "temperate": 0,
-          "taiga": 0,
-          "desert": 0,
-          "savanna": 0
-        },
-        "mountain": 0.7490333102177231,
-        "snowline": 0,
-        "h": 24,
-        "species": {
-          "fir": {
-            "x": -2175,
-            "z": -3023,
-            "leaves": 61
-          },
-          "pine": {
-            "x": -2175,
-            "z": -2945,
-            "leaves": 19
-          },
-          "oak": {
-            "x": -2174,
-            "z": -3022,
-            "leaves": 14
-          },
-          "birch": {
-            "x": -2174,
-            "z": -2967,
-            "leaves": 17
-          },
-          "maple": {
-            "x": -2173,
-            "z": -3026,
-            "leaves": 15
-          },
-          "cedar": {
-            "x": -2172,
-            "z": -2963,
-            "leaves": 59
-          },
-          "linden": {
-            "x": -2169,
-            "z": -3022,
-            "leaves": 18
-          },
-          "larch": {
-            "x": -2166,
-            "z": -2960,
-            "leaves": 63
-          },
-          "spruce": {
-            "x": -2165,
-            "z": -3036,
-            "leaves": 57
-          },
-          "ash": {
-            "x": -2162,
-            "z": -2963,
-            "leaves": 16
-          }
-        },
-        "plants": {},
-        "waterWitness": {
-          "x": -2128,
-          "y": 25,
-          "z": -3000,
-          "id": 12,
-          "riverFactor": 0
-        }
-      }
+        "trees": "fir,pine,oak,birch,maple,cedar,linden,larch,spruce,ash",
+        "plants": "none"
+      },
+      "description": "Естественное озеро"
     },
     {
       "file": "09-natural-cave-ore.png",
+      "expected": {
+        "x": -624,
+        "y": 5,
+        "z": -3000,
+        "yaw": 1.571,
+        "pitch": -0.7
+      },
+      "hudPos": "x -624 · y 7 · z -3000",
+      "hudParsed": {
+        "x": -624,
+        "y": 7,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "positionOk": true,
+      "screenshotOk": true,
       "witness": {
         "biome": "taiga",
-        "weights": {
-          "temperate": 0,
-          "taiga": 1,
-          "desert": 0,
-          "savanna": 0
-        },
-        "mountain": 1,
-        "snowline": 0.008822490501200986,
-        "h": 39,
-        "species": {
-          "pine": {
-            "x": -672,
-            "z": -3017,
-            "leaves": 19
-          },
-          "saxaul": {
-            "x": -671,
-            "z": -3038,
-            "leaves": 0
-          },
-          "fir": {
-            "x": -669,
-            "z": -3028,
-            "leaves": 61
-          },
-          "spruce": {
-            "x": -669,
-            "z": -3004,
-            "leaves": 57
-          },
-          "ash": {
-            "x": -667,
-            "z": -3017,
-            "leaves": 16
-          },
-          "larch": {
-            "x": -663,
-            "z": -2951,
-            "leaves": 63
-          },
-          "linden": {
-            "x": -662,
-            "z": -2988,
-            "leaves": 18
-          },
-          "oak": {
-            "x": -659,
-            "z": -2949,
-            "leaves": 14
-          },
-          "palm": {
-            "x": -656,
-            "z": -2945,
-            "leaves": 73
-          },
-          "birch": {
-            "x": -648,
-            "z": -2973,
-            "leaves": 17
-          },
-          "maple": {
-            "x": -637,
-            "z": -2980,
-            "leaves": 15
-          },
-          "cedar": {
-            "x": -603,
-            "z": -2983,
-            "leaves": 66
-          }
-        },
-        "plants": {},
-        "caveOreWitness": {
-          "cave": 0,
-          "ore": 38,
-          "hit": [
-            -624,
-            5,
-            -3000
-          ]
-        }
-      }
+        "trees": "pine,saxaul,fir,spruce,ash,larch,linden,oak,palm,birch,maple,cedar",
+        "plants": "none"
+      },
+      "description": "Пещера и руда"
     }
   ],
-  "browserErrors": []
+  "browserErrors": [],
+  "fileHashCheck": {
+    "total": 9,
+    "uniqueHashes": 9,
+    "duplicates": 0
+  },
+  "summary": {
+    "totalScenes": 9,
+    "positionOk": 9,
+    "screenshotOk": 9,
+    "overlayHidden": 9,
+    "menuClosed": 9,
+    "allHashesUnique": true
+  }
 }

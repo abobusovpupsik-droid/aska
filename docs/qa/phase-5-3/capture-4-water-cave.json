@@ -1,0 +1,311 @@
+{
+  "group": "4-water-cave",
+  "seed": 1,
+  "scenes": [
+    {
+      "file": "07-river.png",
+      "witness": {
+        "biome": "taiga",
+        "weights": {
+          "temperate": 0.19369489579350338,
+          "taiga": 0.8063051042064967,
+          "desert": 0,
+          "savanna": 0
+        },
+        "mountain": 0.04190034424385498,
+        "snowline": 0.38453286676526466,
+        "h": 14,
+        "species": {
+          "spruce": {
+            "x": -448,
+            "z": -3038,
+            "leaves": 65
+          },
+          "pine": {
+            "x": -448,
+            "z": -2959,
+            "leaves": 19
+          },
+          "birch": {
+            "x": -447,
+            "z": -2973,
+            "leaves": 17
+          },
+          "larch": {
+            "x": -447,
+            "z": -2969,
+            "leaves": 68
+          },
+          "maple": {
+            "x": -447,
+            "z": -2956,
+            "leaves": 15
+          },
+          "cedar": {
+            "x": -446,
+            "z": -3024,
+            "leaves": 66
+          },
+          "ash": {
+            "x": -445,
+            "z": -3023,
+            "leaves": 16
+          },
+          "fir": {
+            "x": -444,
+            "z": -3000,
+            "leaves": 67
+          },
+          "oak": {
+            "x": -431,
+            "z": -2949,
+            "leaves": 14
+          },
+          "linden": {
+            "x": -419,
+            "z": -2948,
+            "leaves": 18
+          },
+          "saxaul": {
+            "x": -362,
+            "z": -2977,
+            "leaves": 0
+          },
+          "palm": {
+            "x": -361,
+            "z": -2977,
+            "leaves": 73
+          },
+          "baobab": {
+            "x": -359,
+            "z": -2980,
+            "leaves": 70
+          },
+          "yucca": {
+            "x": -357,
+            "z": -2957,
+            "leaves": 70
+          }
+        },
+        "plants": {},
+        "waterWitness": {
+          "x": -392,
+          "y": 15,
+          "z": -3000,
+          "id": 12,
+          "riverFactor": 0.7069741166491174
+        }
+      },
+      "hudPos": "x -392 · y 18 · z -3000",
+      "posParsed": {
+        "x": -392,
+        "y": 18,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "chunksLoaded": 2,
+      "chunkQueue": 288,
+      "chunksReady": false,
+      "positionOk": true,
+      "screenshotOk": true,
+      "initialChunks": 0
+    },
+    {
+      "file": "08-lake.png",
+      "witness": {
+        "biome": "temperate",
+        "weights": {
+          "temperate": 0,
+          "taiga": 0,
+          "desert": 0,
+          "savanna": 0
+        },
+        "mountain": 0.7490333102177231,
+        "snowline": 0,
+        "h": 24,
+        "species": {
+          "fir": {
+            "x": -2175,
+            "z": -3023,
+            "leaves": 61
+          },
+          "pine": {
+            "x": -2175,
+            "z": -2945,
+            "leaves": 19
+          },
+          "oak": {
+            "x": -2174,
+            "z": -3022,
+            "leaves": 14
+          },
+          "birch": {
+            "x": -2174,
+            "z": -2967,
+            "leaves": 17
+          },
+          "maple": {
+            "x": -2173,
+            "z": -3026,
+            "leaves": 15
+          },
+          "cedar": {
+            "x": -2172,
+            "z": -2963,
+            "leaves": 59
+          },
+          "linden": {
+            "x": -2169,
+            "z": -3022,
+            "leaves": 18
+          },
+          "larch": {
+            "x": -2166,
+            "z": -2960,
+            "leaves": 63
+          },
+          "spruce": {
+            "x": -2165,
+            "z": -3036,
+            "leaves": 57
+          },
+          "ash": {
+            "x": -2162,
+            "z": -2963,
+            "leaves": 16
+          }
+        },
+        "plants": {},
+        "waterWitness": {
+          "x": -2128,
+          "y": 25,
+          "z": -3000,
+          "id": 12,
+          "riverFactor": 0
+        }
+      },
+      "hudPos": "x -2128 · y 27 · z -3000",
+      "posParsed": {
+        "x": -2128,
+        "y": 27,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "chunksLoaded": 5,
+      "chunkQueue": 288,
+      "chunksReady": false,
+      "positionOk": true,
+      "screenshotOk": true,
+      "initialChunks": 0
+    },
+    {
+      "file": "09-natural-cave-ore.png",
+      "witness": {
+        "biome": "taiga",
+        "weights": {
+          "temperate": 0,
+          "taiga": 1,
+          "desert": 0,
+          "savanna": 0
+        },
+        "mountain": 1,
+        "snowline": 0.008822490501200986,
+        "h": 39,
+        "species": {
+          "pine": {
+            "x": -672,
+            "z": -3017,
+            "leaves": 19
+          },
+          "saxaul": {
+            "x": -671,
+            "z": -3038,
+            "leaves": 0
+          },
+          "fir": {
+            "x": -669,
+            "z": -3028,
+            "leaves": 61
+          },
+          "spruce": {
+            "x": -669,
+            "z": -3004,
+            "leaves": 57
+          },
+          "ash": {
+            "x": -667,
+            "z": -3017,
+            "leaves": 16
+          },
+          "larch": {
+            "x": -663,
+            "z": -2951,
+            "leaves": 63
+          },
+          "linden": {
+            "x": -662,
+            "z": -2988,
+            "leaves": 18
+          },
+          "oak": {
+            "x": -659,
+            "z": -2949,
+            "leaves": 14
+          },
+          "palm": {
+            "x": -656,
+            "z": -2945,
+            "leaves": 73
+          },
+          "birch": {
+            "x": -648,
+            "z": -2973,
+            "leaves": 17
+          },
+          "maple": {
+            "x": -637,
+            "z": -2980,
+            "leaves": 15
+          },
+          "cedar": {
+            "x": -603,
+            "z": -2983,
+            "leaves": 66
+          }
+        },
+        "plants": {},
+        "caveOreWitness": {
+          "cave": 0,
+          "ore": 38,
+          "hit": [
+            -624,
+            5,
+            -3000
+          ]
+        }
+      },
+      "hudPos": "x -624 · y 7 · z -3000",
+      "posParsed": {
+        "x": -624,
+        "y": 7,
+        "z": -3000
+      },
+      "overlayHidden": true,
+      "menuOpen": false,
+      "chunksLoaded": 3,
+      "chunkQueue": 288,
+      "chunksReady": false,
+      "positionOk": true,
+      "screenshotOk": true,
+      "initialChunks": 0
+    }
+  ],
+  "browserErrors": [],
+  "fileHashCheck": {
+    "total": 3,
+    "uniqueHashes": 0,
+    "duplicates": 0
+  }
+}
