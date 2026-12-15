@@ -1,7 +1,7 @@
 import { Simplex, hash2D } from './noise';
 import { BlockId } from './BlockRegistry';
 import { encodeBlockState, STATE_BERRY_READY } from './BlockState';
-import { biomeAt, type BiomeSample } from './biomes';
+import { biomeAt, heightForBiome, type BiomeSample, type BiomeId } from './biomes';
 import { ORE_DEFINITIONS, oreHash } from './oreDefinitions';
 import { stampTrees } from './trees';
 import { CHUNK_SIZE, WORLD_HEIGHT } from '../utils/constants';
@@ -10,8 +10,16 @@ import { CHUNK_SIZE, WORLD_HEIGHT } from '../utils/constants';
  * Процедурная генерация (чистая детерминированная функция мира по seed).
  * БЕЗ состояния: один и тот же (wx, wy, wz, seed) → один и тот же блок.
  *
+ * Архитектура (после ретурна Фазы 5.3):
+ *   1. biomeAt(x,z) — по климатическим полям (temperature, moisture).
+ *      Высота НЕ влияет на выбор биома, только на overlay гор.
+ *   2. heightForBiome(biome, x, z) — рельеф зависит от биома:
+ *      пустыня — плоско, смешанный лес — холмы, тайга — холмы повыше,
+ *      саванна — равнины, горы (overlay) — очень высокие.
+ *   3. Снеговая линия — только в горах (по высоте) и в тайге (по холодам).
+ *
  * Слои:
- *   рельеф (fbm2D) → y > ground: вода/воздух; y == ground: трава/песок; ниже 3: земля; глубже: камень
+ *   рельеф (биом-зависимый + fbm2D) → y > ground: вода/воздух; y == ground: трава/песок/земля; ниже 3: камень
  *   реки (domain-warped ridge noise) → русло с песчаной отмосткой, вода 1 блока
  *   озёра (сток-впадина + кольцевая перетечка вокруг локального минимума) → до 4 блоков глубины
  *   океан (всё ниже SEA_LEVEL) → статичная вода до уровня 14 (не тикает)
@@ -25,19 +33,13 @@ import { CHUNK_SIZE, WORLD_HEIGHT } from '../utils/constants';
 export const SEED = 1337;
 export const SEA_LEVEL = 14;
 
-const BASE_HEIGHT = 24;
-const AMP = 18;
-const DETAIL_AMP = 6;
-
 /** Реки: domain-warped ridge noise. Частоты подобраны под русла шириной 1–3 блока на крутом склоне */
 const RIVER_FREQ = 0.021;
 const RIVER_WARP_FREQ = 0.008;
 const RIVER_WARP_AMP = 26;
-/** Полуширина русла в единицах ridge-шума. 0.030 давало русло шириной 1 колонку —
- *  вода распадалась на одиночные квады-«ромбы» на склонах. */
+/** Полуширина русла в единицах ridge-шума. */
 const RIVER_HALF_WIDTH = 0.055;
-/** Порог, с которого колонка считается водой. Ниже — только вырезанное дно без воды:
- *  река остаётся непрерывной в центре русла, но не «протекает» тонкой плёнкой по склону. */
+/** Порог, с которого колонка считается водой. */
 const RIVER_WATER_CORE = 0.62;
 /** Полуразмер окна, по которому берётся уровень русла (низшая точка). 1 = 3×3. */
 const RIVER_LEVEL_WINDOW = 1;
@@ -79,36 +81,78 @@ export class TerrainGenerator {
     return value;
   }
 
-  private biomeSampleAt(wx: number, wz: number, height: number): BiomeSample {
-    const key = `${wx},${wz},${Math.floor(height)}`;
+  /**
+   * Биом-срез в колонке (без высоты — климат на уровне моря).
+   * Mountain overlay уже включён в sample.mountain.
+   */
+  private biomeSampleAt(wx: number, wz: number): BiomeSample {
+    const key = `${wx},${wz}`;
     const hit = this.biomeSampleCache.get(key);
     if (hit) return hit;
-    const sample = biomeAt(wx, wz, this.seed, height, SEA_LEVEL);
+    const sample = biomeAt(wx, wz, this.seed, SEA_LEVEL);
     if (this.biomeSampleCache.size >= 100_000) this.biomeSampleCache.clear();
     this.biomeSampleCache.set(key, sample);
     return sample;
   }
 
-  /** Базовый рельеф (шумовая добавка над BASE_HEIGHT), непрерывный. Кэшируется */
+  /** Базовый рельеф по биому + шумовая добавка, непрерывный. Кэшируется */
   private baseHeightFloat(wx: number, wz: number): number {
     return this.cached('h', wx, wz, () => {
+      const sample = this.biomeSampleAt(wx, wz);
+      const biome = sample.primary;
+      const mountain = sample.mountain;
+
+      // Шумовые компоненты (сохраняем стиль рельефа)
       const continent = this.simplex.fbm2D(wx * 0.006, wz * 0.006, 2);
       const hills = this.simplex.fbm2D(wx * 0.02, wz * 0.02, 3);
       const detail = this.simplex.noise2D(wx * 0.06, wz * 0.06);
-      const base = BASE_HEIGHT + continent * AMP + hills * DETAIL_AMP + detail * 2;
-      const sample = biomeAt(wx, wz, this.seed, base, SEA_LEVEL);
 
-      // Abs-value noise makes broad dune ridges; the desert weight softly fades
-      // them at climate boundaries, without a costly secondary domain warp.
-      const duneRidge = 1 - Math.abs(this.simplex.noise2D(wx * 0.017, wz * 0.017));
-      const duneRelief = (duneRidge * duneRidge * 7.0 - 1.6) * sample.weights.desert;
+      // Базовая высота ЗАВИСИТ ОТ БИОМА:
+      //  - Пустыня: почти плоская, небольшие дюны (амплитуда малая)
+      //  - Смешанный лес: холмы и равнины, умеренная амплитуда
+      //  - Тайга: холмы повыше + равнины, более пересечённый рельеф
+      //  - Саванна: равнины с редкими холмами, сухая, открытая
+      let base: number;
+      switch (biome) {
+        case 'desert':
+          // Почти плоская, небольшие дюны, редкие скальные выходы
+          base = SEA_LEVEL + 1.5 + continent * 2.5 + hills * 1.0 + detail * 0.4;
+          break;
+        case 'temperate':
+          // Холмы и равнины, умеренная амплитуда
+          base = SEA_LEVEL + 3 + continent * 5 + hills * 3 + detail * 1.0;
+          break;
+        case 'taiga':
+          // Холмы повыше + равнины, более пересечённый рельеф
+          base = SEA_LEVEL + 3 + continent * 6 + hills * 4 + detail * 1.5;
+          break;
+        case 'savanna':
+          // Равнины с редкими холмами, сухая, открытая
+          base = SEA_LEVEL + 2 + continent * 3 + hills * 1.5 + detail * 0.6;
+          break;
+        default:
+          base = SEA_LEVEL + 3 + continent * 5 + hills * 3 + detail * 1.0;
+      }
 
-      // Reuse the mountain mask already computed by biomeAt. Ridged simplex
-      // detail adds steep faces and narrow peaks without multiplying climate
-      // noise evaluations per terrain column.
+      // Пустынные дюны: abs-value noise делает широкие дюнные гряды
+      if (biome === 'desert') {
+        const duneRidge = 1 - Math.abs(this.simplex.noise2D(wx * 0.017, wz * 0.017));
+        const duneRelief = (duneRidge * duneRidge * 7.0 - 1.6);
+        base += duneRelief * 0.6; // умеренная дюновая текстура
+      }
+
+      // Саваннные холмы: редкие, низкие
+      if (biome === 'savanna') {
+        const hillNoise = this.simplex.noise2D(wx * 0.012, wz * 0.012);
+        if (hillNoise > 0.6) {
+          base += (hillNoise - 0.6) * 2.0;
+        }
+      }
+
+      // Горный overlay: добавляется по mountainPotential (не по высоте)
       const ridge = 1 - Math.abs(this.simplex.noise2D(wx * 0.025, wz * 0.025));
-      const mountainRelief = sample.mountain * (3.0 + ridge * 35.0 + this.simplex.noise2D(wx * 0.055, wz * 0.055) * 2.5);
-      return base + duneRelief + mountainRelief;
+      const mountainRelief = mountain * (3.0 + ridge * 35.0 + this.simplex.noise2D(wx * 0.055, wz * 0.055) * 2.5);
+      return base + mountainRelief;
     });
   }
 
@@ -150,10 +194,6 @@ export class TerrainGenerator {
    * Уровень озёрной воды в колонке (-1 — озера нет).
    * Алгоритм: спуск по градиенту до дна бассейна (или до моря),
    * затем уровень = min(дно + LAKE_MAX_DEPTH, кольцевая перетечка радиусом LAKE_RING_RADIUS).
-   * Спуск конfluentный даже на террасах: плато (nh == ch) не обрывают поиск —
-   * идём по самому низкому НЕПОСЕЩЁННОМУ соседу с лексикографическим tie-break,
-   * поэтому все колонки одного бассейна сходятся в один и тот же пит → уровень единый.
-   * Кэшируется по колонке.
    */
   private lakeLevelAt(wx: number, wz: number): number {
     return this.cached('l', wx, wz, () => {
@@ -161,8 +201,6 @@ export class TerrainGenerator {
       if (h0 < SEA_LEVEL) return -1; // это океан, а не озеро
 
       // 1) Спуск по градиенту до дна бассейна (или до моря).
-      // Посещённые клетки помечаем — плато перестают «ловить» спуск,
-      // выбор детерминирован глобальным правилом (мин. высота, затем мин. x, затем мин. z).
       let cx = wx, cz = wz, ch = h0;
       const visited = new Set<string>([`${cx},${cz}`]);
       for (let step = 0; step < 64; step++) {
@@ -199,13 +237,7 @@ export class TerrainGenerator {
     });
   }
 
-  /** Уровень русла вокруг колонки: низшая высота дна в окне (2w+1)².
-   *
-   *  Уровень НЕ зависит от самой колонки — только от её окружения. Это ключевое
-   *  свойство: две соседние колонки видят почти одно и то же окно, поэтому получают
-   *  одинаковый уровень и вода образует связную полосу, а не набор одиночных квадов.
-   *  Плюс вода никогда не поднимается выше низшей точки — не «висит» в воздухе.
-   */
+  /** Уровень русла вокруг колонки: низшая высота дна в окне (2w+1)². */
   private riverLevelNear(wx: number, wz: number): number {
     return this.cached('rl', wx, wz, () => {
       const w = RIVER_LEVEL_WINDOW;
@@ -229,10 +261,6 @@ export class TerrainGenerator {
       let top = -1;
       const rf = this.riverFactor(wx, wz);
       if (rf > RIVER_WATER_CORE) {
-        // Вода только в ядре русла. Уровень — низшая точка окрестности (общий для
-        // соседей) ⇒ связная полоса воды, никогда не выше собственного водосбора.
-        // Раньше здесь было surf + 1 на колонку: на склоне это давало висячие
-        // ромбы воды над землёй — те самые «штрихи» на берегу.
         const waterY = Math.min(surf, this.riverLevelNear(wx, wz));
         if (waterY > SEA_LEVEL) top = Math.max(top, waterY);
       }
@@ -256,10 +284,22 @@ export class TerrainGenerator {
       const waterTop = this.waterLevelAt(wx, wz);
       if (wy <= waterTop) {
         if (wy === waterTop) {
-          const sample = this.biomeSampleAt(wx, wz, h);
-          if (sample.snowline > 0.52 && sample.weights.desert < 0.45) return BlockId.Ice;
+          const sample = this.biomeSampleAt(wx, wz);
+          // Лёд только в тайге (снеговая линия) или в горах — не в пустыне/саванне
+          if (sample.snowline > 0.52 && sample.weights.desert < 0.45 && sample.weights.savanna < 0.45) {
+            return sample.mountain > 0.20 && h >= 34 ? BlockId.Ice : BlockId.Snow;
+          }
         }
         return BlockId.Water;
+      }
+      // Desert plants sit at y = h+1 (depth = -1): check BEFORE returning Air
+      const sample = this.biomeSampleAt(wx, wz);
+      if (sample.weights.desert > 0.52 && wy === h + 1) {
+        const r = hash2D(wx, wz, this.seed ^ 0xDE1);
+        if (r < 0.10) return BlockId.Cactus;
+        if (r < 0.18) return BlockId.DeadBush;
+        if (r < 0.58) return BlockId.DryGrass;
+        return BlockId.Air;
       }
       return BlockId.Air;
     }
@@ -269,57 +309,62 @@ export class TerrainGenerator {
     const atBeach = h <= SEA_LEVEL + 2;
     const inRiver = depth <= 1 && this.riverFactor(wx, wz) > 0;
 
-    // Biome fields are needed only near the surface. Keeping this lazy avoids
-    // repeated cache-key construction/lookups for the bulk stone/air volume.
+    // Поверхность (depth === 0)
     if (depth === 0) {
-      const sample = this.biomeSampleAt(wx, wz, h);
+      const sample = this.biomeSampleAt(wx, wz);
       const highMountainRock = sample.mountain > 0.20 && h >= 34;
-      if (sample.snowline > 0.52 && sample.weights.desert < 0.45) return highMountainRock ? BlockId.Snow : BlockId.SnowGrass;
+      // Снег только в тайге (снеговая линия) или в горах — не в пустыне/саванне
+      if (sample.snowline > 0.52 && sample.weights.desert < 0.45 && sample.weights.savanna < 0.45) {
+        return highMountainRock ? BlockId.Snow : BlockId.SnowGrass;
+      }
       if (highMountainRock) return BlockId.Stone;
+      // Пустыня: поверхность — песок
       if (sample.weights.desert > 0.52) {
-        // Пустыня: поверхность — песок (или gravel/replay).
         return BlockId.Sand;
       }
+      // Саванна: поверхность — земля/сухая трава, иногда песок у воды
+      if (sample.weights.savanna > 0.52) {
+        // У воды может быть песок, иначе — земля
+        const nearWater = this.waterLevelAt(wx, wz) >= h;
+        return nearWater && this.riverFactor(wx, wz) > 0.1 ? BlockId.Sand : BlockId.Dirt;
+      }
+      // Берег реки или пляж
       if (inRiver || atBeach) return BlockId.Gravel;
       return BlockId.Grass;
     }
+
     // Блок СНЕЗА поверхности (depth = -1): пустынные растения ставятся НА песок,
     // а не вместо него — так они видны на скриншотах и обнаруживаются witness.
     if (depth === -1) {
-      const sample = this.biomeSampleAt(wx, wz, h);
+      const sample = this.biomeSampleAt(wx, wz);
+      // Только в пустыне — кактус, мёртвый куст, сухая трава. Юкка убрана (теперь саванна-дерево).
       if (sample.weights.desert > 0.52) {
         const r = hash2D(wx, wz, this.seed ^ 0xDE1);
         if (r < 0.10) return BlockId.Cactus;       // 10% — кактус
-        if (r < 0.20) return BlockId.Yucca;       // 10% — юкка
-        if (r < 0.28) return BlockId.DeadBush;    //  8% — мёртвый куст
-        if (r < 0.68) return BlockId.DryGrass;    // 40% — сухая трава (cutout)
+        if (r < 0.18) return BlockId.DeadBush;    //  8% — мёртвый куст
+        if (r < 0.58) return BlockId.DryGrass;    // 40% — сухая трава (cutout)
         return BlockId.Air;                        // 32% — воздух (над песок)
       }
       return BlockId.Air;
     }
+
     if (depth <= 2) {
-      if (this.biomeSampleAt(wx, wz, h).weights.desert > 0.52) return BlockId.Sand;
+      if (this.biomeSampleAt(wx, wz).weights.desert > 0.52) return BlockId.Sand;
       if (inRiver || atBeach) return BlockId.Gravel;
       return BlockId.Dirt;
     }
 
-    // Preserve the existing ore resolver at its original eligible depths; desert
-    // sandstone is only a host-surface layer and never shadows a valid ore cell.
+    // Рудные жилы
     const ore = this.oreAt(wx, wy, wz);
     if (ore !== BlockId.Air) return ore;
-    if (depth <= 7 && this.biomeSampleAt(wx, wz, h).weights.desert > 0.52) return BlockId.Sandstone;
+    if (depth <= 7 && this.biomeSampleAt(wx, wz).weights.desert > 0.52) return BlockId.Sandstone;
     return BlockId.Stone;
   }
 
-  /**
-   * Детерминированные рудные жилы. Каждая ore-cell выбирает один тип по частоте
-   * и строит связный 2–6-блочный 6-связный след. Проверяются соседние cells,
-   * поэтому жилы не обрываются на границах решётки/чанка. oreAt вызывается
-   * только после surface, cave и верхнего soil-layer checks в baseBlockAt.
-   */
+  /** Детерминированные рудные жилы. */
   private oreAt(wx: number, wy: number, wz: number): number {
     const surface = Math.floor(this.groundHeightFloat(wx, wz));
-    if (wy >= surface - 2) return BlockId.Air; // строго ниже почвы/поверхности
+    if (wy >= surface - 2) return BlockId.Air;
 
     const gx = Math.floor(wx / 8);
     const gy = Math.floor(wy / 8);
@@ -347,8 +392,6 @@ export class TerrainGenerator {
     const points = new Set<string>();
     if (ore) {
       const path = this.oreCellPath(cx, cy, cz);
-      // Keep deposits exactly 2–6 blocks: reject a whole vein if surface/depth/cave
-      // cuts any path cell instead of leaving a clipped one-block remnant.
       if (path.every(([x, y, z]) => this.isStoneHost(x, y, z, ore))) {
         for (const [x, y, z] of path) points.add(`${x},${y},${z}`);
       }
@@ -363,7 +406,6 @@ export class TerrainGenerator {
     const surface = Math.floor(this.groundHeightFloat(wx, wz));
     const depth = surface - wy;
     if (depth < ore.minDepth || depth > ore.maxDepth || wy >= surface - 2) return false;
-    // Mirror baseBlockAt's cave carve, so every emitted vein stays in solid host stone.
     if (this.caveAt(wx, wy, wz) && wy < surface - 3) return false;
     return true;
   }
@@ -380,7 +422,7 @@ export class TerrainGenerator {
 
   private oreCellPath(cx: number, cy: number, cz: number): Array<[number, number, number]> {
     const seed = oreHash(cx, cy, cz, this.seed ^ 0x0ae5);
-    const length = 2 + (seed % 5); // включительно 2–6 вокселей
+    const length = 2 + (seed % 5);
     let x = cx * 8;
     let y = cy * 8;
     let z = cz * 8;
@@ -416,24 +458,28 @@ export class TerrainGenerator {
     const ground = this.groundHeightAt(wx, wz);
     if (ground <= SEA_LEVEL + 1 || ground >= WORLD_HEIGHT - 2) return BlockId.Air;
     const surface = this.baseBlockAt(wx, ground, wz);
-    if (surface !== BlockId.Grass && surface !== BlockId.Sand && surface !== BlockId.Dirt && surface !== BlockId.SnowGrass && surface !== BlockId.Stone) return BlockId.Air;
-    const biome = biomeAt(wx, wz, this.seed, ground, SEA_LEVEL).primary;
+    // Поверхность для растений: трава, песок, земля, камень (горы), снег (тайга/горы)
+    if (surface !== BlockId.Grass && surface !== BlockId.Sand && surface !== BlockId.Dirt
+        && surface !== BlockId.Stone && surface !== BlockId.SnowGrass) return BlockId.Air;
+
+    const sample = this.biomeSampleAt(wx, wz);
+    const biome = sample.primary;
     const chance = hash2D(cellX, cellZ, this.seed ^ 0x7b31);
     const kind = hash2D(wx, wz, this.seed ^ 0x3a9d);
-    const sample = biomeAt(wx, wz, this.seed, ground, SEA_LEVEL);
 
-    // Reeds use their own wet-edge gate; no resource plant is placed in water.
+    // Рush near water
     let nextToWater = false;
     if (surface === BlockId.Sand || surface === BlockId.Dirt || surface === BlockId.Grass) {
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const level = this.waterLevelAt(wx + dx, wz + dz);
-        if (level >= ground && this.baseBlockAt(wx + dx, level, wz + dz) === BlockId.Water) { nextToWater = true; break; }
+        if (level >= ground && this.baseBlockAt(wx + dx, level, wz + dz) === BlockId.Water) {
+          nextToWater = true; break;
+        }
       }
     }
     if (nextToWater && kind < 0.32) return BlockId.Reed;
 
-    // Desert flora remains sparse and is tied to sand; cacti are placed by the
-    // same deterministic candidate grid and expanded upward by the stamping pass.
+    // --- ПУСТЫНЯ: кактусы, мёртвый куст, сухая трава. Без юкки (теперь саванна-дерево). ---
     if (biome === 'desert') {
       if (surface !== BlockId.Sand || chance > 0.20) return BlockId.Air;
       if (kind < 0.10) {
@@ -441,47 +487,51 @@ export class TerrainGenerator {
         if (neighbors.some(([dx,dz]) => this.baseBlockAt(wx+dx, ground+1, wz+dz) !== BlockId.Air)) return BlockId.Air;
         return BlockId.Cactus;
       }
-      if (kind < 0.16) return BlockId.Yucca;
+      // Юкка удалена из пустыни — теперь саванна-дерево
       return kind < 0.43 ? BlockId.DeadBush : BlockId.DryGrass;
     }
 
-    if (surface !== BlockId.Grass && surface !== BlockId.Dirt && surface !== BlockId.SnowGrass && surface !== BlockId.Stone) return BlockId.Air;
+    // Горы: лишайники, редкая трава/грибы
     if (sample.mountain > 0.42) {
       if (surface === BlockId.Stone) return ground >= 40 && kind < 0.60 ? BlockId.Lichen : BlockId.Air;
       if (ground >= 40 && kind < 0.22) return BlockId.Lichen;
       if (chance > 0.10) return BlockId.Air;
       return kind < 0.25 ? BlockId.MushroomBrown : BlockId.TallGrass;
     }
-    if (biome === 'snowy') {
-      if (chance > 0.16) return BlockId.Air;
-      if (kind < 0.38) return BlockId.BerryLingonberry;
-      if (kind < 0.68) return kind < 0.53 ? BlockId.MushroomBrown : BlockId.MushroomRed;
+
+    // ТАЙГА: брусника, грибы, редкая трава
+    if (biome === 'taiga') {
+      if (chance > 0.42) return BlockId.Air;
+      if (kind < 0.34) return BlockId.BerryLingonberry;
+      if (kind < 0.62) return kind < 0.48 ? BlockId.MushroomBrown : BlockId.MushroomRed;
+      if (kind < 0.70) return BlockId.FlowerPoppy;
+      if (kind < 0.76) return BlockId.FlowerChamomile;
       return BlockId.TallGrass;
     }
-    if (biome !== 'temperate' && biome !== 'taiga') return BlockId.Air;
-    if (chance > (biome === 'taiga' ? 0.42 : 0.72)) return BlockId.Air;
 
-    let id: number = BlockId.TallGrass;
-    if (biome === 'taiga') {
-      if (kind < 0.34) id = BlockId.BerryLingonberry;
-      else if (kind < 0.62) id = kind < 0.48 ? BlockId.MushroomBrown : BlockId.MushroomRed;
-      else if (kind < 0.70) id = BlockId.FlowerPoppy;
-      else if (kind < 0.76) id = BlockId.FlowerChamomile;
-    } else {
-      if (kind < 0.12) id = BlockId.BerryStrawberry;
-      else if (kind < 0.29) id = BlockId.BerrySeaBuckthorn;
-      else if (kind < 0.36) id = kind < 0.325 ? BlockId.MushroomBrown : BlockId.MushroomRed;
-      else if (kind < 0.51) id = BlockId.FlowerPoppy;
-      else if (kind < 0.66) id = BlockId.FlowerDandelion;
-      else if (kind < 0.81) id = BlockId.FlowerChamomile;
-      else if (kind < 0.92) id = BlockId.FlowerCornflower;
+    // САВАННА: редкие кусты, сухая трава. Деревья (баобаб/саксаул/пальма/юкка) — через stampTrees.
+    if (biome === 'savanna') {
+      if (chance > 0.72) return BlockId.Air;
+      if (kind < 0.15) return BlockId.DeadBush;      // редкий куст
+      if (kind < 0.45) return BlockId.DryGrass;     // сухая трава
+      if (kind < 0.60) return BlockId.FlowerPoppy;   // редкий цветок
+      return BlockId.TallGrass;
     }
 
-    if (id === BlockId.BerryLingonberry || id === BlockId.BerryStrawberry || id === BlockId.BerrySeaBuckthorn) {
-      const ready = hash2D(wx, wz, this.seed ^ 0x411f) < 0.72;
-      return ready ? encodeBlockState(id, STATE_BERRY_READY) : id;
+    // СМЕШАННЫЙ ЛЕС: ягоды, цветы, грибы, трава
+    if (biome === 'temperate') {
+      if (chance > 0.72) return BlockId.Air;
+      if (kind < 0.12) return BlockId.BerryStrawberry;
+      if (kind < 0.29) return BlockId.BerrySeaBuckthorn;
+      if (kind < 0.36) return kind < 0.325 ? BlockId.MushroomBrown : BlockId.MushroomRed;
+      if (kind < 0.51) return BlockId.FlowerPoppy;
+      if (kind < 0.66) return BlockId.FlowerDandelion;
+      if (kind < 0.81) return BlockId.FlowerChamomile;
+      if (kind < 0.92) return BlockId.FlowerCornflower;
+      return BlockId.TallGrass;
     }
-    return id;
+
+    return BlockId.Air;
   }
 
   private stampResourcePlants(cx: number, cy: number, cz: number, out: Uint8Array): void {
@@ -509,30 +559,15 @@ export class TerrainGenerator {
     }
   }
 
-  /** Является ли колонка стволом дерева (детерминированно по хешу) */
-  /**
-   * Блок рельефа БЕЗ деревьев и без растительности.
-   *
-   * Раньше здесь на каждый воксель сканировалось 5×5 колонок соседей (поиск кроны):
-   * ~820k операций на чанк. Теперь деревья штампуются отдельным проходом
-   * (см. trees.ts → stampTrees), поэтому этот метод стал дешёвым и линейным.
-   *
-   * Имя сохранено: blockAt используется как fallback и при ремешинге на границах.
-   * Для полного мира (с деревьями) используйте blockAtWithTrees.
-   */
+  /** Блок рельефа БЕЗ деревьев и без растительности. */
   blockAt(wx: number, wy: number, wz: number): number {
     return this.baseBlockAt(wx, wy, wz);
   }
 
-  /**
-   * Полный блок мира: рельеф + деревья. Дороже, поэтому используется ТОЛЬКО там,
-   * где нужна честная выборка одиночного блока (ремешинг границ), а не при
-   * пакетной генерации чанка.
-   */
+  /** Полный блок мира: рельеф + деревья. */
   blockAtWithTrees(wx: number, wy: number, wz: number): number {
     const base = this.baseBlockAt(wx, wy, wz);
     if (base !== BlockId.Air) return base;
-    // Быстрая отсечка: деревья есть только выше пляжа
     const h = this.heightAt(wx, wz);
     if (h <= SEA_LEVEL + 2) return base;
     let result: number = BlockId.Air;
@@ -552,7 +587,7 @@ export class TerrainGenerator {
     return base;
   }
 
-  /** Заполняет воксельный массив чанка (локальные 0..SIZE-1): рельеф + деревья + ресурсные растения. */
+  /** Заполняет воксельный массив чанка: рельеф + деревья + ресурсные растения. */
   fillChunk(
     cx: number,
     cy: number,
@@ -575,7 +610,7 @@ export class TerrainGenerator {
         }
       }
     }
-    // 2) Деревья — отдельный проход, только те, что пересекают этот срез
+    // 2) Деревья — отдельный проход
     stampTrees(
       originX, originZ, originX + SIZE, originZ + SIZE,
       this.seed,
@@ -587,13 +622,11 @@ export class TerrainGenerator {
         const y = wy - originY;
         const z = wz - originZ;
         if (x < 0 || y < 0 || z < 0 || x >= SIZE || y >= CHUNK_SIZE || z >= SIZE) return;
-        // деревья не затирают рельеф, только воздух
         const idx = x + SIZE * z + SIZE * SIZE * y;
         if (out[idx] === BlockId.Air) out[idx] = id;
       },
     );
-    // 3) Targetable resource plants: deterministic world-coordinate candidates,
-    // stamped only into air after trees so trunks/crowns keep precedence.
+    // 3) Resource plants
     this.stampResourcePlants(cx, cy, cz, out);
     return out;
   }

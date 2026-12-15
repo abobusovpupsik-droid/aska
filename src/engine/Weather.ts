@@ -31,7 +31,7 @@ export interface WeatherState {
 export interface BiomeClimate {
   temperature: number;
   humidity: number;
-  primary: 'temperate' | 'taiga' | 'desert' | 'snowy';
+  primary: 'temperate' | 'taiga' | 'desert' | 'savanna';
   mountain: number;
   snowline: number;
   height: number;
@@ -66,11 +66,10 @@ export function weatherAt(seed: number, timeSeconds: number, climate: BiomeClima
   }
   // Пустыня: никаких осадков (снег/дождь). Только визуальная пыль/дымка.
   if (primary === 'desert') precipitation = 0;
-  // В тайге ниже снеговой линии — дождь, не снег.
-  // В горах ниже снеговой линии — дождь, выше — снег.
-  const isSnowBiome = primary === 'snowy';
-  const isTaigaOrMountainBelowSnowline = primary === 'taiga' || (primary === 'temperate' && mountain > 0.05 && height <= snowline);
-  const isSnowCondition = isSnowBiome || (primary === 'taiga' && height > snowline) || (mountain > 0.05 && height > snowline);
+  // Снег только в тайге (выше снеговой линии) и в горах (выше снеговой линии).
+  // В саванне и пустыне снега нет. В смешанном лесу — только если mountain overlay.
+  const isSnowCondition = (primary === 'taiga' && height > snowline)
+    || (mountain > 0.05 && height > snowline);
   const kind: PrecipitationKind = precipitation < 0.025 ? 'none'
     : isSnowCondition && temp < 0.34 ? 'snow'
     : 'rain';

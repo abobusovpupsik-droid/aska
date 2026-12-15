@@ -102,6 +102,7 @@ const BRANCHING: Record<SpeciesId, Branching> = {
   larch: { primary: 4, len: [2.0, 3.2], rise: 0.2, secondary: 1, len2: [0.8, 1.4], rise2: 0.15, droop: 0, clumpR: [1.0, 1.6], topClump: 1.4 },
   baobab: { primary: 4, len: [3.0, 4.8], rise: 0.08, secondary: 2, len2: [1.6, 2.8], rise2: 0.04, droop: 0.15, clumpR: [1.8, 2.8], topClump: 2.4 },
   saxaul: { primary: 3, len: [1.2, 2.0], rise: 0.5, secondary: 1, len2: [0.6, 1.2], rise2: 0.45, droop: 0, clumpR: [0.3, 0.7], topClump: 0.5 },
+  yucca: { primary: 3, len: [1.0, 1.8], rise: 0.45, secondary: 0, len2: [0.4, 0.8], rise2: 0.4, droop: 0, clumpR: [0.2, 0.5], topClump: 0.4 },
   palm: { primary: 7, len: [3.0, 5.0], rise: -0.2, secondary: 0, len2: [0.6, 1.0], rise2: 0, droop: 0.25, clumpR: [0.6, 1.0], topClump: 0.5 },
 };
 

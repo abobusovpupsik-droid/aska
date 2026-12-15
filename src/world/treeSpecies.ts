@@ -19,7 +19,7 @@
 import { BlockId, type BlockIdValue } from './BlockRegistry';
 import type { TileName } from './atlasLayout';
 
-export type SpeciesId = 'oak' | 'maple' | 'ash' | 'birch' | 'linden' | 'pine' | 'cedar' | 'spruce' | 'fir' | 'larch' | 'baobab' | 'saxaul' | 'palm' | 'sakura';
+export type SpeciesId = 'oak' | 'maple' | 'ash' | 'birch' | 'linden' | 'pine' | 'cedar' | 'spruce' | 'fir' | 'larch' | 'baobab' | 'saxaul' | 'palm' | 'yucca' | 'sakura';
 
 export interface Branches {
   /** Сколько ветвей отходит от ствола */
@@ -213,7 +213,7 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     density: (t) => 0.74 + 0.24 * sstep(0.2, 0.9, t),
     branches: { count: 4, at: 0.8, len: [1, 2], rise: 0.05 },
     windStiffness: 0.8,
-    weights: { taiga: 48, snowy: 10, mountain: 22 },
+    weights: { taiga: 48, mountain: 22 },
   },
 
   cedar: {
@@ -228,14 +228,14 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     trunk: [6, 9], trunkBase: 1, taper: 0.9, crownBase: 0.03, crownR: [3.0, 3.6], crownH: 1.05,
     crownProfile: (t) => Math.pow(Math.max(0, 1 - t), 0.82), density: () => 0.95,
     branches: { count: 5, at: 0.55, len: [1,3], rise: 0.18 }, windStiffness: 0.72,
-    weights: { taiga: 46, snowy: 42, mountain: 34 },
+    weights: { taiga: 46, mountain: 34 },
   },
   fir: {
     id: 'fir', ruName: 'Пихта', bark: 'bark_fir', leafTile: 'leaves_fir', leaves: BlockId.LeavesFir,
     trunk: [7, 10], trunkBase: 1, taper: 0.94, crownBase: 0.04, crownR: [2.4, 3.0], crownH: 1.08,
     crownProfile: (t) => Math.pow(Math.max(0, 1 - t * 0.96), 0.9), density: () => 0.98,
     branches: { count: 6, at: 0.52, len: [1,2], rise: 0.22 }, windStiffness: 0.62,
-    weights: { taiga: 26, snowy: 45, mountain: 30 },
+    weights: { taiga: 26, mountain: 30 },
   },
   larch: {
     id: 'larch', ruName: 'Лиственница', bark: 'bark_larch', leafTile: 'leaves_larch', leaves: BlockId.LeavesLarch,
@@ -249,21 +249,28 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
     trunk: [8, 11], trunkBase: 2, taper: 0.86, crownBase: 0.72, crownR: [5.0, 6.2], crownH: 0.52,
     crownProfile: (t) => 0.9 - 0.18 * t, density: () => 0.48,
     branches: { count: 4, at: 0.78, len: [2,4], rise: 0.02 }, windStiffness: 0.25,
-    weights: { desert: 34 },
+    weights: { savanna: 34 },
   },
   saxaul: {
     id: 'saxaul', ruName: 'Саксаул', bark: 'bark_saxaul', leafTile: 'leaves_baobab', leaves: BlockId.LeavesBaobab,
     trunk: [3, 5], trunkBase: 1, taper: 1, crownBase: 0.52, crownR: [1.3, 2.0], crownH: 0.55,
     crownProfile: (t) => Math.pow(Math.max(0, 1 - t), 0.65), density: (t) => 0.32 + 0.2 * t,
     branches: { count: 3, at: 0.55, len: [1,2], rise: 0.35 }, windStiffness: 0.1,
-    weights: { desert: 45 },
+    weights: { savanna: 45 },
   },
   palm: {
     id: 'palm', ruName: 'Финиковая пальма', bark: 'bark_palm', leafTile: 'palm_fronds', leaves: BlockId.LeavesPalm,
     trunk: [8, 12], trunkBase: 1, taper: 0.92, crownBase: 0.86, crownR: [4.0, 5.0], crownH: 0.75,
     crownProfile: () => 0.82, density: () => 1,
     branches: { count: 7, at: 0.9, len: [3,5], rise: -0.25 }, windStiffness: 0.9,
-    weights: { desert: 12 },
+    weights: { savanna: 12 },
+  },
+  yucca: {
+    id: 'yucca', ruName: 'Юкка', bark: 'bark_saxaul' as TileName, leafTile: 'leaves_baobab' as TileName, leaves: BlockId.LeavesBaobab,
+    trunk: [3, 5], trunkBase: 1, taper: 1, crownBase: 0.45, crownR: [2.0, 3.0], crownH: 0.6,
+    crownProfile: (t) => Math.pow(Math.max(0, 1 - t), 0.55), density: () => 0.55,
+    branches: { count: 3, at: 0.5, len: [1, 2], rise: 0.3 }, windStiffness: 0.15,
+    weights: { savanna: 20 },
   },
 
   // САКУРА: только азиатский биом (ASIAN_ENABLED = false).
@@ -287,7 +294,7 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
   },
 };
 
-export const ALL_SPECIES: SpeciesId[] = ['oak', 'maple', 'ash', 'birch', 'linden', 'pine', 'cedar', 'spruce', 'fir', 'larch', 'baobab', 'saxaul', 'palm'];
+export const ALL_SPECIES: SpeciesId[] = ['oak', 'maple', 'ash', 'birch', 'linden', 'pine', 'cedar', 'spruce', 'fir', 'larch', 'baobab', 'saxaul', 'palm', 'yucca'];
 
 /** Породы, которые могут расти в биоме (с весами). */
 export function speciesForBiome(biome: string): Array<{ id: SpeciesId; w: number }> {

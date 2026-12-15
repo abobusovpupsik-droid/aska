@@ -72,7 +72,7 @@ const BARK: Record<SpeciesId, number> = {
   linden: BlockId.BarkLinden, pine: BlockId.BarkPine, cedar: BlockId.LogCedar,
   spruce: BlockId.LogSpruce, fir: BlockId.LogFir, larch: BlockId.LogLarch,
   baobab: BlockId.LogBaobab, saxaul: BlockId.LogSaxaul, palm: BlockId.LogPalm,
-  sakura: BlockId.Log,
+  yucca: BlockId.LogSaxaul, sakura: BlockId.Log,
 };
 
 const LEAVES: Record<SpeciesId, number> = {
@@ -80,7 +80,7 @@ const LEAVES: Record<SpeciesId, number> = {
   birch: BlockId.LeavesBirch, linden: BlockId.LeavesLinden, pine: BlockId.LeavesPine,
   cedar: BlockId.LeavesCedar, spruce: BlockId.LeavesSpruce, fir: BlockId.LeavesFir,
   larch: BlockId.LeavesLarch, baobab: BlockId.LeavesBaobab, saxaul: BlockId.Air,
-  palm: BlockId.LeavesPalm, sakura: BlockId.LeavesSakura,
+  palm: BlockId.LeavesPalm, yucca: BlockId.LeavesBaobab, sakura: BlockId.LeavesSakura,
 };
 
 const SNOW_LEAVES: Partial<Record<SpeciesId, number>> = {
@@ -114,9 +114,9 @@ export function treeAtColumn(
   const r = hash2D(wx, wz, seed ^ 0x9e3779b9);
   if (r > 0.030) return null; // дешёвая стохастическая отсечка
 
-  const sample = biomeAt(wx, wz, seed, h, seaLevel);
+  const sample = biomeAt(wx, wz, seed, seaLevel);
   const biome = sample.primary;
-  const baseDensity = (['temperate','taiga','desert','snowy'] as const)
+  const baseDensity = (['temperate','taiga','desert','savanna'] as const)
     .reduce((sum, id) => sum + sample.weights[id] * biomeInfo(id).treeDensity, 0);
   const treeDensity = baseDensity * (1 - sample.mountain * 0.8) + sample.mountain * 0.22;
   if (treeDensity <= 0.01) return null;
@@ -127,9 +127,10 @@ export function treeAtColumn(
   if (waterLevelAt(wx, wz) >= h) return null;
 
   // Weighted feature blend keeps forest edges soft; mountain species are a
-  // separate elevation overlay while desert species remain desert-only.
+  // separate elevation overlay. Savanna species (baobab, saxaul, palm, yucca)
+  // are placed in savanna biome — not desert.
   const weightByKind = new Map<SpeciesId, number>();
-  for (const id of ['temperate','taiga','desert','snowy'] as const) {
+  for (const id of ['temperate','taiga','desert','savanna'] as const) {
     for (const p of speciesForBiome(id)) weightByKind.set(p.id, (weightByKind.get(p.id) ?? 0) + p.w * sample.weights[id]);
   }
   for (const p of speciesForBiome('mountain')) weightByKind.set(p.id, (weightByKind.get(p.id) ?? 0) + p.w * sample.mountain);
@@ -350,19 +351,25 @@ export function stampTrees(
       }
     }
 
-    // Palm crowns are radial fan fronds rather than a spherical leaf mass.
-    if (t.kind === 'palm') {
-      const crownY = t.baseY + t.trunkH - 1;
-      const arms = 8;
+    // Palm and yucca crowns are radial fan fronds rather than a spherical leaf mass.
+    if (t.kind === 'palm' || t.kind === 'yucca') {
+      const isYucca = t.kind === 'yucca';
+      const crownY = isYucca
+        ? t.baseY + Math.floor(t.trunkH * sp.crownBase)  // yucca: leaves at crownBase height
+        : t.baseY + t.trunkH - 1;                       // palm: leaves at top
+      const arms = isYucca ? 6 : 8;                     // yucca: fewer, thicker arms
+      const armLength = isYucca
+        ? Math.round(t.crownR * (0.7 + hash2D(t.x, t.z, t.seed) * 0.3))  // yucca: shorter
+        : Math.round(t.crownR * (0.82 + hash2D(t.x, t.z, t.seed + 99) * 0.18));
       for (let arm = 0; arm < arms; arm++) {
         const angle = arm * Math.PI * 2 / arms + t.rot * Math.PI / 2;
-        const length = Math.round(t.crownR * (0.82 + hash2D(t.x, t.z, t.seed + arm) * 0.18));
+        const length = isYucca ? armLength : Math.round(t.crownR * (0.82 + hash2D(t.x, t.z, t.seed + arm) * 0.18));
         for (let r = 1; r <= length; r++) {
           const px = tx + Math.round(Math.cos(angle) * r);
           const pz = tz + Math.round(Math.sin(angle) * r);
-          const py = crownY - Math.floor(r / Math.max(3, length) * 2);
+          const py = crownY - (isYucca ? Math.floor(r / Math.max(2, length) * 3) : Math.floor(r / Math.max(3, length) * 2));
           putSafe(px, py, pz, t.leaves);
-          if (r > 2 && r % 2 === 0) {
+          if (r > 2 && r % 2 === 0 && !isYucca) {
             const side = Math.max(1, Math.floor(r * 0.24));
             putSafe(px + Math.round(Math.cos(angle + Math.PI / 2) * side), py, pz + Math.round(Math.sin(angle + Math.PI / 2) * side), t.leaves);
             putSafe(px + Math.round(Math.cos(angle - Math.PI / 2) * side), py, pz + Math.round(Math.sin(angle - Math.PI / 2) * side), t.leaves);
