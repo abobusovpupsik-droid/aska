@@ -1375,7 +1375,12 @@ export class Game {
     // Теперь создаём их только когда они реально кому-то нужны.
     const ssgiParamEarly = (new URLSearchParams(window.location.search).get('ssgi') ?? '').toLowerCase();
     const ssgiRuntimeOffEarly = ssgiParamEarly === '0' || ssgiParamEarly === 'off' || ssgiParamEarly === 'false';
-    const ssgiWanted = this.settings.ssgi !== 'off' && !ssgiRuntimeOffEarly;
+    // The URL preset overrides stored graphics settings below as well. Decide
+    // whether to allocate the required velocity/depth pass from that same source;
+    // otherwise `?ssgi=low` can construct SSGI with a null pass on LOW presets.
+    const ssgiWanted = ssgiParamEarly
+      ? (!ssgiRuntimeOffEarly && resolveSsgiPreset(window.location.search).enabled)
+      : this.settings.ssgi !== 'off';
     const ssaoParamEarly = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
     const ssaoWanted = this.settings.ssao && LIGHTING.ssao.enabled && ssaoParamEarly === '';
     const traaParamEarly = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();

@@ -34,7 +34,7 @@ const b = await chromium.launch({ headless: true,
 const p = await b.newPage({ viewport: { width: 960, height: 540 } });
 const errors = [];
 p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
-p.on('pageerror', (e) => errors.push('PAGEERROR ' + String(e).slice(0, 300)));
+p.on('pageerror', (e) => errors.push('PAGEERROR ' + String(e.stack ?? e).slice(0, 1000)));
 
 await p.goto(`${BASE}/?cinematic=1&radius=1&record=1&drain&warmup=0&pbr=2&ssgi=low${QS ? '&' + QS : ''}`,
   { waitUntil: 'domcontentloaded', timeout: 240000 });
