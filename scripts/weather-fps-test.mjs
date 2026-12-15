@@ -22,9 +22,10 @@ try{
   if(!world?.p?.ready||world.p.queue!==0)throw Error(`world stream failed to drain: ${JSON.stringify(world)}`);
   await page.evaluate(()=>document.getElementById('lock-overlay')?.classList.add('hidden'));
   const measure=async({value,x,z})=>{await page.evaluate(({v,x,z})=>{const g=window.__game.terrain.groundHeightAt(x,z);window.__askaDebugCam({x,y:g+2,z,yaw:0,pitch:-.48,tod:.4});window.__askaSetPrecipitation(v);},{v:value,x,z});await delay(3000);await page.evaluate(()=>window.__askaFrameTimeReset());await delay(30000);return page.evaluate(()=>({weather:window.__askaWeather?.(),times:window.__askaFrameTimeSnapshot?.().times??[],pool:window.__game?.weatherParticles?.points?.geometry?.drawRange?.count??null,capacity:window.__game?.weatherParticles?.points?.geometry?.getAttribute('position')?.count??null,geometries:window.__game?.renderer?.info?.memory?.geometries??null,textures:window.__game?.renderer?.info?.memory?.textures??null,children:window.__game?.scene?.children?.filter(x=>x.type==='Points').length??null}));};
-  const dry=await measure({value:0,x:-2632,z:2152});
-  const rain=await measure({value:1,x:-2584,z:2152});
-  const snow=await measure({value:1,x:-2632,z:2152});
+  // Координаты подбираются под биомы: dry/rain — temperate, snow — taiga (snowline=1.0).
+  const dry=await measure({value:0,x:-2632,z:2152});   // temperate, precip=0 → none
+  const rain=await measure({value:1,x:-2584,z:2152});  // temperate, precip=1 → rain
+  const snow=await measure({value:1,x:-2656,z:2240});  // taiga, snowline=1.0, precip=1 → snow
   const pack=s=>({...stats(s.times),state:s.weather,poolDrawCount:s.pool,poolCapacity:s.capacity,geometries:s.geometries,textures:s.textures,pointsObjects:s.children});
   const result={renderer:'Chromium headless / SwiftShader (software; not physical-GPU benchmark)',viewport:'960x540',radius:1,queueDrained:world,withoutWeather:pack(dry),rain:pack(rain),snow:pack(snow),poolStableAcrossSwitches:dry.capacity===rain.capacity&&rain.capacity===snow.capacity&&dry.children===rain.children&&rain.children===snow.children,errors};
   writeFileSync('docs/qa/phase-5-3/weather-fps.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));if(errors.length||dry.pool!==0||rain.pool!==1400||snow.pool!==1400||rain.weather?.kind!=='rain'||snow.weather?.kind!=='snow'||dry.capacity!==1400||rain.capacity!==1400||snow.capacity!==1400||dry.children!==1||rain.children!==1||snow.children!==1||!result.poolStableAcrossSwitches)process.exitCode=1;

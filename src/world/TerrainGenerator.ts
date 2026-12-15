@@ -276,9 +276,26 @@ export class TerrainGenerator {
       const highMountainRock = sample.mountain > 0.20 && h >= 34;
       if (sample.snowline > 0.52 && sample.weights.desert < 0.45) return highMountainRock ? BlockId.Snow : BlockId.SnowGrass;
       if (highMountainRock) return BlockId.Stone;
-      if (sample.weights.desert > 0.52) return BlockId.Sand;
+      if (sample.weights.desert > 0.52) {
+        // Пустыня: поверхность — песок (или gravel/replay).
+        return BlockId.Sand;
+      }
       if (inRiver || atBeach) return BlockId.Gravel;
       return BlockId.Grass;
+    }
+    // Блок СНЕЗА поверхности (depth = -1): пустынные растения ставятся НА песок,
+    // а не вместо него — так они видны на скриншотах и обнаруживаются witness.
+    if (depth === -1) {
+      const sample = this.biomeSampleAt(wx, wz, h);
+      if (sample.weights.desert > 0.52) {
+        const r = hash2D(wx, wz, this.seed ^ 0xDE1);
+        if (r < 0.10) return BlockId.Cactus;       // 10% — кактус
+        if (r < 0.20) return BlockId.Yucca;       // 10% — юкка
+        if (r < 0.28) return BlockId.DeadBush;    //  8% — мёртвый куст
+        if (r < 0.68) return BlockId.DryGrass;    // 40% — сухая трава (cutout)
+        return BlockId.Air;                        // 32% — воздух (над песок)
+      }
+      return BlockId.Air;
     }
     if (depth <= 2) {
       if (this.biomeSampleAt(wx, wz, h).weights.desert > 0.52) return BlockId.Sand;

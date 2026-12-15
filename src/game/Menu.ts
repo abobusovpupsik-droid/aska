@@ -279,7 +279,7 @@ export class Menu {
     // Версия — в правом нижнем углу, на всех экранах меню (кроме загрузки:
     // там своя строка прогресса и версия просто мешает)
     const ver = el('div', 'aska-version');
-    ver.innerHTML = 'ASKA <b>0.0.0.5-3</b>';
+    ver.innerHTML = 'ASKA <b>0.0.0.5-4</b>';
     this.versionEl = ver;
     this.root.appendChild(ver);
     document.body.appendChild(this.root);

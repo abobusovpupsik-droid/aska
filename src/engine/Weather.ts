@@ -15,6 +15,28 @@ export interface WeatherState {
   windStrength: number;
 }
 
+/**
+ * Детерминированная погода с учётом биома и высоты.
+ *
+ * Правила осадков (после выбора интенсивности по влажности):
+ *  - desert         → precip = 0 (нет осадков, только пыль/дымка визуально)
+ *  - snowy          → snow (если precip > порог)
+ *  - taiga          → snow если height > snowline, иначе rain
+ *  - mountain       → snow если mountain > 0 И height > snowline, иначе rain
+ *  - temperate      → rain (по умолчанию для тёплого влажного климата)
+ *
+ * Порог снега по температуре: temp < 0.34. При temp >= 0.34 в тайге/горах —
+ * дождь, даже если precip > 0.
+ */
+export interface BiomeClimate {
+  temperature: number;
+  humidity: number;
+  primary: 'temperate' | 'taiga' | 'desert' | 'snowy';
+  mountain: number;
+  snowline: number;
+  height: number;
+}
+
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 const smooth = (x: number): number => { const t = clamp01(x); return t * t * (3 - 2 * t); };
 const hash = (n: number, seed: number): number => {
@@ -25,9 +47,10 @@ const hash = (n: number, seed: number): number => {
 };
 
 /** Pure weather timeline. Same seed, time and climate always returns byte-for-byte equivalent data. */
-export function weatherAt(seed: number, timeSeconds: number, climate: { temperature: number; humidity: number }): WeatherState {
+export function weatherAt(seed: number, timeSeconds: number, climate: BiomeClimate): WeatherState {
   const time = Math.max(0, Number.isFinite(timeSeconds) ? timeSeconds : 0);
   const temp = clamp01(climate.temperature), humidity = clamp01(climate.humidity);
+  const primary = climate.primary, mountain = clamp01(climate.mountain), snowline = clamp01(climate.snowline), height = climate.height;
   const segmentLength = 180;
   const segment = Math.floor(time / segmentLength);
   const local = (time - segment * segmentLength) / segmentLength;
@@ -41,9 +64,16 @@ export function weatherAt(seed: number, timeSeconds: number, climate: { temperat
     const envelope = smooth(local / 0.17) * (1 - smooth((local - 0.77) / 0.23));
     precipitation = clamp01(peak * envelope * (0.35 + humidity * 0.65));
   }
-  // Drought-prone deserts still get rare, lighter showers; cold climates snow.
-  if (temp > 0.67) precipitation *= 0.22;
-  const kind: PrecipitationKind = precipitation < 0.025 ? 'none' : temp < 0.34 ? 'snow' : 'rain';
+  // Пустыня: никаких осадков (снег/дождь). Только визуальная пыль/дымка.
+  if (primary === 'desert') precipitation = 0;
+  // В тайге ниже снеговой линии — дождь, не снег.
+  // В горах ниже снеговой линии — дождь, выше — снег.
+  const isSnowBiome = primary === 'snowy';
+  const isTaigaOrMountainBelowSnowline = primary === 'taiga' || (primary === 'temperate' && mountain > 0.05 && height <= snowline);
+  const isSnowCondition = isSnowBiome || (primary === 'taiga' && height > snowline) || (mountain > 0.05 && height > snowline);
+  const kind: PrecipitationKind = precipitation < 0.025 ? 'none'
+    : isSnowCondition && temp < 0.34 ? 'snow'
+    : 'rain';
   const gust = 0.25 + 1.55 * hash(segment + 41, seed);
   const angle = hash(segment + 73, seed) * Math.PI * 2;
   const transition = smooth(local / 0.12) * (1 - smooth((local - 0.88) / 0.12));

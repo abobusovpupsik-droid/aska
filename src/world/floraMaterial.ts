@@ -26,6 +26,7 @@ import * as THREE from 'three';
 import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import type { LightingUniforms } from '../engine/lighting';
+import { biomeTintGlsl } from '../world/biomes';
 
 export interface FloraMaterialOptions {
   lighting: LightingUniforms;
@@ -50,9 +51,11 @@ float floraWind(vec3 wp, out vec3 axis) {
 }
 `;
 
-export function createFloraMaterial(options: FloraMaterialOptions): THREE.ShaderMaterial {
+export function createFloraMaterial(options: FloraMaterialOptions & { biomeSeed?: number; seaLevel?: number }): THREE.ShaderMaterial {
   const L = options.lighting;
   const softness = options.normalSoftness ?? 1.0;
+  const biomeSeed = options.biomeSeed ?? 1337;
+  const seaLevel = options.seaLevel ?? 14;
 
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -61,6 +64,8 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.Shader
       uNormalSoftness: { value: softness },
       uFloraMode: { value: 2 }, // 0 — плоский цвет, 1 — альбедо, 2 — полный свет
       uTime: { value: 0 },
+      uBiomeSeed: { value: biomeSeed },
+      uSeaLevel: { value: seaLevel },
     },
     vertexShader: /* glsl */ `
       attribute vec2 aLight;
@@ -79,6 +84,8 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.Shader
 
       uniform float uTime;
       uniform float uNormalSoftness;
+      uniform float uBiomeSeed;
+      uniform float uSeaLevel;
 
       ${WIND_GLSL}
 
@@ -129,6 +136,8 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.Shader
       uniform sampler2D uAtlas;
       uniform float uFloraMode;
       uniform float uTime;
+      uniform float uBiomeSeed;
+      uniform float uSeaLevel;
 
       varying vec2 vLight;
       varying vec3 vWorldPos;
@@ -155,6 +164,7 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.Shader
 
       ${PREETHAM_GLSL}
       ${HOSEK_GLSL}
+      ${biomeTintGlsl()}
 
       float floraIgn(vec2 p) {
         return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
@@ -194,8 +204,17 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.Shader
 
         // ---- альбедо ----
         vec3 albedo = tex.rgb;
-        // вершинный оттенок: соседние кустики не одного зелёного
-        albedo *= 1.0 + vTint * 0.13;
+
+        // Биомный tint: тот же askaBiomeTint, что и у мировых блоков.
+        // Рассчитывается по мировой позиции вершины — так цвет травы/листвы
+        // плавно меняется по климату, без резких границ.
+        vec3 biomeTint = askaBiomeTint(vWorldPos, uBiomeSeed, uSeaLevel);
+        albedo *= biomeTint;
+
+        // Слабый случайный оттенок на экземпляр — ±0.05, а не основной цвет.
+        // Это убирает «одинаковый газон» без нарушения биомного цвета.
+        albedo *= 1.0 + vTint * 0.05;
+
         // у основания темнее — самозатенение внутри пучка (дешевле AO)
         albedo *= mix(0.72, 1.0, smoothstep(0.0, 0.55, vHeightUp));
 

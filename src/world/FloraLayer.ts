@@ -59,7 +59,7 @@ export class FloraLayer {
     this.terrain = terrain;
     this.seed = seed;
     this.atlas = buildFloraTexture();
-    this.material = createFloraMaterial({ lighting });
+    this.material = createFloraMaterial({ lighting, biomeSeed: seed, seaLevel: SEA_LEVEL });
     this.material.uniforms.uAtlas.value = this.atlas;
     this.nearGeo = makeCrossGeometry(2);
     this.farGeo = makeBillboardGeometry();

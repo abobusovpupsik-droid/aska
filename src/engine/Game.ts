@@ -55,7 +55,8 @@ import type { SsgiEffectCompat as SSGICompat } from './SsgiEffectCompat';
 import type { SSGIEffect } from 'realism-effects';
 import { ExposureEffect } from './ExposureEffect';
 import { ColorGradingEffect } from './ColorGradingEffect';
-import { climateAt } from '../world/biomes';
+import { climateAt, biomeAt } from '../world/biomes';
+import { SEA_LEVEL } from '../world/TerrainGenerator';
 import { weatherAt, WeatherParticles, type WeatherState } from './Weather';
 
 /**
@@ -2519,12 +2520,19 @@ export class Game {
       }
       // Weather is a pure function of the saved world seed, elapsed world time,
       // and local climate; one fixed GPU pool drives snow/rain at bounded cost.
-      const wx = this.camera.position.x, wz = this.camera.position.z;
-      const localClimate = climateAt(wx, wz, this.terrain.seed, this.camera.position.y);
-      const sampledWeather = weatherAt(this.terrain.seed, this.elapsed, { temperature: localClimate.temp, humidity: localClimate.moisture });
+      const wx = this.camera.position.x, wz = this.camera.position.z, wy = this.camera.position.y;
+      const localClimate = climateAt(wx, wz, this.terrain.seed, wy);
+      const localBiome = biomeAt(wx, wz, this.terrain.seed, wy, SEA_LEVEL);
+      const sampledWeather = weatherAt(this.terrain.seed, this.elapsed, {
+        temperature: localClimate.temp, humidity: localClimate.moisture,
+        primary: localBiome.primary, mountain: localBiome.mountain, snowline: localBiome.snowline, height: wy,
+      });
       if (this.precipitationOverride !== null) {
         sampledWeather.precipitation = this.precipitationOverride;
-        sampledWeather.kind = this.precipitationOverride <= 0.01 ? 'none' : localClimate.temp < 0.34 ? 'snow' : 'rain';
+        const isSnowBiome = localBiome.primary === 'snowy';
+        const isSnowCondition = isSnowBiome || (localBiome.primary === 'taiga' && wy > localBiome.snowline) || (localBiome.mountain > 0.05 && wy > localBiome.snowline);
+        sampledWeather.kind = sampledWeather.precipitation <= 0.01 ? 'none'
+          : isSnowCondition && localClimate.temp < 0.34 ? 'snow' : 'rain';
       }
       this.weatherState = sampledWeather;
       const weather = sampledWeather;

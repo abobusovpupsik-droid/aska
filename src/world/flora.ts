@@ -227,7 +227,7 @@ export function floraInRect(
           z: pz,
           rot: hash2D(x + s * 11, z + s * 7, seed ^ 0xF3) * Math.PI * 2,
           scale,
-          tint: hash2D(x * 3 + s, z * 5, seed ^ 0x1F) * 2 - 1,
+          tint: hash2D(x * 3 + s, z * 5, seed ^ 0x1F) * 0.1 - 0.05,  // слабый шум ±0.05, биомный tint задаётся шейдером
         });
       }
     }

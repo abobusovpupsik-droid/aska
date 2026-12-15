@@ -1,0 +1,330 @@
+{
+  "group": "taiga,desert,snowy",
+  "seed": 1337,
+  "radius": 6,
+  "viewport": "960x540",
+  "postprocess": "SSGI off; SSAO off; low tier",
+  "scenes": [
+    {
+      "file": "01-taiga-five-conifers-berries.png",
+      "description": "Пять пород хвои: сосна, кедр, ель, пихта, лиственница; снег и куст брусники",
+      "path": "/home/user/docs/qa/phase-5-3/01-taiga-five-conifers-berries.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 102,
+      "offlineWitness": {
+        "biome": "taiga",
+        "weights": {
+          "temperate": 0,
+          "taiga": 1,
+          "desert": 0,
+          "snowy": 0
+        },
+        "mountain": 0,
+        "snowline": 1,
+        "h": 21,
+        "species": {
+          "pine": {
+            "x": -2687,
+            "z": 2264,
+            "leaves": 19
+          },
+          "maple": {
+            "x": -2687,
+            "z": 2292,
+            "leaves": 15
+          },
+          "fir": {
+            "x": -2686,
+            "z": 2239,
+            "leaves": 67
+          },
+          "linden": {
+            "x": -2685,
+            "z": 2294,
+            "leaves": 18
+          },
+          "oak": {
+            "x": -2685,
+            "z": 2299,
+            "leaves": 14
+          },
+          "larch": {
+            "x": -2684,
+            "z": 2286,
+            "leaves": 68
+          },
+          "cedar": {
+            "x": -2682,
+            "z": 2236,
+            "leaves": 66
+          },
+          "birch": {
+            "x": -2680,
+            "z": 2295,
+            "leaves": 17
+          },
+          "spruce": {
+            "x": -2677,
+            "z": 2239,
+            "leaves": 65
+          },
+          "ash": {
+            "x": -2671,
+            "z": 2232,
+            "leaves": 16
+          }
+        },
+        "plants": {
+          "BerryLingonberry": {
+            "x": -2686,
+            "y": 27,
+            "z": 2264
+          }
+        }
+      },
+      "runtimeWitness": {
+        "biome": 76,
+        "weather": {
+          "time": 304.9833333333846,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0,
+          "humidity": 0.580180377558646,
+          "fog": 0.4421923119105041,
+          "cloud": 0.5880567921096266,
+          "wind": [
+            -0.7433500171815676,
+            -0.6689026475924305
+          ],
+          "windStrength": 1.3690243115019987
+        },
+        "drawCount": 0,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 0
+      }
+    },
+    {
+      "file": "02-desert-species-dunes.png",
+      "description": "Дюны, баобаб, саксаул, финиковая пальма, юкка и сухая трава",
+      "path": "/home/user/docs/qa/phase-5-3/02-desert-species-dunes.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 85,
+      "offlineWitness": {
+        "biome": "desert",
+        "weights": {
+          "temperate": 0.0006122133909984839,
+          "taiga": 0,
+          "desert": 0.9993877866090015,
+          "snowy": 0
+        },
+        "mountain": 0,
+        "snowline": 0,
+        "h": 28,
+        "species": {
+          "oak": {
+            "x": -2687,
+            "z": 1992,
+            "leaves": 14
+          },
+          "linden": {
+            "x": -2687,
+            "z": 1997,
+            "leaves": 18
+          },
+          "ash": {
+            "x": -2687,
+            "z": 2060,
+            "leaves": 16
+          },
+          "maple": {
+            "x": -2684,
+            "z": 2048,
+            "leaves": 15
+          },
+          "birch": {
+            "x": -2682,
+            "z": 2042,
+            "leaves": 17
+          },
+          "saxaul": {
+            "x": -2658,
+            "z": 2005,
+            "leaves": 0
+          },
+          "baobab": {
+            "x": -2651,
+            "z": 1992,
+            "leaves": 70
+          },
+          "palm": {
+            "x": -2647,
+            "z": 2040,
+            "leaves": 73
+          }
+        },
+        "plants": {
+          "DryGrass": {
+            "x": -2650,
+            "y": 23,
+            "z": 1986
+          },
+          "Cactus": {
+            "x": -2648,
+            "y": 34,
+            "z": 2018
+          },
+          "DeadBush": {
+            "x": -2643,
+            "y": 27,
+            "z": 1985
+          },
+          "Yucca": {
+            "x": -2638,
+            "y": 33,
+            "z": 2041
+          }
+        }
+      },
+      "runtimeWitness": {
+        "biome": 4,
+        "weather": {
+          "time": 190.18333333337682,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.22593199661532448,
+          "humidity": 0.2525837546950632,
+          "fog": 0.11051675093901264,
+          "cloud": 0.24005417807836524,
+          "wind": [
+            -0.7433500171815676,
+            -0.6689026475924305
+          ],
+          "windStrength": 0.9848106563091811
+        },
+        "drawCount": 0,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 0
+      }
+    },
+    {
+      "file": "03-snowfall.png",
+      "description": "Снежная поверхность, заснеженные хвойные, сильный снегопад",
+      "path": "/home/user/docs/qa/phase-5-3/03-snowfall.png",
+      "radius": 6,
+      "viewport": "960x540",
+      "localRegionColumns": "3x3",
+      "streamingQueueAtCapture": 160,
+      "streamingReadyAtCapture": false,
+      "seconds": 93,
+      "offlineWitness": {
+        "biome": "snowy",
+        "weights": {
+          "temperate": 0,
+          "taiga": 0.10462404264150059,
+          "desert": 0,
+          "snowy": 0.8953759573584993
+        },
+        "mountain": 0.7875850687739346,
+        "snowline": 0.8953759573584993,
+        "h": 37,
+        "species": {
+          "oak": {
+            "x": -2592,
+            "z": 2262,
+            "leaves": 14
+          },
+          "maple": {
+            "x": -2591,
+            "z": 2262,
+            "leaves": 15
+          },
+          "birch": {
+            "x": -2591,
+            "z": 2279,
+            "leaves": 17
+          },
+          "larch": {
+            "x": -2591,
+            "z": 2317,
+            "leaves": 68
+          },
+          "ash": {
+            "x": -2590,
+            "z": 2320,
+            "leaves": 16
+          },
+          "pine": {
+            "x": -2589,
+            "z": 2291,
+            "leaves": 19
+          },
+          "fir": {
+            "x": -2588,
+            "z": 2303,
+            "leaves": 61
+          },
+          "linden": {
+            "x": -2587,
+            "z": 2267,
+            "leaves": 18
+          },
+          "cedar": {
+            "x": -2586,
+            "z": 2335,
+            "leaves": 66
+          },
+          "spruce": {
+            "x": -2585,
+            "z": 2253,
+            "leaves": 57
+          },
+          "baobab": {
+            "x": -2557,
+            "z": 2246,
+            "leaves": 70
+          }
+        },
+        "plants": {},
+        "snowCappedKinds": [
+          "larch",
+          "pine",
+          "cedar",
+          "fir",
+          "spruce"
+        ]
+      },
+      "runtimeWitness": {
+        "biome": 75,
+        "weather": {
+          "time": 371.58333333332405,
+          "kind": "snow",
+          "precipitation": 1,
+          "temperature": 0,
+          "humidity": 0.4412947984541993,
+          "fog": 0.24273893698934768,
+          "cloud": 0.44842441765172897,
+          "wind": [
+            0.519701807407085,
+            -0.8543477227556758
+          ],
+          "windStrength": 0.8289751644414477
+        },
+        "drawCount": 1400,
+        "capacity": 1400,
+        "points": 1,
+        "movedParticles": 1400
+      }
+    }
+  ],
+  "browserErrors": []
+}

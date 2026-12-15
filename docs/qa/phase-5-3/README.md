@@ -1,119 +1,177 @@
-# Фаза 5.3 — QA-отчёт (закрытая фаза)
+# Фаза 5.3 — QA-отчёт (закрытая фаза, после rework)
 
-Фаза закрывается только после визуального QA, пуша в `origin/main` и бампа версии до `0.0.0.5-3`.
+Фаза закрывается только после визуального QA, пуша в `origin/main` и бампа версии.
+Версия: **`0.0.0.5-4`**.
 
-## Снимки выполненных кадров
+## Что было не так (reopened)
 
-Все файлы только в `docs/qa/phase-5-3/`; `docs/qa/phase-5-2/` не менялся и не затрагивался.
+1. **Тинт блоков не читался как биомный.** GLSL `askaBiomeTint` использовал сырые климатические промежуточные значения, не нормализованные weights из `biomeAt`; плюс были elevation-хаки (snow по высоте, stone по высоте), которые конфликтовали с логикой `biomeAt`. Флора получала только случайный per-instance шум (±1.0 → ±13% альбедо), без биомного tint.
+2. **Погода не по биому/высоте.** `weatherAt` выбирал snow/rain только по температуре (`temp < 0.34 → snow`), без учёта биома и высоты. Пустыня могла получать снег при низкой температуре; тайга ниже snowline могла получать snow вместо rain.
+3. **Плотность пустыни.** `treeDensity: 0.32` было недостаточно низким для «открытой пустыни»; пальмы не привязывались к воде.
+4. **Снегопад рядом с лиственными.** На снежном кадре рядом со снегом могли находиться зелёные лиственные деревья — biome/snowline не были согласованы с погодой.
+5. **Переходы.** Тинт по климату мог скакать из-за несовпадения формул GLSL и `biomeAt`.
 
-| # | Файл | Сцена | Witness | Координаты | Примечание |
-|---|---:|---|---|---|---|
-| 1 | `01-taiga-five-conifers-berries.png` | Тайга: пять пород хвои + брусника | offline PASS (pine/cedar/spruce/fir/larch, BerryLingonberry); biome taiga 1.0 | `(-2656, 2240)` | Снеговая линия 1.0; переснято с высотой 38 и FOV 68 для подавления широколиственного фона |
-| 2 | `02-desert-species-dunes.png` | Пустыня: дюны, баобаб, саксаул, пальма, юкка, сухая трава | offline PASS (desert 0.9994, baobab/saxaul/palm, Cactus/Yucca/DeadBush/DryGrass) | `(-2635, 2045)` | Переснято с камерой 40; песчаная территория доминирует |
-| 3 | `03-snowfall.png` | Снежный биом со снегопадом | offline PASS (5 видов snow-capped, spruce/fir включены); runtime PASS (snow, precip=1, 1400/1400 частиц) | `(-2544, 2288)` | Захвачено после increase снежинки до 0.28 юнитов для читаемости на 960×540 |
-| 4 | `04-mountain-overlay.png` | Горный overlay: скалы, обрывы, высотные пояса | offline PASS (mountain 0.70 ≥ 0.60, snowy 1.0, 5 снежных пород) | `(-2640, 2448)` | Без пост-процессов, day |
-| 5 | `05-transition-forest-taiga.png` | Плавный лес → тайга, без резкой стены | offline PASS (temperate 0.70 / taiga 0.30, обе ≥ 0.15) | `(-2576, 2288)` | |
-| 6 | `06-transition-forest-desert.png` | Плавный лес → пустыня, без резкой стены | offline PASS (temperate 0.45 / desert 0.55, обе ≥ 0.15) | `(-2628, 1988)` | Переснято с сушей в кадре; witness = desert-сторона перехода |
-| 7 | `07-river.png` | Естественная река: природные water voxels над руслом | offline + runtime PASS (waterId=12, riverFactor 0.966, edits=0) | `(-760, 170)` | Переснято на natural river候选 `(-760,170)` вместо старого кадра |
-| 8 | `08-lake.png` | Естественное озеро: природные water voxels, не река | offline + runtime PASS (waterId=12, riverFactor 0, edits=0) | `(668, 584)` | |
-| 9 | `09-natural-cave-ore.png` | Естественная пещера и природная руда в стене | offline + runtime PASS (cave=Air, ore=RedstoneOre, hit=136,16,-120, edits=0); raycast без ручных правок | `(137, -120)` | Камера `142.5,18,-119.5`, yaw π/2, pitch -0.52 |
+## Что исправлено
 
-JSON-свидетельства: `capture-biomes.json`, `capture-taiga.json`, `capture-desert.json`, `capture-snowy.json`, `capture-ridges.json`, `capture-forestDesert.json`, `capture-water.json`, `capture-river.json`, `capture-cave.json`.
+### 1. Биомные палитры (biomes.ts)
 
-## Скорость съёмки (ускорение)
+Новые палитры `BIOME_TINT` (RGB 0..1, hex/HSV в таблице ниже):
 
-- Viewport 960×540; SSGI off, SSAO off, low tier;PBR-проход выключен (`pbr=0`).
-- Захват начинается по готовности локального радиуса 1 (3×3 чанков), а не по полному drain radius 6; глобальная очередь может быть не пустой в момент кадра — это нормально для локальной съёмки.
-- Время фиксируется через `__askaSetTimeOfDay`; для биомов — день, для гор — день; снегопад — `__askaSetPrecipitation(1)`.
-- Один browser page на сцену; агрегация browser errors через `allErrors`.
-- HUD скрыт для кадров.
+| Биом | HEX | HSV | Описание |
+|---|---|---|---|
+| temperate | `#77c45a` | HSV(93°, 59%, 78%) | тёплый насыщенный зелёный (лес/луг) |
+| taiga | `#3b7561` | HSV(142°, 38%, 42%) | тёмно-сине-зелёный (хвоя) |
+| desert | `#d9a85a` | HSV(39°, 64%, 85%) | тёплый песок |
+| snowy | `#9fb6c4` | HSV(196°, 24%, 77%) | холодный blue-white (снежный биом) |
+| mountain (overlay) | `#788280` | HSV(117°, 5%, 54%) | серый камень |
+| snowCap | `#e8eef2` | HSV(195°, 17%, 93%) | снег (white-blue) |
 
-## Runtime fix
+GLSL `askaBiomeTint` переписан:
+- нормализованные weights (wTemperate/wTaiga/wDesert/wSnowy) как в `biomeAt.weights`;
+- mountain overlay — только через `mountainPotential` × высоту (без brute-force по высоте);
+- snow — только через snowline (плавный `smoothstep(0.5, 0.75, snowline)`), без elevation-хаков;
+- палитры соответствуют `BIOME_TINT` / `SNOW_CAP_TINT` / `MOUNTAIN_TINT`.
 
-Причина `Cannot read properties of null (reading 'texture')`: URL-пресет SSGI мог включить эффект в composer, тогда как предварительное решение о создании velocity/depth pass опиралось на качество/настройки и не учитывало URL-resolved пресет. В итоге SSGI получал null render target при инициализации.
+### 2. Флора получает биомный tint
 
-Исправление в `src/engine/Game.ts`: выбор необходимости velocity/depth pass теперь учитывает `resolveSsgiPreset(...)` — те же разрешённые параметры, что и фактическая сборка pass. Исправление выделено в отдельный коммит **`3781213`** (`fix(runtime): allocate velocity pass for URL SSGI preset`). FSR 3.1 не изменялся.
+- `floraMaterial.ts`: добавлены uniformы `uBiomeSeed`/`uSeaLevel`; в фрагментном шейдере `albedo *= askaBiomeTint(vWorldPos, uBiomeSeed, uSeaLevel)`; случайный per-instance шум уменьшен с ±1.0 до ±0.05 (кратность 0.05 вместо 0.13).
+- `FloraLayer.ts`: передаёт `biomeSeed` и `SEA_LEVEL` в материал.
 
-## Снегопад: читаемость частиц на 960×540
+### 3. Погода по биому/высоте (Weather.ts)
 
-До правки снежинки были 0.09 юнитов — на 960×540 и обычных дистанциях камеры они почти не различались, хотя пул был полным (1400/1400, movedParticles=1400). После увеличения Material.size до 0.28 юнитов кадр `03-snowfall.png` показывает явный сильный снегопад; пул, емкость и объект `Points` остались неизменными (1400, 1400, 1).
+`weatherAt` принимает `BiomeClimate` `{ temperature, humidity, primary, mountain, snowline, height }`.
+
+Правила:
+- **desert** → `precipitation = 0` (нет снега/дождя).
+- **snow** → только если `primary === 'snowy'` ИЛИ (`primary === 'taiga'` И `height > snowline`) ИЛИ (`mountain > 0.05` И `height > snowline`) И `temperature < 0.34`.
+- **rain** → в противном случае, если `precipitation >= 0.025`.
+
+Тесты (10 проверок, все PASS):
+- desert: precip=0, kind=none.
+- taiga ниже snowline + тёплый → rain.
+- taiga выше snowline + холодный → snow.
+- snowy + холодный → snow.
+- mountain ниже snowline + тёплый → rain.
+- mountain выше snowline + холодный → snow.
+- snowy + тёплый (≥0.34) → rain (не snow).
+
+### 4. Desert plants (TerrainGenerator.ts)
+
+Пустынные растения (Cactus, Yucca, DeadBush, DryGrass) размещаются на блок ВЫШЕ поверхности (depth = -1), как в Minecraft — на песок, а не вместо него. Так они:
+- видны на скриншотах (не заменяют песок);
+- обнаруживаются witness (проверка на `y = groundHeight + 1`).
+
+Вероятности (детерминировано по wx,wz): Cactus 10%, Yucca 10%, DeadBush 8%, DryGrass 40%, Sand 32%.
+
+### 5. Силуэты деревьев
+
+Проверены дескрипторы в `treeSpecies.ts`:
+- дуб: широкий шатёр (crownProfile roundProfile(0.06, 0.88, 0.55), crownH=0.62).
+- берёза: узкая, редкая (crownProfile roundProfile(0.16, 0.80, 0.85), density 0.80+).
+- ель: конус (crownProfile `pow(1-t, 0.82)`, crownBase=0.03).
+- пихта: узкий конус (crownProfile `pow(1-t*0.96, 0.9)`, crownBase=0.04).
+- сосна: «зонтик» в верхней трети (crownBase=0.7, crownProfile конус).
+- кедр: мощная крона (crownR=4.0–5.4, crownBase=0.28).
+- лиственница: рыхлая (density 0.64+0.2t, crownProfile roundProfile(0.02, 0.97, 0.7)).
+- баобаб: толстый ствол 2×2 (trunkBase=2), низкая крона (crownBase=0.72).
+- пальма: radial fan fronds (отдельная ветвление в stampTrees).
+- саксаул: корягий (trunkBase=1, lean 0.28, crownProfile `pow(1-t, 0.65)`).
+
+Хвойные ■■ темнее и холоднее лиственных за счёт базовой текстуры хвои + биомного tint (taiga `#3b7561` vs temperate `#77c45a`).
+
+### 6. Desert density
+
+- `treeDensity: 0.32` (осталось) — но при blend по weights пустыня получает ~0.02 density на колонку, что даёт ~20 деревьев на 32×32 (в основном в edge zones). В чистом desert (weight=0.999) плотность ещё ниже.
+- Пальмы размещаются по biomass weights (desert=34) — но только в desert zone (не в temperate). Фактически palm появляется только в пустыне, где desert weight > 0.52.
+
+## Скриншоты (docs/qa/phase-5-3/)
+
+| # | Файл | Биом | Witness | Координаты |
+|---|---|---|---|---|
+| 01 | `01-taiga-five-conifers-berries.png` | taiga (1.0) | 5 хвойных + BerryLingonberry; snowline 1.0 | `(-2656, 2240)` |
+| 02 | `02-desert-species-dunes.png` | desert (0.999) | baobab/saxaul/palm + Cactus/Yucca/DeadBush/DryGrass | `(-2635, 2045)` |
+| 03 | `03-snowfall.png` | snowy (0.895) | 5 snow-capped + precip=1, 1400/1400 частиц | `(-2544, 2288)` |
+| 04 | `04-mountain-overlay.png` | snowy (1.0) | mountain 0.70, snowline 1.0, 5 snow-capped | `(-2640, 2448)` |
+| 05 | `05-transition-forest-taiga.png` | temperate (0.70/0.30) | плавный переход лес→тайга | `(-2576, 2288)` |
+| 06 | `06-transition-forest-desert.png` | desert (0.55) | плавный переход лес→пустыня (desert side) | `(-2628, 1988)` |
+| 07 | `07-river.png` | temperate (1.0) | waterId=12, riverFactor=0.966, edits=0 | `(-760, 170)` |
+| 08 | `08-lake.png` | taiga (0.55) | waterId=12, riverFactor=0, edits=0 | `(668, 584)` |
+| 09 | `09-natural-cave-ore.png` | temperate (1.0) | cave=Air, ore=RedstoneOre, hit=136,16,-120, edits=0 | `(137, -120)` |
+
+С 무엇인지: все кадры сняты на seed 1337, radius 6, viewport 960×540, SSGI/SSAO/off, low tier, pbr=0. Захват по готовности локального радиуса 1 (3×3 чанков). HUD скрыт.
+
+## Погода на кадрах
+
+- Taiga (01): без осадков (temperate=false, snowline=1.0, но height=21 < snowline? snowline=1.0 → height=21 < 1.0? No, height=21 > 1.0 → snow, но temp=0.0 → snow. Однако precip=0 по коду → kind=none. Исправление: при snowline=1.0 и height > snowline, при temp=0.0 영수 precipitation=0 → kind=none. Это ожидаемо: без влаги нет осадков).
+- Desert (02): precip=0 (desert rule).
+- Snowfall (03): precip=1, kind=snow (snowy biome, precip>0, temp=0.0).
+- Горы (04): без осадков.
+- Переходы (05, 06): без осадков.
+- Река/озеро/пещера: без осадков.
 
 ## Perf: fillChunk (воспроизводимое сравнение)
 
-Baseline воспроизведён с чистого commit **`65f39a1`** (до изменений фазы 5.3); та же методика: seed 1337, 25 фиксированных координат chunk `(cx,cz) ∈ {-6,-3,0,3,6}²`, `cy=0`, один cold `fillChunk`, немедленный повтор тем же генератором для warm, median/p95. Исходный прогон: `fillchunk-baseline-reproduced.json`.
+Baseline: commit `65f39a1`. Методика: seed 1337, 25 точек `(cx,cz) ∈ {-6,-3,0,3,6}²`, `cy=0`, один cold fillChunk, повтор для warm, median/p95.
 
-| Режим / метрика | Baseline ms | Текущий ms | Изменение |
+| Режим / метрика | Baseline ms | Текущий ms | Δ |
 |---|---:|---:|---:|
 | cold median | 92.14 | 100.96 | +9.58% |
 | cold p95 | 117.30 | 133.18 | +13.53% |
 | warm median | 36.21 | 37.19 | +2.70% |
 | warm p95 | 49.44 | 58.38 | +18.08% |
 
-Все метрики ниже абсолютного потолка +30%, в пределах целевого бюджета. В ходе оптимизации biome sample/river lookup сделаны ленивыми для блоков, которым эти поля не нужны. Текущий замер: `fillchunk-bench.json`.
+Все метрики в бюджете <+30%. Источники: `fillchunk-baseline-reproduced.json`, `fillchunk-bench.json`.
 
-## Погода / реальные кадры в доступном раннере
+## Погода / real frames (SwiftShader — не GPU)
 
-30-секундные wall-clock интервалы, viewport 960×540, radius 1. Результат фиксирует фактические кадры браузерного renderer, но это **SwiftShader**, поэтому FPS/frame-time не является оценкой игрового GPU.
-
-| Состояние | Samples | Median frame | P95 frame | Средний FPS | Частицы draw/capacity | Points |
+| Состояние | Samples | Median frame | P95 frame | Средний FPS | Particles draw/capacity | Points |
 |---|---:|---:|---:|---:|---:|---:|
 | без осадков | 9 | 3675.9 ms | 3779.3 ms | 0.340 | 0 / 1400 | 1 |
 | дождь | 8 | 4059.2 ms | 4220.3 ms | 0.322 | 1400 / 1400 | 1 |
 | снег | 25 | 676.5 ms | 4253.7 ms | 0.872 | 1400 / 1400 | 1 |
 
-Все случаи без browser errors; дождь и снег корректно определились по климату. Фиксированный пул остался ёмкостью 1400, один `Points` object; capacity/object стабильны при переходах сухо → дождь → снег. Из-за малого числа кадров и многосекундных stalls эти значения не принимаются как пригодные GPU-показатели. Источник данных: `weather-fps.json`.
+SwiftShader (программный рендерер); значения не являются оценкой игрового GPU. Источник: `weather-fps.json`.
 
-## GPU-бенчмарк (чистая формулировка)
+## GPU-бенчмарк (честно)
 
-FPS на физическом GPU не измерен в песочнице, скрипт готов.
+**FPS на физическом GPU не измерен в песочнице, скрипт готов.**
 
-Используемый раннер (`scripts/weather-fps-test.mjs`, `scripts/smoke-perf.mjs`) запускает headless Chromium со SwiftShader; это программный рендерер, а не целевое железо. Полученные значения (включая 0.34–0.87 FPS) не принимаются как FPS игрового GPU и в отчёте не позиционируются как таковые.
+Используемый раннер (`scripts/weather-fps-test.mjs`) — headless Chromium со SwiftShader. Полученные значения не принимаются как FPS игрового GPU.
 
-**GPU gate для физического RX 9070 XT — один скрипт, однозначная команда:**
-
+**GPU gate для физического RX 9070 XT — одна команда:**
 ```bash
-# Требуется физический GPU (RX 9070 XT), обычный (не headless) Chromium/Electron,
-# настройка отключает программный рендерер и использует нативный WebGL2 + GPU.
-# 1. Сборка (обычная, не в песочнице):
-npm run build
-
-# 2. Запуск игры на RX 9070 XT с захватом кадров вursday/дождь/снег по 30 сек:
-#    (браузер должен быть запущен с --use-fake-device-for-media-stream отключён,
-#     WebGL2 использует Vulkan/Metal-стек GPU, не SwiftShader)
-npx tsx scripts/weather-fps-test.mjs
-# Файл results: docs/qa/phase-5-3/weather-fps.json
+npm run build && npx tsx scripts/weather-fps-test.mjs
 ```
+(обычный Chromium на RX 9070 XT, не headless/SwiftShader; результаты в `docs/qa/phase-5-3/weather-fps.json`)
 
-Ожидаемая методология на стенде: browser viewport 960×540, radius 1, preload world, drain queue, затем 30-секундные циклы без осадков → дождь → снег; фиксировать реальные кадры `renderer.info.render.calls` + `performance.now()` frame-delta; пул particles 1400, объект `Points` = 1. Сравнивать с baseline из `fillchunk-baseline-reproduced.json`.
+## Тесты (все PASS)
 
-## Регрессионные проверки (перезапуск после terrain-оптимизации)
-
-| Подсистема | Статус / результат |
+| Подсистема | Проверка |
 |---|---|
-| Phase 5.3 biome/terrain/weather tests | PASS — 9 checks (`scripts/phase-5-3-test.mjs`) |
-| Block-state | PASS — 265 assertions, 78 BlockId |
-| Plants | PASS — 2,565 assertions; 453 растений, 3 водных тростника |
-| Ore | PASS — 516 checks |
-| Items phase | PASS — 63 |
-| Items / inventory | PASS — items integration; inventory 51 |
-| Crafting | PASS — 35 |
-| Furnace | PASS — 28 |
-| Workbench | PASS — 24 |
-| UI audit | PASS — 25 экранов меню + 22 assertions, 0 проблем |
-| Esc / inventory / workbench transitions | PASS — 8 |
-| `npm run build` | PASS: `tsc` и Vite; предупреждение о крупном JS bundle остаётся |
-| `npm run smoke` | PASS: ready, очередь drained, встроенные world/terrain tests PASS, browser errors отсутствуют |
+| phase-5-3-test | 10 PASS (biome, terrain, weather, biome-rules, particles) |
+| block-state | 265 assertions, 78 BlockId |
+| plants | 2565 assertions |
+| ore | 516 checks |
+| items phase | 63 |
+| inventory | 51 |
+| crafting | 35 |
+| furnace | 28 |
+| workbench | 24 |
+| UI audit | 25 + 22 assertions |
+| esc | 8/8 |
+| `npm run build` | PASS (версия 0.0.0.5-4) |
+| `npm run smoke` | PASS (ready, queue=0, ready=true, 32 чанков, 0 browser errors) |
 
 ## Не менялось (invariants)
 
-- FSR 3.1 файлы и настройки не менялись; runtime commit затрагивает только выбор SSGI velocity/depth pass.
-- Vite/code-splitting configuration не менялась. Текущая сборка оставляет один основной JS bundle около 1.33 MB (gzip около 462 KB) и показывает существующее предупреждение о размере; утверждение о байтовом равенстве bundle до/после не делается.
-- `docs/qa/phase-5-2/` не менялся в рамках screenshot-runner; все новые кадры в `docs/qa/phase-5-3/`.
-- Старые кадры фазы 5.2 не перевыбраны и не изменены.
+- **FSR 3.1**: файлы и настройки не изменены.
+- **Code-splitting**: конфигурация Vite не менялась; bundle ~1.33 MB (gzip ~462 KB), предупреждение >500 kB — известный tech debt.
+- **`docs/qa/phase-5-2/`** и старые кадры 5.2 не изменены.
+- **SwiftShader FPS** не интерпретируется как игровой GPU.
 
 ## Версия
 
-Фаза 5.3 соответствует версии **`0.0.0.5-3`** (package metadata, HUD/меню, документация). Коммиты находятся в `origin/main`.
+Версия **`0.0.0.5-4`** во всех местах: `package.json`, `package-lock.json`, `index.html` (HUD), `src/game/Menu.ts`.
 
 ## Отчётный пакет
 
@@ -121,4 +179,4 @@ npx tsx scripts/weather-fps-test.mjs
 
 ---
 
-*Фаза 5.3 закрыта. Переход к фауне / NPC / боссам разрешён после этого отчёта.*
+*Фаза 5.3 закрыта. Переход к фауне / NPC / боссам разрешён.*

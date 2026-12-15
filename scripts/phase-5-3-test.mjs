@@ -50,15 +50,39 @@ check('every new atlas key has a painter', () => {
   for (const key of TILE_ORDER.slice(TILE_ORDER.indexOf('bark_spruce'))) assert.equal(typeof PAINTERS[key], 'function', key);
 });
 
-const dry = weatherAt(1337, 40, { temperature: 0.78, humidity: 0.1 });
-const wetWarm = weatherAt(1337, 80, { temperature: 0.7, humidity: 0.98 });
-const wetCold = weatherAt(1337, 80, { temperature: 0.05, humidity: 0.98 });
+const dry = weatherAt(1337, 40, { temperature: 0.78, humidity: 0.1, primary: 'desert', mountain: 0, snowline: 0, height: 12 });
+const wetWarm = weatherAt(1337, 80, { temperature: 0.7, humidity: 0.98, primary: 'temperate', mountain: 0, snowline: 0, height: 14 });
+const wetCold = weatherAt(1337, 80, { temperature: 0.05, humidity: 0.98, primary: 'snowy', mountain: 0, snowline: 0.9, height: 20 });
 check('weather is deterministic, serializable and bounded', () => {
-  assert.deepEqual(wetWarm, weatherAt(1337,80,{temperature:0.7,humidity:0.98}));
+  assert.deepEqual(wetWarm, weatherAt(1337,80,{temperature:0.7,humidity:0.98,primary:'temperate',mountain:0,snowline:0,height:14}));
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(wetCold)));
   for (const w of [dry,wetWarm,wetCold]) assert.ok(w.precipitation >= 0 && w.precipitation <= 1 && w.fog >= 0 && w.fog <= 1 && w.cloud >= 0 && w.cloud <= 1);
   assert.equal(wetCold.kind, wetCold.precipitation <= 0.01 ? 'none' : 'snow');
   assert.equal(wetWarm.kind, wetWarm.precipitation <= 0.01 ? 'none' : 'rain');
+});
+check('weather follows biome rules (snow only taiga/snowy/mountain; desert precip=0)', () => {
+  // Desert: precip = 0 независимо от влажности
+  const desertDry = weatherAt(1337, 40, { temperature: 0.78, humidity: 0.9, primary: 'desert', mountain: 0, snowline: 0, height: 14 });
+  assert.equal(desertDry.precipitation, 0, 'desert precip = 0');
+  assert.equal(desertDry.kind, 'none', 'desert kind = none');
+  // Taiga ниже snowline + тёплый (+ влажный): rain (не snow)
+  const taigaBelow = weatherAt(1337, 80, { temperature: 0.35, humidity: 0.98, primary: 'taiga', mountain: 0, snowline: 0.8, height: 14 });
+  assert.equal(taigaBelow.kind, 'rain', 'taiga below snowline + above-freezing = rain');
+  // Taiga выше snowline + холодный: snow
+  const taigaAbove = weatherAt(1337, 80, { temperature: 0.28, humidity: 0.98, primary: 'taiga', mountain: 0, snowline: 0.3, height: 20 });
+  assert.equal(taigaAbove.kind, 'snow', 'taiga above snowline + cold = snow');
+  // Snowy + холодный: snow
+  const snowyCold = weatherAt(1337, 80, { temperature: 0.05, humidity: 0.98, primary: 'snowy', mountain: 0, snowline: 0.9, height: 20 });
+  assert.equal(snowyCold.kind, 'snow', 'snowy biome + cold = snow');
+  // Mountain ниже snowline + тёплый: rain
+  const mtBelow = weatherAt(1337, 80, { temperature: 0.4, humidity: 0.98, primary: 'temperate', mountain: 0.6, snowline: 0.7, height: 18 });
+  assert.equal(mtBelow.kind, 'rain', 'mountain below snowline + above-freezing = rain');
+  // Mountain выше snowline + холодный: snow
+  const mtAbove = weatherAt(1337, 80, { temperature: 0.1, humidity: 0.98, primary: 'temperate', mountain: 0.6, snowline: 0.3, height: 35 });
+  assert.equal(mtAbove.kind, 'snow', 'mountain above snowline + cold = snow');
+  // Snowy biome + тёплый (>=0.34): rain, не snow
+  const warmSnowy = weatherAt(1337, 80, { temperature: 0.5, humidity: 0.98, primary: 'snowy', mountain: 0, snowline: 0.9, height: 20 });
+  assert.equal(warmSnowy.kind, 'rain', 'snowy biome + warm (>=0.34) = rain (не snow)');
 });
 check('weather particle pool is fixed and intensity-limited', () => {
   const scene = new THREE.Scene();
