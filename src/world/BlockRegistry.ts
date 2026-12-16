@@ -90,6 +90,13 @@ export const BlockId = {
   DryGrass: 80,
   DeadBush: 81,
   Lichen: 82,
+  // Phase 5.4 append-only IDs (83–85); BlockState reserves bit 7.
+  // Glass (стекло, transparent block) — отложен до 5.5: в pipeline нет
+  // transparent render-pass для alpha-blend, отдельный рефакторинг рискует
+  // FSR/SSGI/сортировкой; не заменяем cutout-заглушкой.
+  ResinTorch: 83, // смоляной факел — свет 15 (Torch=14, +1), блок+предмет
+  HayBlock: 84,   // сноп сена — блок-декор (4 сена → 1 сноп)
+  PalmRoof: 85,   // пальмовая кровля — блок-декор (4 листья пальмы → 1 кровля)
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -159,6 +166,10 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.DryGrass]: { name: 'DryGrass', ruName: 'Сухая трава', tiles: T('dry_grass', 'dry_grass'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.55 },
   [BlockId.DeadBush]: { name: 'DeadBush', ruName: 'Мёртвый куст', tiles: T('dead_bush', 'dead_bush'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.2 },
   [BlockId.Lichen]: { name: 'Lichen', ruName: 'Лишайник', tiles: T('lichen', 'lichen'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.15 },
+  // Phase 5.4 blocks
+  [BlockId.ResinTorch]: { name: 'ResinTorch', ruName: 'Смоляной факел', tiles: T('torch', 'torch'), opaque: true, light: 15 },
+  [BlockId.HayBlock]: { name: 'HayBlock', ruName: 'Сноп сена', tiles: T('dry_grass', 'dry_grass'), opaque: true, light: 0 },
+  [BlockId.PalmRoof]: { name: 'PalmRoof', ruName: 'Пальмовая кровля', tiles: T('palm_fronds', 'palm_fronds'), opaque: true, light: 0 },
   [BlockId.Log]: { name: 'Log', ruName: 'Брёвна', tiles: T('log_top', 'log_side'), opaque: true, light: 0 },
   [BlockId.Leaves]: { name: 'Leaves', ruName: 'Листва', tiles: T('leaves_oak', 'leaves_oak'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.Planks]: { name: 'Planks', ruName: 'Доски', tiles: T('planks', 'planks'), opaque: true, light: 0 },

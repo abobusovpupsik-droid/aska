@@ -53,6 +53,17 @@ export const RECIPES: readonly Recipe[] = [
   { key: 'planks_from_baobab_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogBaobab)] },
   { key: 'planks_from_saxaul_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogSaxaul)] },
   { key: 'planks_from_palm_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogPalm)] },
+  // Phase 5.4 recipes
+  // Шишка → 2 кедровых ореха (без станции)
+  { key: 'cone_to_cedar_nuts', station: 'hand', out: { id: MaterialItemId.CedarNut, count: 2 }, shapeless: [exact(MaterialItemId.Cone)] },
+  // Волокно (fiber: хвоя, пальмовое волокно, юкка-волокно, сено, тростник) → верёвка
+  { key: 'rope_from_fiber', station: 'hand', out: { id: MaterialItemId.Rope, count: 1 }, shapeless: [tag('fiber', 2)] },
+  // Смоляной факел: 1 палка + 1 смола → 4 смоляных факела (свет 15, ярче обычного факела)
+  { key: 'resin_torch', station: 'hand', out: { id: BlockId.ResinTorch, count: 4 }, shapeless: [exact(MaterialItemId.Stick), exact(MaterialItemId.Resin)] },
+  // Сноп сена: 4 сена → 1 сноп (блок-декор)
+  { key: 'hay_block', station: 'hand', out: { id: BlockId.HayBlock, count: 1 }, shapeless: [exact(MaterialItemId.Hay, 4)] },
+  // Пальмовая кровля: 4 листья пальмы → 1 кровля (блок-декор)
+  { key: 'palm_roof', station: 'hand', out: { id: BlockId.PalmRoof, count: 1 }, shapeless: [exact(BlockId.LeavesPalm, 4)] },
   { key: 'sticks_from_planks', station: 'hand', out: { id: MaterialItemId.Stick, count: 4 }, shape: ['#', '#'], keyMap: { '#': tag('planks') } },
   { key: 'wood_pickaxe', station: 'workbench', out: { id: ToolItemId.WoodPickaxe, count: 1 }, shape: ['###', ' | ', ' | '], keyMap: { '#': tag('planks'), '|': exact(MaterialItemId.Stick) } },
   { key: 'wood_axe', station: 'workbench', out: { id: ToolItemId.WoodAxe, count: 1 }, shape: ['##', '#|', ' |'], keyMap: { '#': tag('planks'), '|': exact(MaterialItemId.Stick) } },
@@ -178,7 +189,7 @@ export function matchRecipe(input: CraftGrid | readonly Slot[], width = 3, heigh
 }
 
 export function countCraftable(grid: CraftGrid, recipe: Recipe): number {
-  if (!stationAllows(recipe, grid.station) || matchRecipe(grid)?.key !== recipe.key) return 0;
+  if (!stationAllows(recipe, grid.station)) return 0;
   let n = Infinity;
   if (recipe.shape) {
     const rows = normalizeRows(recipe.shape);

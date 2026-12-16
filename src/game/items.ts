@@ -17,7 +17,7 @@ import { ORE_BY_BLOCK, ORE_DEFINITIONS, OreItemId, type OreMiningTier } from '..
 
 export type ToolClass = 'pickaxe' | 'axe' | 'shovel';
 export type ToolTier = 'wood' | 'stone' | 'bronze' | 'iron';
-export type ItemTag = 'planks' | 'logs' | 'stone_material' | 'fuel' | 'ore' | 'berries' | 'food' | 'leather' | 'iron_ingot' | 'wood_tool' | 'stone_tool' | 'bronze_tool' | 'iron_tool';
+export type ItemTag = 'planks' | 'logs' | 'stone_material' | 'fuel' | 'ore' | 'berries' | 'food' | 'leather' | 'iron_ingot' | 'wood_tool' | 'stone_tool' | 'bronze_tool' | 'iron_tool' | 'fiber';
 export type ArmorSlot = 'head' | 'chest' | 'legs' | 'feet';
 export type AmmoKind = 'bullet' | 'shot';
 
@@ -154,6 +154,8 @@ const BLOCK_ITEM_IDS: number[] = [
   BlockId.LogBaobab, BlockId.LeavesBaobab, BlockId.LogSaxaul, BlockId.LogPalm, BlockId.LeavesPalm, BlockId.Yucca,
   BlockId.Snow, BlockId.SnowGrass, BlockId.Ice, BlockId.Sandstone, BlockId.Cactus,
   BlockId.DryGrass, BlockId.DeadBush, BlockId.Lichen,
+  // Phase 5.4 blocks (block+item: ResinTorch, HayBlock, PalmRoof)
+  BlockId.ResinTorch, BlockId.HayBlock, BlockId.PalmRoof,
 ];
 
 function blockTags(id: number): ItemTag[] {
@@ -163,6 +165,7 @@ function blockTags(id: number): ItemTag[] {
   if (new Set<number>([BlockId.Stone, BlockId.Cobble, BlockId.Brick, BlockId.Gravel, BlockId.Sandstone]).has(id)) tags.push('stone_material');
   if (ORE_BY_BLOCK.has(id)) tags.push('ore');
   if (id === BlockId.CoalOre) tags.push('fuel');
+  if (id === BlockId.Reed) tags.push('fiber');
   return tags;
 }
 
@@ -214,6 +217,17 @@ export const MaterialItemId = {
   Gunpowder: 320,
   Bullet: 321,
   Shot: 322,
+  // Phase 5.4 append-only material IDs (323–332).
+  Resin: 323,        // смола — побочный дроп хвойных; для смоляного факела
+  PineNeedle: 324,   // хвоя — побочный дроп хвойных; тег fiber
+  Cone: 325,         // шишка — дроп с кедра (LogCedar) и сосны (BarkPine), не с ели
+  CedarNut: 326,     // кедровый орех — еда (лечит 2); 1 шишка → 2 ореха
+  BaobabFruit: 327,  // баобабовый плод — еда (лечит 4)
+  Date: 328,         // финик — еда (лечит 2)
+  PalmFiber: 329,    // пальмовое волокно — тег fiber
+  YuccaFiber: 330,   // юкка-волокно — тег fiber
+  CactusFlesh: 331,  // кактусовая мякоть — еда (лечит 1)
+  Hay: 332,          // сено — тег fiber; дроп с сухой травы
 } as const;
 
 export const EquipmentItemId = {
@@ -263,6 +277,17 @@ const MATERIAL_DEFS: ItemDef[] = [
   { id: MaterialItemId.Gunpowder, ruName: 'Порох', maxStack: 64, tile: 'coal_ore' },
   { id: MaterialItemId.Bullet, ruName: 'Пуля', maxStack: 64, tile: 'iron_ore', ammo: { kind: 'bullet', damage: 12 } },
   { id: MaterialItemId.Shot, ruName: 'Дробь', maxStack: 64, tile: 'gravel', ammo: { kind: 'shot', damage: 6 } },
+  // Phase 5.4 materials
+  { id: MaterialItemId.Resin, ruName: 'Смола', maxStack: 64, tile: 'coal_ore' },
+  { id: MaterialItemId.PineNeedle, ruName: 'Хвоя', maxStack: 64, tile: 'leaves_spruce', tags: ['fiber'] },
+  { id: MaterialItemId.Cone, ruName: 'Шишка', maxStack: 64, tile: 'log_top' },
+  { id: MaterialItemId.CedarNut, ruName: 'Кедровый орех', maxStack: 64, tile: 'log_top', tags: ['food'], food: { heal: 2 } },
+  { id: MaterialItemId.BaobabFruit, ruName: 'Баобабовый плод', maxStack: 64, tile: 'log_top', tags: ['food'], food: { heal: 4 } },
+  { id: MaterialItemId.Date, ruName: 'Финик', maxStack: 64, tile: 'log_top', tags: ['food'], food: { heal: 2 } },
+  { id: MaterialItemId.PalmFiber, ruName: 'Пальмовое волокно', maxStack: 64, tile: 'palm_fronds', tags: ['fiber'] },
+  { id: MaterialItemId.YuccaFiber, ruName: 'Юкка-волокно', maxStack: 64, tile: 'yucca', tags: ['fiber'] },
+  { id: MaterialItemId.CactusFlesh, ruName: 'Кактусовая мякоть', maxStack: 64, tile: 'cactus_top', tags: ['food'], food: { heal: 1 } },
+  { id: MaterialItemId.Hay, ruName: 'Сено', maxStack: 64, tile: 'dry_grass', tags: ['fiber'] },
 ];
 for (const d of MATERIAL_DEFS) ITEM_DEFS[d.id] = d;
 

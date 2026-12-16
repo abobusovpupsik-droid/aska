@@ -13,6 +13,7 @@ import { PlayerController } from './PlayerController';
 import { InputRouter } from './InputRouter';
 import { runMesherTests } from '../world/mesherValidation';
 import { runTerrainTests } from '../world/terrainValidation';
+import { runPhase54Tests } from '../game/phase54Tests';
 import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
 import { BlockId, isCrossedPlant } from '../world/BlockRegistry';
 import { blockIdOf, normalizeBlockState } from '../world/BlockState';
@@ -329,6 +330,7 @@ export class Game {
     // --- Математическая валидация (консоль) ---
     runMesherTests();
     runTerrainTests();
+    runPhase54Tests();
 
     // --- НАСТРОЙКИ ГРАФИКИ (Б-5) ---
     // Единый источник истины: localStorage → автоопределение по устройству.
@@ -2323,6 +2325,48 @@ export class Game {
         const dropId = miningDropOfBlock(id, this.inventoryScreen.inventory.getSelected()?.id ?? null);
         const plantSeedDrops = id !== BlockId.TallGrass || hash2D(hit.x, hit.z, this.world.getSeed() ^ hit.y) < 0.28;
         if (dropId !== null && plantSeedDrops) this.drops.spawn(dropId, hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, 1);
+        // Phase 5.4: побочные дропы с хвойных, саванны, пустыни (детерминированные, hash2D).
+        // Побочные дропы — только ДОБАВИТЕЛЬНЫЕ, без дублей базового дропа.
+        const seed = this.world.getSeed();
+        const r = hash2D(hit.x, hit.z, seed ^ hit.y);
+        const pos = hit.x + 0.5;
+        const pz = hit.z + 0.5;
+        const py = hit.y + 1.0;
+        // Хвойные (сосна/BarkPine, кедр/LogCedar, ель/LogSpruce, пихта/LogFir, лиственница/LogLarch):
+        // смола (30%) + хвоя (80%, 1–2). Шишка (40%, 1–2) — только кедр и сосна, НЕ ель.
+        if (id === BlockId.LogSpruce || id === BlockId.LogFir || id === BlockId.LogLarch ||
+            id === BlockId.LogCedar || id === BlockId.BarkPine) {
+          if (r < 0.30) this.drops.spawn(MaterialItemId.Resin, pos, py, pz, 1);
+          if (r < 0.80) this.drops.spawn(MaterialItemId.PineNeedle, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z, seed ^ hit.y) & 1));
+        }
+        if (id === BlockId.LogCedar || id === BlockId.BarkPine) {
+          if (r < 0.40) this.drops.spawn(MaterialItemId.Cone, pos, py, pz, 1 + (hash2D(hit.x, hit.z + 1, seed ^ hit.y) & 1));
+        }
+        // Баобаб: баобабовый плод (35%, 1–2)
+        if (id === BlockId.LogBaobab) {
+          if (r < 0.35) this.drops.spawn(MaterialItemId.BaobabFruit, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z, seed ^ hit.y) & 1));
+        }
+        // Пальма: финик (50%, 2–4) + пальмовое волокно (60%, 1–3)
+        if (id === BlockId.LogPalm) {
+          if (r < 0.50) this.drops.spawn(MaterialItemId.Date, pos, py, pz, 2 + (hash2D(hit.x, hit.z + 1, seed ^ hit.y) & 3));
+          if (r < 0.60) this.drops.spawn(MaterialItemId.PalmFiber, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z + 1, seed ^ hit.y) & 2));
+        }
+        // Юкка: юкка-волокно (50%, 1–2)
+        if (id === BlockId.Yucca) {
+          if (r < 0.50) this.drops.spawn(MaterialItemId.YuccaFiber, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z, seed ^ hit.y) & 1));
+        }
+        // Кактус: кактусовая мякоть (40%, 1–2)
+        if (id === BlockId.Cactus) {
+          if (r < 0.40) this.drops.spawn(MaterialItemId.CactusFlesh, pos, py, pz, 1 + (hash2D(hit.x, hit.z + 1, seed ^ hit.y) & 1));
+        }
+        // Сухая трава: сено (50%, 1–2)
+        if (id === BlockId.DryGrass) {
+          if (r < 0.50) this.drops.spawn(MaterialItemId.Hay, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z + 1, seed ^ hit.y) & 1));
+        }
+        // Мёртвый куст: палки (40%, 1–2)
+        if (id === BlockId.DeadBush) {
+          if (r < 0.40) this.drops.spawn(MaterialItemId.Stick, pos, py, pz, 1 + (hash2D(hit.x + 2, hit.z, seed ^ hit.y) & 1));
+        }
         // Износ инструмента: −1 за блок (листва и трава бесплатны)
         if (costsDurability(id)) {
           if (this.inventoryScreen.damageSelectedTool()) this.playToolBreak();

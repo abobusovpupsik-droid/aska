@@ -50,6 +50,7 @@ scripts/gen-atlas-preview.mjs
 docs/qa/*
 !docs/qa/phase-5-2/
 !docs/qa/phase-5-3/
+!docs/qa/phase-5-4/
 
 # Root-level captures / one-off recording output (not game assets)
 /*.png
