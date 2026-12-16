@@ -88,6 +88,9 @@ const STYLES: Record<string, PlateStyle> = {
   // Сосна: хвоя — пластины длинные и узкие, торчат пучками.
   pine: { perBlock: 2, size: [0.5, 0.9], aspect: [0.22, 0.34], puff: 0.28, tiltSpread: 1.0, flatShare: 0.5 },
   sakura: { perBlock: 3, size: [0.34, 0.5], aspect: [0.9, 1.1], puff: 0.22, tiltSpread: 0.9, flatShare: 0.45 },
+  magnolia: { perBlock: 3, size: [0.46, 0.76], aspect: [0.75, 1.05], puff: 0.2, tiltSpread: 0.78, flatShare: 0.36 },
+  sequoia: { perBlock: 0, size: [0.5, 0.9], aspect: [0.25, 0.38], puff: 0.28, tiltSpread: 0.9, flatShare: 0.5 },
+  rainbow: { perBlock: 3, size: [0.42, 0.76], aspect: [0.72, 1.08], puff: 0.22, tiltSpread: 0.9, flatShare: 0.4 },
 };
 
 export function plateStyle(species: string): PlateStyle {

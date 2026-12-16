@@ -1,0 +1,667 @@
+{
+  "phase": "5.4.5",
+  "attempt": 1,
+  "seed": 1,
+  "renderRadiusChunks": 6,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "timeOfDay": 0.5,
+  "captureMechanism": "__askaSetCam + chunk warmup via __askaPump + HUD/column checks + Playwright screenshot",
+  "startedAt": "2026-12-16T11:16:34.136Z",
+  "scenes": [
+    {
+      "key": "asian-sakura",
+      "file": "01-asian-sakura-leaves-13.png",
+      "description": "Asian grove with Sakura; runtime block checks confirm LeavesSakura=13 and BarkMaple trunk.",
+      "cameraRequested": {
+        "x": -13012,
+        "y": 30,
+        "z": -10224,
+        "yaw": -1.7367,
+        "pitch": -0.13
+      },
+      "expectedHudXZ": {
+        "x": -13012,
+        "z": -10224
+      },
+      "warmPoints": [
+        {
+          "x": -12988,
+          "z": -10220
+        }
+      ],
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 5,
+        "queue": 167
+      },
+      "status": "FAIL",
+      "waitError": "page.waitForFunction: Timeout 45000ms exceeded.",
+      "extendedWaitError": "page.waitForFunction: Timeout 20000ms exceeded.",
+      "state": {
+        "hudPos": "x -13012 · y 32 · z -10224",
+        "hudParsed": {
+          "x": -13012,
+          "y": 32,
+          "z": -10224
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "camera": {
+          "x": -13012,
+          "y": 31.62,
+          "z": -10224,
+          "yaw": -1.7367,
+          "pitch": -0.13
+        },
+        "chunks": 24,
+        "queue": 162,
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -12988,
+            "z": -10220,
+            "chunk": [
+              -406,
+              -320
+            ],
+            "loaded": false
+          }
+        ],
+        "blockChecks": [],
+        "treeWitness": {
+          "kind": "sakura",
+          "root": {
+            "x": -12988,
+            "z": -10220
+          },
+          "baseY": 23,
+          "barkIdExpected": 20,
+          "barkIdActual": 20,
+          "leafIdExpected": 13,
+          "leafWitness": {
+            "x": -12989,
+            "y": 25,
+            "z": -10221,
+            "worldId": 13
+          },
+          "rootColumnLoaded": false,
+          "biome": {
+            "primary": "temperate",
+            "climateWeights": {
+              "temperate": 0.7088676557165031,
+              "taiga": 0.29113234428349694,
+              "desert": 0,
+              "savanna": 0
+            },
+            "regionalWeights": {
+              "asian": 0.8428306525847065,
+              "rainbow": 0
+            },
+            "mountain": 0.18509440463231505,
+            "snowline": 0.023630485867106425,
+            "ground": 22,
+            "water": -1
+          }
+        },
+        "biomeWitness": {
+          "point": {
+            "x": -12988,
+            "z": -10220
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 0.7088676557165031,
+            "taiga": 0.29113234428349694,
+            "desert": 0,
+            "savanna": 0
+          },
+          "regionalWeights": {
+            "asian": 0.8428306525847065,
+            "rainbow": 0
+          },
+          "mountain": 0.18509440463231505,
+          "snowline": 0.023630485867106425,
+          "ground": 22,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": false,
+      "menuHidden": true,
+      "expectedRegionResult": {
+        "id": "asian",
+        "min": 0.7,
+        "actual": 0.8428306525847065
+      },
+      "evidenceOk": false,
+      "error": "page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n\n    at captureScene (/home/user/scripts/qa-phase-5-4-5-render-captures.mjs:419:16)\n    at async <anonymous> (/home/user/scripts/qa-phase-5-4-5-render-captures.mjs:466:31)"
+    },
+    {
+      "key": "asian-magnolia",
+      "file": "02-asian-magnolia.png",
+      "description": "Magnolia in the Asian region; runtime block checks confirm LogMagnolia=87 and LeavesMagnolia=88.",
+      "cameraRequested": {
+        "x": -12972,
+        "y": 29,
+        "z": -10226,
+        "yaw": -2.897,
+        "pitch": -0.16
+      },
+      "expectedHudXZ": {
+        "x": -12972,
+        "z": -10226
+      },
+      "warmPoints": [
+        {
+          "x": -12968,
+          "z": -10210
+        }
+      ],
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 35,
+        "queue": 159
+      },
+      "status": "FAIL",
+      "state": {
+        "hudPos": "x -12972 · y 31 · z -10226",
+        "hudParsed": {
+          "x": -12972,
+          "y": 31,
+          "z": -10226
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "camera": {
+          "x": -12972,
+          "y": 30.62,
+          "z": -10226,
+          "yaw": -2.897,
+          "pitch": -0.16
+        },
+        "chunks": 48,
+        "queue": 153,
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -12968,
+            "z": -10210,
+            "chunk": [
+              -406,
+              -320
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [],
+        "treeWitness": {
+          "kind": "magnolia",
+          "root": {
+            "x": -12968,
+            "z": -10210
+          },
+          "baseY": 24,
+          "barkIdExpected": 87,
+          "barkIdActual": 87,
+          "leafIdExpected": 88,
+          "leafWitness": {
+            "x": -12974,
+            "y": 24,
+            "z": -10216,
+            "worldId": 88
+          },
+          "rootColumnLoaded": true,
+          "biome": {
+            "primary": "temperate",
+            "climateWeights": {
+              "temperate": 1,
+              "taiga": 0,
+              "desert": 0,
+              "savanna": 0
+            },
+            "regionalWeights": {
+              "asian": 0.8480724851370312,
+              "rainbow": 0
+            },
+            "mountain": 0.2550268763152508,
+            "snowline": 0,
+            "ground": 23,
+            "water": -1
+          }
+        },
+        "biomeWitness": {
+          "point": {
+            "x": -12968,
+            "z": -10210
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 1,
+            "taiga": 0,
+            "desert": 0,
+            "savanna": 0
+          },
+          "regionalWeights": {
+            "asian": 0.8480724851370312,
+            "rainbow": 0
+          },
+          "mountain": 0.2550268763152508,
+          "snowline": 0,
+          "ground": 23,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "expectedRegionResult": {
+        "id": "asian",
+        "min": 0.7,
+        "actual": 0.8480724851370312
+      },
+      "evidenceOk": true,
+      "error": "page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n\n    at captureScene (/home/user/scripts/qa-phase-5-4-5-render-captures.mjs:419:16)\n    at async <anonymous> (/home/user/scripts/qa-phase-5-4-5-render-captures.mjs:466:31)"
+    },
+    {
+      "key": "asian-tea-bush",
+      "file": "03-asian-tea-bush-89.png",
+      "description": "Naturally generated dry Asian TeaBush; runtime block check confirms TeaBush=89.",
+      "cameraRequested": {
+        "x": -13495,
+        "y": 30,
+        "z": -10465,
+        "yaw": 0,
+        "pitch": -0.15
+      },
+      "expectedHudXZ": {
+        "x": -13495,
+        "z": -10465
+      },
+      "warmPoints": [
+        {
+          "x": -13495,
+          "z": -10477
+        }
+      ],
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 79,
+        "queue": 147
+      },
+      "status": "FAIL",
+      "waitError": "page.waitForFunction: Timeout 45000ms exceeded.",
+      "state": {
+        "hudPos": "x -13495 · y 32 · z -10465",
+        "hudParsed": {
+          "x": -13495,
+          "y": 32,
+          "z": -10465
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "camera": {
+          "x": -13495,
+          "y": 31.62,
+          "z": -10465,
+          "yaw": 0,
+          "pitch": -0.15
+        },
+        "chunks": 9,
+        "queue": 166,
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -13495,
+            "z": -10477,
+            "chunk": [
+              -422,
+              -328
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [
+          {
+            "label": "TeaBush",
+            "x": -13495,
+            "y": 27,
+            "z": -10477,
+            "id": 89,
+            "loaded": true,
+            "worldId": 89,
+            "terrainId": 89
+          }
+        ],
+        "treeWitness": null,
+        "biomeWitness": {
+          "point": {
+            "x": -13495,
+            "z": -10477
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 0.9485475504207477,
+            "taiga": 0,
+            "desert": 0,
+            "savanna": 0.051452449579252324
+          },
+          "regionalWeights": {
+            "asian": 0.6415108780625884,
+            "rainbow": 0
+          },
+          "mountain": 0.2463938108866967,
+          "snowline": 0,
+          "ground": 26,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "expectedRegionResult": {
+        "id": "asian",
+        "min": 0.6,
+        "actual": 0.6415108780625884
+      },
+      "evidenceOk": true,
+      "error": "page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n\n    at captureScene (/home/user/scripts/qa-phase-5-4-5-render-captures.mjs:419:16)\n    at async <anonymous> (/home/user/scripts/qa-phase-5-4-5-render-captures.mjs:466:31)"
+    },
+    {
+      "key": "taiga-sequoia",
+      "file": "04-taiga-sequoia.png",
+      "description": "Tall natural Sequoia in taiga; runtime checks confirm LogSequoia=90 and LeavesSequoia=91.",
+      "cameraRequested": {
+        "x": -12916,
+        "y": 21,
+        "z": -10360,
+        "yaw": 3.141592653589793,
+        "pitch": 0.34
+      },
+      "expectedHudXZ": {
+        "x": -12916,
+        "z": -10360
+      },
+      "warmPoints": [
+        {
+          "x": -12916,
+          "z": -10312
+        }
+      ],
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 20,
+        "queue": 162
+      },
+      "status": "PASS",
+      "waitError": "page.waitForFunction: Timeout 45000ms exceeded.",
+      "state": {
+        "hudPos": "x -12916 · y 23 · z -10360",
+        "hudParsed": {
+          "x": -12916,
+          "y": 23,
+          "z": -10360
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "camera": {
+          "x": -12916,
+          "y": 22.62,
+          "z": -10360,
+          "yaw": 3.141592653589793,
+          "pitch": 0.34
+        },
+        "chunks": 32,
+        "queue": 155,
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -12916,
+            "z": -10312,
+            "chunk": [
+              -404,
+              -323
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [],
+        "treeWitness": {
+          "kind": "sequoia",
+          "root": {
+            "x": -12916,
+            "z": -10312
+          },
+          "baseY": 18,
+          "barkIdExpected": 90,
+          "barkIdActual": 90,
+          "leafIdExpected": 91,
+          "leafWitness": {
+            "x": -12920,
+            "y": 25,
+            "z": -10311,
+            "worldId": 91
+          },
+          "rootColumnLoaded": true,
+          "biome": {
+            "primary": "taiga",
+            "climateWeights": {
+              "temperate": 0,
+              "taiga": 1,
+              "desert": 0,
+              "savanna": 0
+            },
+            "regionalWeights": {
+              "asian": 0,
+              "rainbow": 0
+            },
+            "mountain": 0,
+            "snowline": 0.6893213222672301,
+            "ground": 17,
+            "water": -1
+          }
+        },
+        "biomeWitness": {
+          "point": {
+            "x": -12916,
+            "z": -10312
+          },
+          "primary": "taiga",
+          "climateWeights": {
+            "temperate": 0,
+            "taiga": 1,
+            "desert": 0,
+            "savanna": 0
+          },
+          "regionalWeights": {
+            "asian": 0,
+            "rainbow": 0
+          },
+          "mountain": 0,
+          "snowline": 0.6893213222672301,
+          "ground": 17,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "expectedClimateResult": {
+        "id": "taiga",
+        "min": 0.65,
+        "actual": 1
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/render-captures-attempt-1/04-taiga-sequoia.png",
+        "bytes": 865998,
+        "sha256": "455d6eb65de2350ed18e8336eb5153966134146b415c15b016df0a2749732cf4"
+      }
+    },
+    {
+      "key": "rainbow-tree-grass",
+      "file": "05-rainbow-tree-and-grass.png",
+      "description": "Rainbow tree and tinted ground; runtime checks confirm LogRainbow=92 and LeavesRainbow=93.",
+      "cameraRequested": {
+        "x": -12628,
+        "y": 24,
+        "z": 546,
+        "yaw": -0.7853981633974483,
+        "pitch": -0.13
+      },
+      "expectedHudXZ": {
+        "x": -12628,
+        "z": 546
+      },
+      "warmPoints": [
+        {
+          "x": -12616,
+          "z": 534
+        }
+      ],
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 40,
+        "queue": 152
+      },
+      "status": "FAIL",
+      "waitError": "page.waitForFunction: Timeout 45000ms exceeded.",
+      "extendedWaitError": "page.waitForFunction: Timeout 20000ms exceeded.",
+      "state": {
+        "hudPos": "x -12628 · y 26 · z 546",
+        "hudParsed": {
+          "x": -12628,
+          "y": 26,
+          "z": 546
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "camera": {
+          "x": -12628,
+          "y": 25.62,
+          "z": 546,
+          "yaw": -0.7853981633974483,
+          "pitch": -0.13
+        },
+        "chunks": 20,
+        "queue": 162,
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -12616,
+            "z": 534,
+            "chunk": [
+              -395,
+              16
+            ],
+            "loaded": false
+          }
+        ],
+        "blockChecks": [],
+        "treeWitness": {
+          "kind": "rainbow",
+          "root": {
+            "x": -12616,
+            "z": 534
+          },
+          "baseY": 18,
+          "barkIdExpected": 92,
+          "barkIdActual": 92,
+          "leafIdExpected": 93,
+          "leafWitness": {
+            "x": -12622,
+            "y": 21,
+            "z": 528,
+            "worldId": 93
+          },
+          "rootColumnLoaded": false,
+          "biome": {
+            "primary": "temperate",
+            "climateWeights": {
+              "temperate": 1,
+              "taiga": 0,
+              "desert": 0,
+              "savanna": 0
+            },
+            "regionalWeights": {
+              "asian": 0,
+              "rainbow": 0.7464158152872297
+            },
+            "mountain": 0.013075179706564577,
+            "snowline": 0,
+            "ground": 17,
+            "water": -1
+          }
+        },
+        "biomeWitness": {
+          "point": {
+            "x": -12616,
+            "z": 534
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 1,
+            "taiga": 0,
+            "desert": 0,
+            "savanna": 0
+          },
+          "regionalWeights": {
+            "asian": 0,
+            "rainbow": 0.7464158152872297
+          },
+          "mountain": 0.013075179706564577,
+          "snowline": 0,
+          "ground": 17,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": false,
+      "menuHidden": true,
+      "expectedRegionResult": {
+        "id": "rainbow",
+        "min": 0.7,
+        "actual": 0.7464158152872297
+      },
+      "evidenceOk": false,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/render-captures-attempt-1/05-rainbow-tree-and-grass.png",
+        "bytes": 1763291,
+        "sha256": "0568960e2b94269a3be9416fa50e4ca7c1fea3dd77cc003ae6bc459e27d57573"
+      }
+    }
+  ],
+  "browserErrors": [
+    "asian-sakura: page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n",
+    "asian-magnolia: page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n",
+    "asian-tea-bush: page.screenshot: Timeout 30000ms exceeded.\nCall log:\n  - taking page screenshot\n  - waiting for fonts to load...\n  - fonts loaded\n",
+    "rainbow-tree-grass: screenshot acceptance checks failed"
+  ]
+}

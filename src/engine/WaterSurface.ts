@@ -7,6 +7,29 @@
  */
 import * as THREE from 'three';
 import type { WaterDynamics } from './WaterDynamics';
+import { rainbowBiomeGlsl } from '../world/biomes';
+
+const RAINBOW_WATER_BLEND = 0.78;
+const RAINBOW_WATER_TINT_GLSL = /* glsl */ `
+  float rainbowWeight = askaRainbowWeight(vWorldPos.xz, uBiomeSeed);
+  if (rainbowWeight > 0.0) {
+    vec3 spectrum = askaRainbowSpectrum(vWorldPos.xz, uTime);
+    vec3 rainbowCol = col * (vec3(0.46) + spectrum * 1.15) + spectrum * 0.06;
+    col = mix(col, rainbowCol, rainbowWeight * ${RAINBOW_WATER_BLEND.toFixed(2)});
+  }
+`;
+
+/** Validate the water tint is an exact no-op at mask zero and touches color only. */
+export function validateRainbowWaterColorPath(): string {
+  const snippet = RAINBOW_WATER_TINT_GLSL;
+  if (!snippet.includes('if (rainbowWeight > 0.0)')) throw new Error('Rainbow water must branch around the tint at weight=0');
+  if (!snippet.includes('col = mix(col, rainbowCol, rainbowWeight * 0.78)')) throw new Error('Rainbow water blend constant/path changed');
+  if (/alpha|vWet|vDepth|gl_FragDepth|uRefract|uSsr|fresnel/i.test(snippet)) throw new Error('Rainbow water tint must not affect alpha/depth/reflection/refraction');
+  const start = FRAG.indexOf(snippet);
+  const alpha = FRAG.indexOf('float alpha = 1.0;', start + snippet.length);
+  if (start < 0 || alpha < start) throw new Error('Rainbow water tint must be applied before unchanged alpha output');
+  return snippet;
+}
 
 const VERT = /* glsl */ `
 // Нестандартные атрибуты в WebGL1 ОБЯЗАНЫ иметь значение по умолчанию:
@@ -110,6 +133,7 @@ uniform float uRefractStrength;
 uniform float uNear;
 uniform float uFar;
 uniform float uDebugMode;
+uniform float uBiomeSeed;
 varying float vWet;
 varying float vGradX;
 varying float vGradZ;
@@ -118,6 +142,10 @@ varying float vEta;
 varying vec3 vWorldPos;
 
 const float PI = 3.14159265359;
+
+// Seeded, low-frequency Rainbow mask and slowly drifting spectrum. This helper
+// is shared with the biome tint field; the water path only changes color.
+${rainbowBiomeGlsl()}
 
 // ---------- Мелкая рябь: длинный свелл (синусы) + микрошум (value-noise, 2 октавы) ----------
 float hash21(vec2 p) {
@@ -624,6 +652,9 @@ void main() {
     gl_FragColor = vec4(dbg, 1.0);
     return;
   }
+  // Rainbow biome tint runs only at positive regional weight; outside the mask
+  // the legacy color reaches the exact same output branch without extra math.
+  ${RAINBOW_WATER_TINT_GLSL}
   float alpha = 1.0;
   gl_FragColor = vec4(col, alpha);
 }
@@ -725,6 +756,7 @@ export class WaterSurface {
       uFogMin: { value: number };
       uSkyAmbient: { value: THREE.Color };
     },
+    biomeSeed = 1337,
   ) {
     this.size = sim.size;
     const n = this.size + 1;
@@ -773,6 +805,7 @@ export class WaterSurface {
         uSkyColor: { value: (lighting.uSkyAmbient.value as THREE.Color).clone() },
         uNightFog: { value: new THREE.Color(0x101a30) },
         uTime: { value: 0 },
+        uBiomeSeed: { value: biomeSeed },
         uRefractMap: { value: WaterSurface.getPlaceholder() },
         uRefractDepth: { value: WaterSurface.getPlaceholder() },
         uRefractEnabled: { value: 0 },

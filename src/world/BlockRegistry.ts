@@ -97,6 +97,14 @@ export const BlockId = {
   ResinTorch: 83, // смоляной факел — свет 15 (Torch=14, +1), блок+предмет
   HayBlock: 84,   // сноп сена — блок-декор (4 сена → 1 сноп)
   PalmRoof: 85,   // пальмовая кровля — блок-декор (4 листья пальмы → 1 кровля)
+  // Phase 5.4.5 append-only IDs; 86 remains reserved for Glass.
+  LogMagnolia: 87,
+  LeavesMagnolia: 88,
+  TeaBush: 89,
+  LogSequoia: 90,
+  LeavesSequoia: 91,
+  LogRainbow: 92,
+  LeavesRainbow: 93,
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -170,6 +178,13 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.ResinTorch]: { name: 'ResinTorch', ruName: 'Смоляной факел', tiles: T('torch', 'torch'), opaque: true, light: 15 },
   [BlockId.HayBlock]: { name: 'HayBlock', ruName: 'Сноп сена', tiles: T('dry_grass', 'dry_grass'), opaque: true, light: 0 },
   [BlockId.PalmRoof]: { name: 'PalmRoof', ruName: 'Пальмовая кровля', tiles: T('palm_fronds', 'palm_fronds'), opaque: true, light: 0 },
+  [BlockId.LogMagnolia]: { name: 'LogMagnolia', ruName: 'Бревно магнолии', tiles: T('log_top', 'bark_magnolia'), opaque: true, light: 0 },
+  [BlockId.LeavesMagnolia]: { name: 'LeavesMagnolia', ruName: 'Листва магнолии', tiles: T('leaves_magnolia', 'leaves_magnolia'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.72 },
+  [BlockId.TeaBush]: { name: 'TeaBush', ruName: 'Чайный куст', tiles: T('tea_bush', 'tea_bush'), opaque: false, light: 0, cutout: true, tintable: true, crossed: true, wind: 0.32 },
+  [BlockId.LogSequoia]: { name: 'LogSequoia', ruName: 'Бревно секвойи', tiles: T('log_top', 'bark_sequoia'), opaque: true, light: 0 },
+  [BlockId.LeavesSequoia]: { name: 'LeavesSequoia', ruName: 'Хвоя секвойи', tiles: T('leaves_sequoia', 'leaves_sequoia'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.3 },
+  [BlockId.LogRainbow]: { name: 'LogRainbow', ruName: 'Радужный ствол', tiles: T('log_top', 'bark_rainbow'), opaque: true, light: 0, tintable: true },
+  [BlockId.LeavesRainbow]: { name: 'LeavesRainbow', ruName: 'Радужная листва', tiles: T('leaves_rainbow', 'leaves_rainbow'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.68 },
   [BlockId.Log]: { name: 'Log', ruName: 'Брёвна', tiles: T('log_top', 'log_side'), opaque: true, light: 0 },
   [BlockId.Leaves]: { name: 'Leaves', ruName: 'Листва', tiles: T('leaves_oak', 'leaves_oak'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.Planks]: { name: 'Planks', ruName: 'Доски', tiles: T('planks', 'planks'), opaque: true, light: 0 },
@@ -240,6 +255,7 @@ export const BERRY_BUSH_IDS: ReadonlySet<number> = new Set([
 export const RESOURCE_PLANT_IDS: ReadonlySet<number> = new Set([
   ...BERRY_BUSH_IDS, BlockId.TallGrass, BlockId.FlowerPoppy, BlockId.FlowerDandelion,
   BlockId.FlowerCornflower, BlockId.FlowerChamomile, BlockId.MushroomRed, BlockId.MushroomBrown, BlockId.Reed,
+  BlockId.TeaBush,
 ]);
 
 export function isBerryBushId(id: number): boolean { return BERRY_BUSH_IDS.has(id); }
@@ -264,6 +280,7 @@ const LEAF_IDS = new Set<number>([
   BlockId.LeavesPine, BlockId.LeavesSpruce, BlockId.LeavesCedar, BlockId.LeavesFir,
   BlockId.LeavesLarch, BlockId.LeavesPineSnow, BlockId.LeavesSpruceSnow, BlockId.LeavesCedarSnow,
   BlockId.LeavesFirSnow, BlockId.LeavesLarchSnow, BlockId.LeavesBaobab, BlockId.LeavesPalm,
+  BlockId.LeavesMagnolia, BlockId.LeavesSequoia, BlockId.LeavesRainbow,
 ]);
 
 export function isLeaves(id: number): boolean {
@@ -299,7 +316,8 @@ export function isBark(id: number): boolean {
     id === BlockId.BarkLinden ||
     id === BlockId.BarkPine ||
     id === BlockId.LogSpruce || id === BlockId.LogCedar || id === BlockId.LogFir || id === BlockId.LogLarch ||
-    id === BlockId.LogBaobab || id === BlockId.LogSaxaul || id === BlockId.LogPalm
+    id === BlockId.LogBaobab || id === BlockId.LogSaxaul || id === BlockId.LogPalm ||
+    id === BlockId.LogMagnolia || id === BlockId.LogSequoia || id === BlockId.LogRainbow
   );
 }
 

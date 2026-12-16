@@ -1007,6 +1007,9 @@ const LEAF_RAMPS: Record<string, Ramp> = {
   leaves_fir: [[48, 55, 51], [69, 80, 72], [93, 108, 93], [119, 137, 113], [145, 163, 134]],
   leaves_larch: [[87, 91, 61], [113, 123, 77], [141, 154, 96], [170, 181, 119], [198, 205, 145]],
   leaves_baobab: [[76, 90, 56], [101, 120, 69], [129, 146, 84], [158, 172, 106], [187, 197, 136]],
+  leaves_magnolia: [[73, 88, 64], [98, 116, 78], [126, 146, 95], [155, 174, 117], [188, 202, 146]],
+  leaves_sequoia: [[46, 62, 54], [66, 88, 70], [88, 114, 85], [112, 138, 101], [140, 162, 124]],
+  leaves_rainbow: [[72, 79, 77], [99, 107, 103], [129, 137, 132], [160, 168, 162], [194, 201, 193]],
   palm_fronds: [[61, 90, 47], [82, 120, 55], [108, 148, 62], [136, 172, 77], [166, 193, 105]],
 };
 
@@ -1049,6 +1052,9 @@ const LEAF_PATTERN: Record<string, LeafPattern> = {
   leaves_fir: { holes: 0.14, cluster: 3, shadeSpread: 0.8 },
   leaves_larch: { holes: 0.24, cluster: 2, shadeSpread: 0.9 },
   leaves_baobab: { holes: 0.34, cluster: 2, shadeSpread: 1.0 },
+  leaves_magnolia: { holes: 0.22, cluster: 2, shadeSpread: 0.95 },
+  leaves_sequoia: { holes: 0.13, cluster: 3, shadeSpread: 0.82 },
+  leaves_rainbow: { holes: 0.20, cluster: 2, shadeSpread: 0.9 },
   palm_fronds: { holes: 0.2, cluster: 2, shadeSpread: 1.0 },
 };
 
@@ -1700,6 +1706,61 @@ function cutoutTwig(kind:'dry'|'dead'|'lichen'|'yucca'|'palm'): TileArt {
   return c.out();
 }
 
+/** Crossed, alpha-cut TeaBush sprite; kept separate from decorative FloraLayer. */
+function teaBushTile(): TileArt {
+  const c = new Ctx(0.42), rnd = mulberry32(0x7EA8);
+  for (let i = 0; i < T * T; i++) c.rgba[i * 4 + 3] = 0;
+  const stem: RGB = [91, 75, 44];
+  c.line(15, 31, 15, 17, stem, 0.34);
+  c.line(15, 24, 8, 16, stem, 0.36);
+  c.line(15, 23, 23, 14, stem, 0.38);
+  const clusters: Array<[number, number, number]> = [[9, 15, 5], [15, 12, 6], [22, 13, 5], [11, 20, 4], [20, 20, 4], [15, 18, 5]];
+  for (const [cx, cy, radius] of clusters) {
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const d = dx * dx * 0.7 + dy * dy;
+      if (d > radius) continue;
+      const shade = rnd();
+      const color: RGB = shade < 0.25 ? [55, 105, 52] : shade < 0.72 ? [89, 145, 68] : [137, 177, 87];
+      c.set(cx + dx, cy + dy, color, 0.52 + (radius - d) * 0.035, 255);
+    }
+  }
+  // A few pale tea buds make the small resource sprite recognizable.
+  for (const [x, y] of [[12, 12], [19, 10], [17, 17]] as const) {
+    c.set(x, y, [221, 210, 145], 0.68, 255);
+    c.set(x + 1, y, [185, 197, 111], 0.57, 255);
+  }
+  return c.out();
+}
+
+/** Small material icon: paired tea leaves and a pale bud on a clear silhouette. */
+function teaLeafIcon(): TileArt {
+  const c = new Ctx(0.35), rnd = mulberry32(0x7EA9);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    c.set(x, y, (x + y) % 7 < 3 ? [43, 76, 43] : [53, 89, 48], 0.28);
+  }
+  const putLeaf = (cx: number, cy: number, angle: number, color: RGB): void => {
+    for (let t = -7; t <= 7; t++) {
+      const half = Math.max(0, Math.round((7 - Math.abs(t)) * 0.45));
+      const x = Math.round(cx + Math.cos(angle) * t);
+      const y = Math.round(cy + Math.sin(angle) * t);
+      for (let w = -half; w <= half; w++) {
+        const px = Math.round(x - Math.sin(angle) * w);
+        const py = Math.round(y + Math.cos(angle) * w);
+        const k = (py * T + px) * 4;
+        if (px < 0 || py < 0 || px >= T || py >= T) continue;
+        const variation = Math.round((rnd() - 0.5) * 18);
+        c.set(px, py, [Math.max(0, color[0] + variation), Math.max(0, color[1] + variation), Math.max(0, color[2] + variation)], 0.54 + (half - Math.abs(w)) * 0.025, 255);
+      }
+    }
+    c.line(Math.round(cx - Math.cos(angle) * 7), Math.round(cy - Math.sin(angle) * 7), Math.round(cx + Math.cos(angle) * 7), Math.round(cy + Math.sin(angle) * 7), [188, 211, 121], 0.72);
+  };
+  putLeaf(12, 17, -0.62, [65, 132, 58]);
+  putLeaf(21, 14, 2.55, [83, 155, 66]);
+  c.line(9, 24, 22, 8, [108, 91, 49], 0.32);
+  c.set(22, 7, [233, 219, 157], 0.76, 255);
+  return c.out();
+}
+
 export const PAINTERS: Record<string, () => TileArt> = {
   stone,
   cobble,
@@ -1788,6 +1849,15 @@ export const PAINTERS: Record<string, () => TileArt> = {
   dry_grass: () => cutoutTwig('dry'),
   dead_bush: () => cutoutTwig('dead'),
   lichen: () => cutoutTwig('lichen'),
+  // Phase 5.4.5 append-only regional species/resource art.
+  bark_magnolia: () => barkBiome([92, 74, 55], [175, 144, 100], 0x4D01),
+  leaves_magnolia: () => leavesPattern('leaves_magnolia', 0x4D02),
+  tea_bush: teaBushTile,
+  tea_leaf: teaLeafIcon,
+  bark_sequoia: () => barkBiome([74, 55, 39], [154, 118, 79], 0x5E01, true),
+  leaves_sequoia: () => leavesPattern('leaves_sequoia', 0x5E02),
+  bark_rainbow: () => barkBiome([92, 92, 92], [178, 178, 178], 0x7A01),
+  leaves_rainbow: () => leavesPattern('leaves_rainbow', 0x7A02),
 };
 
 /** Сила рельефа для normal-map, по материалу. Трава почти плоская (мягкость), камень рельефный. */
@@ -1824,6 +1894,9 @@ export const NORMAL_STRENGTH: Record<string, number> = {
   glowrock: 1.6,
   water: 0.2,
   leaves_sakura: 1.3,
+  bark_magnolia: 1.6, leaves_magnolia: 1.05, tea_bush: 0.8, tea_leaf: 0.6,
+  bark_sequoia: 2.3, leaves_sequoia: 1.25,
+  bark_rainbow: 1.4, leaves_rainbow: 1.05,
 };
 
 /** Базовая шероховатость по материалу + модуляция от высоты. */
@@ -1855,4 +1928,8 @@ export const ROUGHNESS: Record<string, { base: number; amp: number }> = {
   glowrock: { base: 0.35, amp: 0.08 },
   water: { base: 0.06, amp: 0.0 },
   leaves_sakura: { base: 0.75, amp: 0.10 },
+  bark_magnolia: { base: 0.76, amp: 0.10 }, leaves_magnolia: { base: 0.76, amp: 0.10 },
+  tea_bush: { base: 0.82, amp: 0.08 }, tea_leaf: { base: 0.78, amp: 0.08 },
+  bark_sequoia: { base: 0.90, amp: 0.13 }, leaves_sequoia: { base: 0.80, amp: 0.12 },
+  bark_rainbow: { base: 0.74, amp: 0.10 }, leaves_rainbow: { base: 0.76, amp: 0.11 },
 };

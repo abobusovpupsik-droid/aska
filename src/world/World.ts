@@ -15,7 +15,7 @@ import { createPaddedVolume } from './PaddedVolume';
 import { createLightingUniforms, type LightingUniforms } from '../engine/lighting';
 import { createWindUniforms, WIND_GLSL, type WindUniforms } from '../engine/wind';
 import { forEachTree } from './trees';
-import { biomeTintGlsl } from './biomes';
+import { biomeTintGlsl, GRASS_SIDE_ALPHA_MASK_GLSL, BIOME_TINT_ALBEDO_APPLY_GLSL } from './biomes';
 
 /**
  * Мягкость нормалей листвы: доля нормали ГРАНИ в смешанной нормали.
@@ -253,7 +253,7 @@ attribute vec2 aLight;
 attribute float aWind;      // 0..1 — высота точки вдоль растения
 attribute vec3 aLeafNormal; // объёмная нормаль листвы (от центра кроны)
 attribute float aFlutter;   // 1 у листвы, 0 у прочего
-attribute float aTintable;  // 1 — цвет берётся из биома
+attribute float aTintable;  // 1 climate, 2 Grass+Rainbow, 3 Rainbow species
 varying vec2 vLight;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
@@ -400,9 +400,18 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     // Маска в альфе тайла: у травы-сбоку альфа=255 только на зелёной бахроме,
     // чтобы тинт не покрасил землю под ней. У листвы альфа=255 везде, где
     // пиксель не отброшен cutout'ом, — то есть ровно на листьях.
-    float tintMask = step(0.5, texture2D(map, vTileUv).a);
+    float tintMask = ${GRASS_SIDE_ALPHA_MASK_GLSL};
     vec3 tint = askaBiomeTint(vWorldPos, uBiomeSeed, uSeaLevel);
-    albedo *= mix(vec3(1.0), tint, tintMask);
+    vec2 regional = askaRegionalWeights(vWorldPos, uBiomeSeed, uSeaLevel);
+    vec3 spectrum = askaRainbowSpectrum(vWorldPos.xz, 0.0);
+    if (vTintable > 1.5 && vTintable < 2.5) {
+      // Grass keeps its climate tint, then smoothly receives the Rainbow spectrum.
+      tint = mix(tint, spectrum, regional.y * 0.94);
+    } else if (vTintable > 2.5) {
+      // Only Rainbow species (not ordinary logs/leaves) get the spectral tint.
+      tint = mix(vec3(1.0), spectrum, regional.y * 0.96);
+    }
+    ${BIOME_TINT_ALBEDO_APPLY_GLSL}
   }
 
   // --- ИЗНАНКА ЛИСТВЫ ---

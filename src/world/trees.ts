@@ -71,15 +71,17 @@ const BARK: Record<SpeciesId, number> = {
   oak: BlockId.Log, maple: BlockId.BarkMaple, ash: BlockId.BarkAsh, birch: BlockId.BarkBirch,
   linden: BlockId.BarkLinden, pine: BlockId.BarkPine, cedar: BlockId.LogCedar,
   spruce: BlockId.LogSpruce, fir: BlockId.LogFir, larch: BlockId.LogLarch,
+  magnolia: BlockId.LogMagnolia, sequoia: BlockId.LogSequoia, rainbow: BlockId.LogRainbow,
   baobab: BlockId.LogBaobab, saxaul: BlockId.LogSaxaul, palm: BlockId.LogPalm,
-  yucca: BlockId.LogSaxaul, sakura: BlockId.Log,
+  yucca: BlockId.LogSaxaul, sakura: BlockId.BarkMaple,
 };
 
 const LEAVES: Record<SpeciesId, number> = {
   oak: BlockId.LeavesOak, maple: BlockId.LeavesMaple, ash: BlockId.LeavesAsh,
   birch: BlockId.LeavesBirch, linden: BlockId.LeavesLinden, pine: BlockId.LeavesPine,
   cedar: BlockId.LeavesCedar, spruce: BlockId.LeavesSpruce, fir: BlockId.LeavesFir,
-  larch: BlockId.LeavesLarch, baobab: BlockId.LeavesBaobab, saxaul: BlockId.Air,
+  larch: BlockId.LeavesLarch, magnolia: BlockId.LeavesMagnolia, sequoia: BlockId.LeavesSequoia,
+  rainbow: BlockId.LeavesRainbow, baobab: BlockId.LeavesBaobab, saxaul: BlockId.Air,
   palm: BlockId.LeavesPalm, yucca: BlockId.LeavesBaobab, sakura: BlockId.LeavesSakura,
 };
 
@@ -116,8 +118,11 @@ export function treeAtColumn(
 
   const sample = biomeAt(wx, wz, seed, seaLevel);
   const biome = sample.primary;
-  const baseDensity = (['temperate','taiga','desert','savanna'] as const)
+  const climateDensity = (['temperate','taiga','desert','savanna'] as const)
     .reduce((sum, id) => sum + sample.weights[id] * biomeInfo(id).treeDensity, 0);
+  const specialWeight = sample.regionalWeights.asian + sample.regionalWeights.rainbow;
+  const regionalDensity = sample.regionalWeights.asian * 0.98 + sample.regionalWeights.rainbow * 0.78;
+  const baseDensity = climateDensity * (1 - specialWeight) + regionalDensity;
   const treeDensity = baseDensity * (1 - sample.mountain * 0.8) + sample.mountain * 0.22;
   if (treeDensity <= 0.01) return null;
 
@@ -126,15 +131,27 @@ export function treeAtColumn(
   if (r > density) return null;
   if (waterLevelAt(wx, wz) >= h) return null;
 
-  // Weighted feature blend keeps forest edges soft; mountain species are a
-  // separate elevation overlay. Savanna species (baobab, saxaul, palm, yucca)
-  // are placed in savanna biome — not desert.
+  // Weighted feature blend keeps both climate and regional boundaries soft.
+  // Special-region weights reduce the ordinary climate pool rather than
+  // changing climate-primary or its weather semantics.
   const weightByKind = new Map<SpeciesId, number>();
+  const climateScale = Math.max(0, 1 - sample.regionalWeights.asian - sample.regionalWeights.rainbow);
+  const addWeight = (id: SpeciesId, weight: number): void => {
+    if (weight > 0) weightByKind.set(id, (weightByKind.get(id) ?? 0) + weight);
+  };
   for (const id of ['temperate','taiga','desert','savanna'] as const) {
-    for (const p of speciesForBiome(id)) weightByKind.set(p.id, (weightByKind.get(p.id) ?? 0) + p.w * sample.weights[id]);
+    for (const p of speciesForBiome(id)) {
+      if (p.id === 'sequoia' && (sample.primary !== 'taiga' || specialWeight > 0.25)) continue;
+      addWeight(p.id, p.w * sample.weights[id] * climateScale);
+    }
   }
-  for (const p of speciesForBiome('mountain')) weightByKind.set(p.id, (weightByKind.get(p.id) ?? 0) + p.w * sample.mountain);
-  const pool = [...weightByKind].filter(([id,w]) => w > 0 && (id !== 'sakura' || ASIAN_ENABLED)).map(([id,w]) => ({id,w}));
+  for (const id of ['asian', 'rainbow'] as const) {
+    for (const p of speciesForBiome(id)) addWeight(p.id, p.w * sample.regionalWeights[id]);
+  }
+  for (const p of speciesForBiome('mountain')) addWeight(p.id, p.w * sample.mountain);
+  const pool = [...weightByKind]
+    .filter(([id, w]) => w > 0 && (id !== 'sakura' || ASIAN_ENABLED))
+    .map(([id, w]) => ({ id, w }));
   if (!pool.length) return null;
   const total = pool.reduce((sum,p) => sum + p.w, 0);
   let pick = hash2D(wx, wz, seed ^ 0x1234567) * total;

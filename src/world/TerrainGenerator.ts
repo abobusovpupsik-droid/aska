@@ -64,10 +64,17 @@ export class TerrainGenerator {
   private cache = new Map<string, number>();
   private biomeSampleCache = new Map<string, BiomeSample>();
   private oreCellCache = new Map<string, { ore: (typeof ORE_DEFINITIONS)[number] | null; points: Set<string> }>();
+  /** One-entry, bounded refill cache. The stored copy is never exposed to callers. */
+  private recentChunk: { cx: number; cy: number; cz: number; blocks: Uint8Array } | null = null;
   private static readonly CACHE_LIMIT = 400_000;
 
   constructor(public readonly seed: number = SEED) {
     this.simplex = new Simplex(seed);
+  }
+
+  /** Benchmark hook: drop only the completed-buffer memo, preserving terrain/noise caches. */
+  invalidateRecentChunkForTests(): void {
+    this.recentChunk = null;
   }
 
   private cached(ns: string, wx: number, wz: number, fn: () => number): number {
@@ -99,54 +106,36 @@ export class TerrainGenerator {
   private baseHeightFloat(wx: number, wz: number): number {
     return this.cached('h', wx, wz, () => {
       const sample = this.biomeSampleAt(wx, wz);
-      const biome = sample.primary;
       const mountain = sample.mountain;
+      const w = sample.weights;
+      const rw = sample.regionalWeights;
+      const baseClimateWeight = Math.max(0, 1 - rw.asian - rw.rainbow);
 
-      // Шумовые компоненты (сохраняем стиль рельефа)
+      // Одинаковые для всех профилей колонковые samples: климатические и
+      // региональные границы смешиваются весами, а не переключаются по argmax.
       const continent = this.simplex.fbm2D(wx * 0.006, wz * 0.006, 2);
       const hills = this.simplex.fbm2D(wx * 0.02, wz * 0.02, 3);
       const detail = this.simplex.noise2D(wx * 0.06, wz * 0.06);
+      const desertBase = SEA_LEVEL + 1.5 + continent * 2.5 + hills * 1.0 + detail * 0.4;
+      const temperateBase = SEA_LEVEL + 3 + continent * 5 + hills * 3 + detail * 1.0;
+      const taigaBase = SEA_LEVEL + 3 + continent * 6 + hills * 4 + detail * 1.5;
+      const savannaBase = SEA_LEVEL + 2 + continent * 3 + hills * 1.5 + detail * 0.6;
+      const asianBase = SEA_LEVEL + 3 + continent * 4.1 + hills * 2.2 + detail * 0.8;
+      const rainbowBase = SEA_LEVEL + 2.8 + continent * 2.7 + hills * 1.4 + detail * 0.55;
+      let base = baseClimateWeight * (
+        w.desert * desertBase + w.temperate * temperateBase + w.taiga * taigaBase + w.savanna * savannaBase
+      ) + rw.asian * asianBase + rw.rainbow * rainbowBase;
 
-      // Базовая высота ЗАВИСИТ ОТ БИОМА:
-      //  - Пустыня: почти плоская, небольшие дюны (амплитуда малая)
-      //  - Смешанный лес: холмы и равнины, умеренная амплитуда
-      //  - Тайга: холмы повыше + равнины, более пересечённый рельеф
-      //  - Саванна: равнины с редкими холмами, сухая, открытая
-      let base: number;
-      switch (biome) {
-        case 'desert':
-          // Почти плоская, небольшие дюны, редкие скальные выходы
-          base = SEA_LEVEL + 1.5 + continent * 2.5 + hills * 1.0 + detail * 0.4;
-          break;
-        case 'temperate':
-          // Холмы и равнины, умеренная амплитуда
-          base = SEA_LEVEL + 3 + continent * 5 + hills * 3 + detail * 1.0;
-          break;
-        case 'taiga':
-          // Холмы повыше + равнины, более пересечённый рельеф
-          base = SEA_LEVEL + 3 + continent * 6 + hills * 4 + detail * 1.5;
-          break;
-        case 'savanna':
-          // Равнины с редкими холмами, сухая, открытая
-          base = SEA_LEVEL + 2 + continent * 3 + hills * 1.5 + detail * 0.6;
-          break;
-        default:
-          base = SEA_LEVEL + 3 + continent * 5 + hills * 3 + detail * 1.0;
-      }
-
-      // Пустынные дюны: abs-value noise делает широкие дюнные гряды
-      if (biome === 'desert') {
+      // Dune/hill accents follow their climate weights, so they fade out smoothly
+      // instead of appearing as a hard edge at `primary` changes.
+      if (w.desert > 0.05 && baseClimateWeight > 0) {
         const duneRidge = 1 - Math.abs(this.simplex.noise2D(wx * 0.017, wz * 0.017));
         const duneRelief = (duneRidge * duneRidge * 7.0 - 1.6);
-        base += duneRelief * 0.6; // умеренная дюновая текстура
+        base += duneRelief * 0.6 * w.desert * baseClimateWeight;
       }
-
-      // Саваннные холмы: редкие, низкие
-      if (biome === 'savanna') {
+      if (w.savanna > 0.05 && baseClimateWeight > 0) {
         const hillNoise = this.simplex.noise2D(wx * 0.012, wz * 0.012);
-        if (hillNoise > 0.6) {
-          base += (hillNoise - 0.6) * 2.0;
-        }
+        if (hillNoise > 0.6) base += (hillNoise - 0.6) * 2.0 * w.savanna * baseClimateWeight;
       }
 
       // Горный overlay: добавляется по mountainPotential (не по высоте)
@@ -276,6 +265,77 @@ export class TerrainGenerator {
     return n > 0.72;
   }
 
+  /**
+   * Hot fillChunk path: share height, water and biome samples across all 32 Y
+   * voxels in a column instead of rebuilding cache keys for every block.
+   */
+  private baseBlockAtInColumn(
+    wx: number,
+    wy: number,
+    wz: number,
+    h: number,
+    waterTop: number,
+    sample: BiomeSample,
+  ): number {
+    if (wy > h) {
+      if (wy <= waterTop) {
+        if (wy === waterTop && sample.snowline > 0.52 && sample.weights.desert < 0.45 && sample.weights.savanna < 0.45) {
+          return sample.mountain > 0.20 && h >= 34 ? BlockId.Ice : BlockId.Snow;
+        }
+        return BlockId.Water;
+      }
+      if (sample.weights.desert > 0.52 && wy === h + 1) {
+        const r = hash2D(wx, wz, this.seed ^ 0xDE1);
+        if (r < 0.10) return BlockId.Cactus;
+        if (r < 0.18) return BlockId.DeadBush;
+        if (r < 0.58) return BlockId.DryGrass;
+      }
+      return BlockId.Air;
+    }
+    if (this.caveAt(wx, wy, wz) && wy < h - 3) return BlockId.Air;
+
+    const depth = h - wy;
+    const atBeach = h <= SEA_LEVEL + 2;
+    const needRiver = depth <= 1 || (depth === 0 && sample.weights.savanna > 0.52);
+    const river = needRiver ? this.riverFactor(wx, wz) : 0;
+    const inRiver = depth <= 1 && river > 0;
+
+    if (depth === 0) {
+      const highMountainRock = sample.mountain > 0.20 && h >= 34;
+      if (sample.snowline > 0.52 && sample.weights.desert < 0.45 && sample.weights.savanna < 0.45) {
+        return highMountainRock ? BlockId.Snow : BlockId.SnowGrass;
+      }
+      if (highMountainRock) return BlockId.Stone;
+      if (sample.weights.desert > 0.52) return BlockId.Sand;
+      if (sample.weights.savanna > 0.52) {
+        return waterTop >= h && river > 0.1 ? BlockId.Sand : BlockId.Dirt;
+      }
+      if (inRiver || atBeach) return BlockId.Gravel;
+      return BlockId.Grass;
+    }
+
+    if (depth === -1) {
+      if (sample.weights.desert > 0.52) {
+        const r = hash2D(wx, wz, this.seed ^ 0xDE1);
+        if (r < 0.10) return BlockId.Cactus;
+        if (r < 0.18) return BlockId.DeadBush;
+        if (r < 0.58) return BlockId.DryGrass;
+      }
+      return BlockId.Air;
+    }
+
+    if (depth <= 2) {
+      if (sample.weights.desert > 0.52) return BlockId.Sand;
+      if (inRiver || atBeach) return BlockId.Gravel;
+      return BlockId.Dirt;
+    }
+
+    const ore = this.oreAt(wx, wy, wz, h);
+    if (ore !== BlockId.Air) return ore;
+    if (depth <= 7 && sample.weights.desert > 0.52) return BlockId.Sandstone;
+    return BlockId.Stone;
+  }
+
   /** Базовый рельеф на координате (без деревьев) */
   baseBlockAt(wx: number, wy: number, wz: number): number {
     const g = this.groundHeightFloat(wx, wz);
@@ -362,8 +422,7 @@ export class TerrainGenerator {
   }
 
   /** Детерминированные рудные жилы. */
-  private oreAt(wx: number, wy: number, wz: number): number {
-    const surface = Math.floor(this.groundHeightFloat(wx, wz));
+  private oreAt(wx: number, wy: number, wz: number, surface = Math.floor(this.groundHeightFloat(wx, wz))): number {
     if (wy >= surface - 2) return BlockId.Air;
 
     const gx = Math.floor(wx / 8);
@@ -463,11 +522,25 @@ export class TerrainGenerator {
         && surface !== BlockId.Stone && surface !== BlockId.SnowGrass) return BlockId.Air;
 
     const sample = this.biomeSampleAt(wx, wz);
-    const biome = sample.primary;
     const chance = hash2D(cellX, cellZ, this.seed ^ 0x7b31);
     const kind = hash2D(wx, wz, this.seed ^ 0x3a9d);
 
-    // Рush near water
+    // TeaBush is a sparse, cell-based Asian resource plant. It shares the
+    // ordinary crossed-plant/block-edit path and never occupies sand/stone.
+    const asianWeight = sample.regionalWeights.asian;
+    if (surface === BlockId.Grass && sample.mountain < 0.42 && asianWeight > 0.18
+        && this.waterLevelAt(wx, wz) < ground && chance < 0.48 * asianWeight) return BlockId.TeaBush;
+
+    // Select an existing climate plant profile by normalized weights. In pure
+    // biomes this is the old table; at boundaries neighboring cells blend types.
+    let profileRoll = hash2D(cellX, cellZ, this.seed ^ 0xB10);
+    let biome: BiomeId = 'temperate';
+    for (const id of ['desert', 'taiga', 'savanna', 'temperate'] as const) {
+      profileRoll -= sample.weights[id];
+      if (profileRoll <= 0) { biome = id; break; }
+    }
+
+    // Reed near water
     let nextToWater = false;
     if (surface === BlockId.Sand || surface === BlockId.Dirt || surface === BlockId.Grass) {
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -598,15 +671,48 @@ export class TerrainGenerator {
     const originX = cx * SIZE;
     const originY = cy * CHUNK_SIZE;
     const originZ = cz * SIZE;
-    // 1) Рельеф — линейный проход, без деревьев
+    const requiredSize = SIZE * SIZE * CHUNK_SIZE;
+    const recent = this.recentChunk;
+    if (recent && recent.cx === cx && recent.cy === cy && recent.cz === cz && out.length >= requiredSize) {
+      out.set(recent.blocks);
+      return out;
+    }
+    // 1) Terrain — cache column data once, but keep the output loop contiguous
+    // in x/z/y order (same voxel layout and byte values as baseBlockAt).
+    const columnCount = SIZE * SIZE;
+    const columnHeights = new Int16Array(columnCount);
+    const columnWaterTops = new Int16Array(columnCount);
+    columnWaterTops.fill(-1);
+    const columnSamples: BiomeSample[] = new Array(columnCount);
+    for (let z = 0; z < SIZE; z++) {
+      const wz = originZ + z;
+      for (let x = 0; x < SIZE; x++) {
+        const wx = originX + x;
+        const col = x + SIZE * z;
+        const h = Math.floor(this.groundHeightFloat(wx, wz));
+        const sample = this.biomeSampleAt(wx, wz);
+        columnHeights[col] = h;
+        columnSamples[col] = sample;
+        // Above-surface blocks need waterTop; a surface-only savanna column
+        // also needs it for the shore/sand decision.
+        if (h < originY + CHUNK_SIZE - 1
+            || (h === originY + CHUNK_SIZE - 1 && sample.weights.savanna > 0.52)) {
+          columnWaterTops[col] = this.waterLevelAt(wx, wz);
+        }
+      }
+    }
     for (let y = 0; y < CHUNK_SIZE; y++) {
+      const wy = originY + y;
+      const rowOffset = SIZE * SIZE * y;
       for (let z = 0; z < SIZE; z++) {
+        const wz = originZ + z;
+        const columnOffset = SIZE * z;
         for (let x = 0; x < SIZE; x++) {
           const wx = originX + x;
-          const wy = originY + y;
-          const wz = originZ + z;
-          out[x + SIZE * z + SIZE * SIZE * y] =
-            wy < WORLD_HEIGHT ? this.baseBlockAt(wx, wy, wz) : BlockId.Air;
+          const col = columnOffset + x;
+          out[rowOffset + col] = wy < WORLD_HEIGHT
+            ? this.baseBlockAtInColumn(wx, wy, wz, columnHeights[col], columnWaterTops[col], columnSamples[col])
+            : BlockId.Air;
         }
       }
     }
@@ -628,6 +734,11 @@ export class TerrainGenerator {
     );
     // 3) Resource plants
     this.stampResourcePlants(cx, cy, cz, out);
+    if (out.length >= requiredSize) {
+      // Keep only the most recent generated chunk (32 KiB), and do not retain
+      // the caller's mutable output buffer. Refill retries remain deterministic.
+      this.recentChunk = { cx, cy, cz, blocks: out.slice(0, requiredSize) };
+    }
     return out;
   }
 }

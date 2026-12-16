@@ -51,6 +51,7 @@ docs/qa/*
 !docs/qa/phase-5-2/
 !docs/qa/phase-5-3/
 !docs/qa/phase-5-4/
+!docs/qa/phase-5-4-5/
 
 # Root-level captures / one-off recording output (not game assets)
 /*.png

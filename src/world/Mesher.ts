@@ -147,6 +147,14 @@ const FACES: FaceDef[] = [
 // Свет неба и так даёт «мягкую тень», AO должен только подчёркивать стык.
 const AO_TABLE = [0.58, 0.76, 0.9, 1.0] as const;
 
+/** 1 = regular climate tint, 2 = Grass (climate + Rainbow spectrum), 3 = Rainbow species spectrum. */
+function tintMode(id: number): number {
+  if (!isTintable(id)) return 0;
+  if (id === BlockId.Grass) return 2;
+  if (id === BlockId.LogRainbow || id === BlockId.LeavesRainbow) return 3;
+  return 1;
+}
+
 export interface ChunkArraysExtras {
   /** 0..1 — высота точки вдоль растения (вес ветра) */
   wind: Float32Array;
@@ -346,7 +354,7 @@ export function buildSliceArrays(
             wind.push(0);
             leafNormal.push(0, 1, 0);
             flutter.push(0);
-            tintable.push(isTintable(id) ? 1 : 0);
+            tintable.push(tintMode(id));
           }
 
           // Разворот квада, чтобы AO-градиент шёл вдоль «светлой» диагонали
@@ -451,7 +459,7 @@ export function buildLeavesArrays(
               wind.push(0);
               leafNormal.push(0, 1, 0);
               flutter.push(0);
-              tintable.push(isTintable(id) ? 1 : 0);
+              tintable.push(tintMode(id));
             }
             indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
           }
@@ -544,7 +552,7 @@ export function buildLeavesArrays(
             wind.push(windH * wWeight);
             leafNormal.push(wn[0], wn[1], wn[2]);
             flutter.push(1);
-            tintable.push(isTintable(id) ? 1 : 0);
+            tintable.push(tintMode(id));
           }
           indices.push(ndx, ndx + 1, ndx + 2, ndx + 2, ndx + 1, ndx + 3);
         }
@@ -626,6 +634,9 @@ export function addLeafPlates(
       case BlockId.LeavesBirch: return 'birch';
       case BlockId.LeavesLinden: return 'linden';
       case BlockId.LeavesPine: return 'pine';
+      case BlockId.LeavesMagnolia: return 'magnolia';
+      case BlockId.LeavesSequoia: return 'sequoia';
+      case BlockId.LeavesRainbow: return 'rainbow';
       case BlockId.LeavesSakura: return 'sakura';
       default: return 'oak';
     }
@@ -727,7 +738,7 @@ export function addLeafPlates(
             wnd.push(windH * windWeight(id));
             lfN.push(wn[0], wn[1], wn[2]);
             flt.push(1);
-            tnt.push(isTintable(id) ? 1 : 0);
+            tnt.push(tintMode(id));
           }
           // Квад двусторонний: обе стороны видны (gl_FrontFacing в шейдере)
           idx.push(base, base + 1, base + 2, base, base + 2, base + 3);

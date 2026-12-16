@@ -65,7 +65,10 @@ export type TileName =
   | 'leaves_larch_snow' | 'leaves_larch_snow_top'
   | 'bark_baobab' | 'leaves_baobab' | 'bark_saxaul' | 'bark_palm' | 'palm_fronds'
   | 'yucca' | 'snow' | 'snow_grass_side' | 'ice' | 'sandstone'
-  | 'cactus_top' | 'cactus_side' | 'dry_grass' | 'dead_bush' | 'lichen';
+  | 'cactus_top' | 'cactus_side' | 'dry_grass' | 'dead_bush' | 'lichen'
+  // Phase 5.4.5 append-only art: 7 block tiles + TeaLeaf item icon.
+  | 'bark_magnolia' | 'leaves_magnolia' | 'tea_bush' | 'tea_leaf'
+  | 'bark_sequoia' | 'leaves_sequoia' | 'bark_rainbow' | 'leaves_rainbow';
 
 export const TILE_ORDER: TileName[] = [
   'grass_top',
@@ -107,6 +110,9 @@ export const TILE_ORDER: TileName[] = [
   'bark_baobab', 'leaves_baobab', 'bark_saxaul', 'bark_palm', 'palm_fronds',
   'yucca', 'snow', 'snow_grass_side', 'ice', 'sandstone',
   'cactus_top', 'cactus_side', 'dry_grass', 'dead_bush', 'lichen',
+  // Phase 5.4.5: append-only; prior 90 UV entries remain unchanged.
+  'bark_magnolia', 'leaves_magnolia', 'tea_bush', 'tea_leaf',
+  'bark_sequoia', 'leaves_sequoia', 'bark_rainbow', 'leaves_rainbow',
 ];
 
 export interface TileRect {

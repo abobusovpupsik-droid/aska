@@ -156,6 +156,9 @@ const BLOCK_ITEM_IDS: number[] = [
   BlockId.DryGrass, BlockId.DeadBush, BlockId.Lichen,
   // Phase 5.4 blocks (block+item: ResinTorch, HayBlock, PalmRoof)
   BlockId.ResinTorch, BlockId.HayBlock, BlockId.PalmRoof,
+  // Phase 5.4.5 append-only block items (87–93).
+  BlockId.LogMagnolia, BlockId.LeavesMagnolia, BlockId.TeaBush,
+  BlockId.LogSequoia, BlockId.LeavesSequoia, BlockId.LogRainbow, BlockId.LeavesRainbow,
 ];
 
 function blockTags(id: number): ItemTag[] {
@@ -228,6 +231,7 @@ export const MaterialItemId = {
   YuccaFiber: 330,   // юкка-волокно — тег fiber
   CactusFlesh: 331,  // кактусовая мякоть — еда (лечит 1)
   Hay: 332,          // сено — тег fiber; дроп с сухой травы
+  TeaLeaf: 333,      // чайный лист — собираемый материал, не еда; без рецепта
 } as const;
 
 export const EquipmentItemId = {
@@ -288,6 +292,7 @@ const MATERIAL_DEFS: ItemDef[] = [
   { id: MaterialItemId.YuccaFiber, ruName: 'Юкка-волокно', maxStack: 64, tile: 'yucca', tags: ['fiber'] },
   { id: MaterialItemId.CactusFlesh, ruName: 'Кактусовая мякоть', maxStack: 64, tile: 'cactus_top', tags: ['food'], food: { heal: 1 } },
   { id: MaterialItemId.Hay, ruName: 'Сено', maxStack: 64, tile: 'dry_grass', tags: ['fiber'] },
+  { id: MaterialItemId.TeaLeaf, ruName: 'Чайный лист', maxStack: 64, tile: 'tea_leaf' },
 ];
 for (const d of MATERIAL_DEFS) ITEM_DEFS[d.id] = d;
 
@@ -391,6 +396,7 @@ const AXE_BLOCKS = new Set<number>([
   BlockId.Log, BlockId.Planks,
   BlockId.BarkMaple, BlockId.BarkAsh, BlockId.BarkBirch, BlockId.BarkLinden, BlockId.BarkPine,
   BlockId.LogSpruce, BlockId.LogCedar, BlockId.LogFir, BlockId.LogLarch, BlockId.LogBaobab, BlockId.LogSaxaul, BlockId.LogPalm,
+  BlockId.LogMagnolia, BlockId.LogSequoia, BlockId.LogRainbow,
 ]);
 const SHOVEL_BLOCKS = new Set<number>([
   BlockId.Dirt, BlockId.Grass, BlockId.Sand, BlockId.Gravel, BlockId.Clay, BlockId.Snow, BlockId.SnowGrass,
@@ -428,6 +434,7 @@ const HARDNESS: Record<number, number> = {
   [BlockId.BarkPine]: 2.0,
   [BlockId.LogSpruce]: 2.0, [BlockId.LogCedar]: 2.0, [BlockId.LogFir]: 2.0, [BlockId.LogLarch]: 2.0,
   [BlockId.LogBaobab]: 2.0, [BlockId.LogSaxaul]: 1.4, [BlockId.LogPalm]: 1.8,
+  [BlockId.LogMagnolia]: 2.0, [BlockId.LogSequoia]: 2.4, [BlockId.LogRainbow]: 2.0,
   [BlockId.Snow]: 0.2, [BlockId.SnowGrass]: 0.6, [BlockId.Ice]: 0.5, [BlockId.Sandstone]: 2.0,
   [BlockId.Cactus]: 0.4, [BlockId.DryGrass]: 0.1, [BlockId.DeadBush]: 0.1, [BlockId.Lichen]: 0.1,
   [BlockId.Stone]: 1.5,
@@ -454,6 +461,10 @@ const HARDNESS: Record<number, number> = {
   [BlockId.LeavesBirch]: 0.2,
   [BlockId.LeavesLinden]: 0.2,
   [BlockId.LeavesPine]: 0.2,
+  [BlockId.LeavesMagnolia]: 0.2,
+  [BlockId.LeavesSequoia]: 0.25,
+  [BlockId.LeavesRainbow]: 0.2,
+  [BlockId.TeaBush]: 0.1,
   [BlockId.BerryLingonberry]: 0.1,
   [BlockId.BerryStrawberry]: 0.1,
   [BlockId.BerrySeaBuckthorn]: 0.1,

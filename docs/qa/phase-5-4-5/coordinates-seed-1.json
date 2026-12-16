@@ -1,0 +1,238 @@
+{
+  "seed": 1,
+  "search": "grid -12000..12000 step 64; transition max near 0.5; weather grid -4000..4000 step 64",
+  "candidates": {
+    "asian": {
+      "x": -12000,
+      "z": -9760,
+      "score": 1,
+      "primary": "temperate",
+      "region": "asian",
+      "climateWeights": {
+        "temperate": 1,
+        "taiga": 0,
+        "desert": 0,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 1,
+        "rainbow": 0
+      },
+      "temp": 0.4941519150284755,
+      "moisture": 0.4875088385796993,
+      "mountain": 0.0046579347577918985,
+      "ground": 16,
+      "waterLevel": -1,
+      "riverFactor": 0
+    },
+    "rainbow": {
+      "x": -12000,
+      "z": 416,
+      "score": 1,
+      "primary": "taiga",
+      "region": "rainbow",
+      "climateWeights": {
+        "temperate": 0,
+        "taiga": 1,
+        "desert": 0,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 0,
+        "rainbow": 1
+      },
+      "temp": 0.15576055328544047,
+      "moisture": 0.583475470321231,
+      "mountain": 0.055092704034103435,
+      "ground": 19,
+      "waterLevel": -1,
+      "riverFactor": 0
+    },
+    "asianTransition": {
+      "x": 5536,
+      "z": 10336,
+      "score": 0.4999661198631295,
+      "primary": "temperate",
+      "region": null,
+      "climateWeights": {
+        "temperate": 0.9110069858183526,
+        "taiga": 0.08899301418164735,
+        "desert": 0,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 0.4999661198631295,
+        "rainbow": 0
+      },
+      "temp": 0.4481942626201277,
+      "moisture": 0.5656844654861277,
+      "mountain": 0,
+      "ground": 14,
+      "waterLevel": -1,
+      "riverFactor": 0
+    },
+    "rainbowTransition": {
+      "x": -11040,
+      "z": 5024,
+      "score": 0.4999997461453911,
+      "primary": "temperate",
+      "region": "rainbow",
+      "climateWeights": {
+        "temperate": 1,
+        "taiga": 0,
+        "desert": 0,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 0,
+        "rainbow": 0.5000002538546089
+      },
+      "temp": 0.5504427560109946,
+      "moisture": 0.15533713442466995,
+      "mountain": 0.2201512850291188,
+      "ground": 19,
+      "waterLevel": 19,
+      "riverFactor": 0.6465248151059076
+    },
+    "mountain": {
+      "x": -12000,
+      "z": -11680,
+      "score": 1,
+      "primary": "taiga",
+      "region": null,
+      "climateWeights": {
+        "temperate": 0,
+        "taiga": 1,
+        "desert": 0,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 0,
+        "rainbow": 0.00680375379914653
+      },
+      "temp": 0.1466750204900666,
+      "moisture": 0.3701731439039946,
+      "mountain": 1,
+      "ground": 23,
+      "waterLevel": 25,
+      "riverFactor": 0
+    },
+    "temperate": {
+      "x": -12000,
+      "z": -10144,
+      "score": 1,
+      "primary": "temperate",
+      "region": null,
+      "climateWeights": {
+        "temperate": 1,
+        "taiga": 0,
+        "desert": 0,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 0,
+        "rainbow": 0
+      },
+      "temp": 0.0886221712485985,
+      "moisture": 0.4657667664329521,
+      "mountain": 0,
+      "ground": 16,
+      "waterLevel": -1,
+      "riverFactor": 0
+    },
+    "taiga": {
+      "x": -12000,
+      "z": -10784,
+      "score": 1,
+      "primary": "taiga",
+      "region": null,
+      "climateWeights": {
+        "temperate": 0,
+        "taiga": 1,
+        "desert": 0,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 0,
+        "rainbow": 0
+      },
+      "temp": 0.4541923228065777,
+      "moisture": 0.12985205393636945,
+      "mountain": 0,
+      "ground": 19,
+      "waterLevel": -1,
+      "riverFactor": 0
+    },
+    "desert": {
+      "x": -12000,
+      "z": -7712,
+      "score": 1,
+      "primary": "desert",
+      "region": null,
+      "climateWeights": {
+        "temperate": 0,
+        "taiga": 0,
+        "desert": 1,
+        "savanna": 0
+      },
+      "regionalWeights": {
+        "asian": 0,
+        "rainbow": 0
+      },
+      "temp": 0.9155872006687723,
+      "moisture": 0.06915123645300003,
+      "mountain": 0.05007990784740258,
+      "ground": 15,
+      "waterLevel": -1,
+      "riverFactor": 0
+    },
+    "savanna": {
+      "x": -8672,
+      "z": -7584,
+      "score": 0.8263629140943105,
+      "primary": "savanna",
+      "region": null,
+      "climateWeights": {
+        "temperate": 0.17363708590568944,
+        "taiga": 0,
+        "desert": 0,
+        "savanna": 0.8263629140943105
+      },
+      "regionalWeights": {
+        "asian": 0,
+        "rainbow": 0
+      },
+      "temp": 0.6310225301690124,
+      "moisture": 0.18010596385019195,
+      "mountain": 0,
+      "ground": 16,
+      "waterLevel": -1,
+      "riverFactor": 0.011007010802981491
+    }
+  },
+  "river": {
+    "x": 1448,
+    "z": -1600,
+    "ground": 21,
+    "water": 22,
+    "riverFactor": 0.8806885601230567
+  },
+  "rain": {
+    "x": -3680,
+    "z": -4000,
+    "time": 2934,
+    "primary": "temperate",
+    "precip": 0.28808504988401257,
+    "mountain": 0.042870710244526634
+  },
+  "snow": {
+    "x": -4000,
+    "z": -4000,
+    "time": 54,
+    "primary": "taiga",
+    "temp": 0,
+    "precip": 0.7489491260444108,
+    "mountain": 1,
+    "snowline": 0.9962259580802563
+  }
+}

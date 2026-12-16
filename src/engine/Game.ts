@@ -14,11 +14,13 @@ import { InputRouter } from './InputRouter';
 import { runMesherTests } from '../world/mesherValidation';
 import { runTerrainTests } from '../world/terrainValidation';
 import { runPhase54Tests } from '../game/phase54Tests';
+import { runPhase545Tests } from '../game/phase545Tests';
 import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
 import { BlockId, isCrossedPlant } from '../world/BlockRegistry';
 import { blockIdOf, normalizeBlockState } from '../world/BlockState';
 import { hash2D } from '../world/noise';
 import { berryHarvestOf } from '../game/berryHarvest';
+import { teaLeafDropCount } from '../game/teaHarvest';
 import { ChunkManager } from './ChunkManager';
 import { FloraLayer } from '../world/FloraLayer';
 import { InventoryScreen } from '../game/InventoryScreen';
@@ -59,6 +61,7 @@ import { ColorGradingEffect } from './ColorGradingEffect';
 import { climateAt, biomeAt } from '../world/biomes';
 import { SEA_LEVEL } from '../world/TerrainGenerator';
 import { weatherAt, WeatherParticles, type WeatherState } from './Weather';
+import { SakuraPetals } from './SakuraPetals';
 
 /**
  * Игровой цикл (Шаг 3):
@@ -181,6 +184,7 @@ export class Game {
   private readonly furnaces = new FurnaceSystem();
   private crack: CrackOverlay;
   private weatherParticles: WeatherParticles | null = null;
+  private sakuraPetals: SakuraPetals | null = null;
   private weatherState: WeatherState | null = null;
   private baseFogBeta = 0;
   private precipitationOverride: number | null = null;
@@ -331,6 +335,7 @@ export class Game {
     runMesherTests();
     runTerrainTests();
     runPhase54Tests();
+    runPhase545Tests();
 
     // --- НАСТРОЙКИ ГРАФИКИ (Б-5) ---
     // Единый источник истины: localStorage → автоопределение по устройству.
@@ -391,6 +396,7 @@ export class Game {
     this.wind.setWeather((params.get('weather') as 'calm' | 'breeze' | 'storm') ?? 'breeze');
     this.baseFogBeta = this.lighting.uFogBeta.value;
     this.weatherParticles = new WeatherParticles(this.scene, worldSeed);
+    this.sakuraPetals = new SakuraPetals(this.scene, worldSeed);
     this.world = new World({
       atlasTexture: this.atlas.texture,
       atlasNormal: this.atlas.normalMap,
@@ -422,7 +428,7 @@ export class Game {
     // Дальность: URL (?radius=) важнее настроек — это отладочный путь.
     const renderRadius =
       Number.isFinite(radiusParam) && radiusParam > 0 ? radiusParam : this.settings.renderDistance;
-    this.chunkManager = new ChunkManager(this.world, SEED, renderRadius);
+    this.chunkManager = new ChunkManager(this.world, worldSeed, renderRadius);
     // Правки блоков пересобираются в фоне; подлесок пересаживаем тем же путём,
     // что и при загрузке колонны (иначе трава остаётся висеть в воздухе).
     this.chunkManager.attachFloraRebuild(this.world);
@@ -433,7 +439,7 @@ export class Game {
     // ?flora=0 — выключатель: нужен и для отладки, и для дешёвых прогонов
     // (без флоры кадр считается в разы быстрее на SwiftShader).
     if (params.get('flora') !== '0') {
-      this.flora = new FloraLayer(this.lighting, this.terrain, SEED);
+      this.flora = new FloraLayer(this.lighting, this.terrain, worldSeed);
       this.chunkManager.flora = this.flora;
       this.scene.add(this.flora.group);
     }
@@ -616,7 +622,7 @@ export class Game {
 
     // --- Динамика воды (SWE) + живое зеркало ---
     this.water = new WaterDynamics(this.waterColumnSampler, this.camera.position.x, this.camera.position.z, 96);
-    this.waterSurface = new WaterSurface(this.water, this.lighting);
+    this.waterSurface = new WaterSurface(this.water, this.lighting, worldSeed);
     // ЕДИНАЯ ВОДА: воксельные грани чанков рисуются тем же шейдером, что и
     // живое зеркало. Раньше это был отдельный MeshStandardMaterial — из-за
     // него в пруду появлялись заплаты «старой» воды.
@@ -1296,6 +1302,8 @@ export class Game {
   /** Загрузить состояние из сохранения: сид, правки, время, игрок */
   restoreSave(data: SaveData): void {
     this.worldSeed = data.seed;
+    this.waterSurface.uniforms.uBiomeSeed.value = data.seed;
+    this.sakuraPetals?.setSeed(data.seed);
     this.worldName = data.name;
     this.playedSec = data.playedSec ?? 0;
     this.brokenCount = data.broken ?? 0;
@@ -2332,6 +2340,11 @@ export class Game {
         const pos = hit.x + 0.5;
         const pz = hit.z + 0.5;
         const py = hit.y + 1.0;
+        // Phase 5.4.5: TeaBush keeps its ordinary block-item drop above and
+        // additionally yields a seed/coordinate-deterministic 1–2 TeaLeaf.
+        if (id === BlockId.TeaBush) {
+          this.drops.spawn(MaterialItemId.TeaLeaf, pos, py, pz, teaLeafDropCount(hit.x, hit.y, hit.z, seed));
+        }
         // Хвойные (сосна/BarkPine, кедр/LogCedar, ель/LogSpruce, пихта/LogFir, лиственница/LogLarch):
         // смола (30%) + хвоя (80%, 1–2). Шишка (40%, 1–2) — только кедр и сосна, НЕ ель.
         if (id === BlockId.LogSpruce || id === BlockId.LogFir || id === BlockId.LogLarch ||
@@ -2587,6 +2600,15 @@ export class Game {
       this.lighting.uFogBeta.value = this.baseFogBeta * (1 + weather.fog * 2.0);
       this.skyDome.setWeatherCloudCoverage(0.18 + weather.cloud * 0.64, dt);
       this.weatherParticles?.update(dt, this.camera.position, weather, params0.get('precip') !== '0');
+      // Sakura petals are an independent fixed pool (≤192), gated by Asian
+      // regional weight and VFX quality; precipitation retains its own 1400.
+      this.sakuraPetals?.update(
+        dt,
+        this.camera.position,
+        weather,
+        localBiome.regionalWeights.asian,
+        params0.get('vfx') !== '0' && this.settings.tier !== 'low',
+      );
       // Круги от всплеска: фронт расходится, пена гаснет
       {
         const u = this.waterSurface.material.uniforms;
@@ -3210,6 +3232,7 @@ export class Game {
     this.drops.dispose();
     this.crack.dispose();
     this.impacts.dispose();
+    this.sakuraPetals?.dispose();
     this.waterSurface.dispose();
     this.composer?.dispose();
     this.pmremSky?.dispose();

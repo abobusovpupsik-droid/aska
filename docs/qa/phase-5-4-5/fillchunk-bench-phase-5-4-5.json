@@ -1,0 +1,242 @@
+{
+  "phase": "5.4.5",
+  "seed": 1337,
+  "radius": 6,
+  "chunks": 25,
+  "coordinateRange": "-6..6 chunk coords",
+  "protocol": "25 fixed coordinates; cold fill after clearing biome hash cache; second fill explicitly invalidates only the completed-chunk buffer while preserving generator column/noise caches; third fill measures the one-entry completed-chunk cache hit",
+  "baseline": {
+    "cold": {
+      "median": 92.138305,
+      "p95": 117.300763
+    },
+    "warmWithoutChunkCache": {
+      "median": 36.212213,
+      "p95": 49.438062
+    }
+  },
+  "ceilings": {
+    "cold": {
+      "median": 119.78,
+      "p95": 152.491
+    },
+    "warmWithoutChunkCache": {
+      "median": 47.076,
+      "p95": 64.269
+    }
+  },
+  "current": {
+    "cold": {
+      "median": 59.510200000000054,
+      "p95": 121.55898500000012
+    },
+    "warmWithoutChunkCache": {
+      "median": 39.040243999999916,
+      "p95": 44.27304000000004
+    },
+    "warmWithChunkCache": {
+      "median": 0.014139000000000124,
+      "p95": 0.06618100000002869
+    }
+  },
+  "growthPercentVsBaseline": {
+    "cold": {
+      "median": -35.412095978974165,
+      "p95": 3.630174170307926
+    },
+    "warmWithoutChunkCache": {
+      "median": 7.809605560422165,
+      "p95": -10.447460501182196
+    }
+  },
+  "gates": {
+    "cold": {
+      "median": true,
+      "p95": true
+    },
+    "warmWithoutChunkCache": {
+      "median": true,
+      "p95": true
+    }
+  },
+  "acceptanceMetric": "cold and warmWithoutChunkCache; warmWithChunkCache is reported separately and does not substitute for real warm generation",
+  "overall": "PASS",
+  "outputPath": "docs/qa/phase-5-4-5/fillchunk-bench-phase-5-4-5.json",
+  "samples": [
+    {
+      "cx": -6,
+      "cz": -6,
+      "coldMs": 150.701281,
+      "warmWithoutChunkCacheMs": 38.22519599999998,
+      "warmWithChunkCacheMs": 0.0811390000000074
+    },
+    {
+      "cx": -6,
+      "cz": -3,
+      "coldMs": 66.96143199999995,
+      "warmWithoutChunkCacheMs": 55.26061299999998,
+      "warmWithChunkCacheMs": 0.011013000000048123
+    },
+    {
+      "cx": -6,
+      "cz": 0,
+      "coldMs": 59.510200000000054,
+      "warmWithoutChunkCacheMs": 39.67618500000003,
+      "warmWithChunkCacheMs": 0.06618100000002869
+    },
+    {
+      "cx": -6,
+      "cz": 3,
+      "coldMs": 55.668660000000045,
+      "warmWithoutChunkCacheMs": 36.45644400000003,
+      "warmWithChunkCacheMs": 0.014139000000000124
+    },
+    {
+      "cx": -6,
+      "cz": 6,
+      "coldMs": 69.416294,
+      "warmWithoutChunkCacheMs": 40.40532699999994,
+      "warmWithChunkCacheMs": 0.02721899999994548
+    },
+    {
+      "cx": -3,
+      "cz": -6,
+      "coldMs": 55.23797300000001,
+      "warmWithoutChunkCacheMs": 38.56019900000001,
+      "warmWithChunkCacheMs": 0.011431000000015956
+    },
+    {
+      "cx": -3,
+      "cz": -3,
+      "coldMs": 55.203918000000044,
+      "warmWithoutChunkCacheMs": 39.040243999999916,
+      "warmWithChunkCacheMs": 0.012282000000141124
+    },
+    {
+      "cx": -3,
+      "cz": 0,
+      "coldMs": 58.03095700000017,
+      "warmWithoutChunkCacheMs": 40.95108100000016,
+      "warmWithChunkCacheMs": 0.01301999999986947
+    },
+    {
+      "cx": -3,
+      "cz": 3,
+      "coldMs": 63.982745999999906,
+      "warmWithoutChunkCacheMs": 39.733799999999974,
+      "warmWithChunkCacheMs": 0.039909999999963475
+    },
+    {
+      "cx": -3,
+      "cz": 6,
+      "coldMs": 79.61169899999982,
+      "warmWithoutChunkCacheMs": 27.813853999999992,
+      "warmWithChunkCacheMs": 0.07706099999995786
+    },
+    {
+      "cx": 0,
+      "cz": -6,
+      "coldMs": 58.72964100000013,
+      "warmWithoutChunkCacheMs": 40.421190000000024,
+      "warmWithChunkCacheMs": 0.025904999999966094
+    },
+    {
+      "cx": 0,
+      "cz": -3,
+      "coldMs": 58.440072999999984,
+      "warmWithoutChunkCacheMs": 40.641075999999885,
+      "warmWithChunkCacheMs": 0.04147299999999632
+    },
+    {
+      "cx": 0,
+      "cz": 0,
+      "coldMs": 55.72989899999993,
+      "warmWithoutChunkCacheMs": 39.003778999999895,
+      "warmWithChunkCacheMs": 0.027472999999872627
+    },
+    {
+      "cx": 0,
+      "cz": 3,
+      "coldMs": 54.992929000000004,
+      "warmWithoutChunkCacheMs": 38.98298399999999,
+      "warmWithChunkCacheMs": 0.03110300000003008
+    },
+    {
+      "cx": 0,
+      "cz": 6,
+      "coldMs": 117.31987200000003,
+      "warmWithoutChunkCacheMs": 28.2785829999998,
+      "warmWithChunkCacheMs": 0.012157999999999447
+    },
+    {
+      "cx": 3,
+      "cz": -6,
+      "coldMs": 58.6503009999999,
+      "warmWithoutChunkCacheMs": 44.27304000000004,
+      "warmWithChunkCacheMs": 0.015282000000070184
+    },
+    {
+      "cx": 3,
+      "cz": -3,
+      "coldMs": 58.35553200000027,
+      "warmWithoutChunkCacheMs": 46.43281100000013,
+      "warmWithChunkCacheMs": 0.014600999999856867
+    },
+    {
+      "cx": 3,
+      "cz": 0,
+      "coldMs": 56.41927399999986,
+      "warmWithoutChunkCacheMs": 40.0187920000003,
+      "warmWithChunkCacheMs": 0.013475999999627675
+    },
+    {
+      "cx": 3,
+      "cz": 3,
+      "coldMs": 56.621740000000045,
+      "warmWithoutChunkCacheMs": 41.99526100000003,
+      "warmWithChunkCacheMs": 0.01437900000018999
+    },
+    {
+      "cx": 3,
+      "cz": 6,
+      "coldMs": 123.41495299999997,
+      "warmWithoutChunkCacheMs": 24.963226999999733,
+      "warmWithChunkCacheMs": 0.01387399999975969
+    },
+    {
+      "cx": 6,
+      "cz": -6,
+      "coldMs": 96.17368100000022,
+      "warmWithoutChunkCacheMs": 20.32622500000025,
+      "warmWithChunkCacheMs": 0.013648000000102911
+    },
+    {
+      "cx": 6,
+      "cz": -3,
+      "coldMs": 64.26307599999973,
+      "warmWithoutChunkCacheMs": 31.581905000000006,
+      "warmWithChunkCacheMs": 0.013633999999910884
+    },
+    {
+      "cx": 6,
+      "cz": 0,
+      "coldMs": 67.40709500000003,
+      "warmWithoutChunkCacheMs": 39.29575199999999,
+      "warmWithChunkCacheMs": 0.013801999999941472
+    },
+    {
+      "cx": 6,
+      "cz": 3,
+      "coldMs": 71.28007699999989,
+      "warmWithoutChunkCacheMs": 34.40271100000018,
+      "warmWithChunkCacheMs": 0.01311100000020815
+    },
+    {
+      "cx": 6,
+      "cz": 6,
+      "coldMs": 121.55898500000012,
+      "warmWithoutChunkCacheMs": 21.590977999999723,
+      "warmWithChunkCacheMs": 0.013775999999779742
+    }
+  ]
+}

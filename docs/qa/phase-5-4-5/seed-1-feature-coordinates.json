@@ -1,0 +1,232 @@
+{
+  "seed": 1,
+  "search": "tree grid step 2; resource-plant 6x6 candidate cells; Rainbow water grid step 8; dry transitions grid step 64; dry mountain grid step 32",
+  "features": {
+    "sakura": {
+      "x": -12988,
+      "z": -10220,
+      "treeX": -12988,
+      "treeZ": -10220,
+      "baseY": 23,
+      "ground": 22,
+      "primary": "temperate",
+      "asianWeight": 0.842830652584732,
+      "rainbowWeight": 0,
+      "mountain": 0.18509440463231505,
+      "kind": "sakura",
+      "leaves": 13,
+      "bark": 20
+    },
+    "magnolia": {
+      "x": -12968,
+      "z": -10210,
+      "treeX": -12968,
+      "treeZ": -10210,
+      "baseY": 24,
+      "ground": 23,
+      "primary": "temperate",
+      "asianWeight": 0.8480724851370312,
+      "rainbowWeight": 0,
+      "mountain": 0.2550268763152508,
+      "kind": "magnolia",
+      "leaves": 88,
+      "bark": 87
+    },
+    "rainbowTree": {
+      "x": -12616,
+      "z": 534,
+      "treeX": -12616,
+      "treeZ": 534,
+      "baseY": 18,
+      "ground": 17,
+      "primary": "temperate",
+      "asianWeight": 0,
+      "rainbowWeight": 0.7464158152915438,
+      "mountain": 0.013075179706564577,
+      "kind": "rainbow",
+      "leaves": 93,
+      "bark": 92
+    },
+    "sequoia": {
+      "x": -12916,
+      "z": -10312,
+      "treeX": -12916,
+      "treeZ": -10312,
+      "baseY": 18,
+      "ground": 17,
+      "primary": "taiga",
+      "asianWeight": 0,
+      "rainbowWeight": 0,
+      "mountain": 0,
+      "kind": "sequoia",
+      "leaves": 91,
+      "bark": 90
+    },
+    "teaBush": {
+      "x": -13495,
+      "z": -10477,
+      "ground": 26,
+      "water": -1,
+      "asianWeight": 0.6415108780625884,
+      "primary": "temperate",
+      "block": 89,
+      "treeAwareBlock": 89
+    },
+    "rainbowWater": {
+      "x": -13620,
+      "z": -1824,
+      "ground": 15,
+      "water": 16,
+      "riverFactor": 0,
+      "rainbowWeight": 1,
+      "primary": "temperate",
+      "waterBlock": 12
+    },
+    "asianTransitionDry": {
+      "error": 0.0000540450899840228,
+      "x": 3040,
+      "z": -5216,
+      "weight": 0.499945954910016,
+      "ground": 17,
+      "water": -1
+    },
+    "rainbowTransitionDry": {
+      "error": 0.000022149117549608022,
+      "x": -11872,
+      "z": 1632,
+      "weight": 0.4999778508824504,
+      "ground": 18,
+      "water": -1
+    },
+    "mountainDry": {
+      "x": -15000,
+      "z": -13156,
+      "ground": 46,
+      "water": -1,
+      "mountain": 1,
+      "primary": "temperate",
+      "asianWeight": 0.02893754114659996,
+      "rainbowWeight": 0
+    },
+    "asianWet": {
+      "x": -13442,
+      "z": -8771,
+      "ground": 16,
+      "water": 16,
+      "asianWeight": 1,
+      "blockAboveGround": 0
+    },
+    "temperatePlant": {
+      "x": -12900,
+      "z": -10541,
+      "ground": 18,
+      "water": -1,
+      "block": 44,
+      "primary": "temperate",
+      "weights": {
+        "temperate": 1,
+        "taiga": 0,
+        "desert": 0,
+        "savanna": 0
+      }
+    },
+    "taigaBerry": {
+      "x": -13102,
+      "z": -11032,
+      "ground": 22,
+      "water": -1,
+      "block": 42,
+      "primary": "taiga",
+      "weights": {
+        "temperate": 0.017072507952801408,
+        "taiga": 0.9829274920471986,
+        "desert": 0,
+        "savanna": 0
+      }
+    },
+    "taigaMushroom": {
+      "x": -13101,
+      "z": -11493,
+      "ground": 33,
+      "water": -1,
+      "block": 51,
+      "primary": "taiga",
+      "weights": {
+        "temperate": 0,
+        "taiga": 1,
+        "desert": 0,
+        "savanna": 0
+      }
+    },
+    "desertCactus": {
+      "x": -13598,
+      "z": -8375,
+      "ground": 16,
+      "water": -1,
+      "block": 79,
+      "primary": "desert",
+      "weights": {
+        "temperate": 0.029838332136695032,
+        "taiga": 0,
+        "desert": 0.8263653048661719,
+        "savanna": 0.14379636299713308
+      }
+    },
+    "desertDryGrass": {
+      "x": -13363,
+      "z": -8000,
+      "ground": 17,
+      "water": -1,
+      "block": 80,
+      "primary": "desert",
+      "weights": {
+        "temperate": 0,
+        "taiga": 0,
+        "desert": 1,
+        "savanna": 0
+      }
+    },
+    "desertDeadBush": {
+      "x": -13597,
+      "z": -8540,
+      "ground": 18,
+      "water": -1,
+      "block": 81,
+      "primary": "desert",
+      "weights": {
+        "temperate": 0,
+        "taiga": 0,
+        "desert": 1,
+        "savanna": 0
+      }
+    },
+    "savannaPlant": {
+      "x": -10055,
+      "z": -7337,
+      "ground": 17,
+      "water": -1,
+      "block": 80,
+      "primary": "savanna",
+      "weights": {
+        "temperate": 0.3329487715437633,
+        "taiga": 0,
+        "desert": 0,
+        "savanna": 0.6670512284562365
+      }
+    },
+    "reed": {
+      "x": -1553,
+      "z": -4333,
+      "ground": 21,
+      "water": -1,
+      "block": 52,
+      "primary": "temperate",
+      "weights": {
+        "temperate": 1,
+        "taiga": 0,
+        "desert": 0,
+        "savanna": 0
+      }
+    }
+  }
+}

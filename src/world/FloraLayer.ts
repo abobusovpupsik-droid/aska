@@ -54,6 +54,22 @@ export class FloraLayer {
    * плотности до создания инстансов — см. floraInRect(..., density).
    */
   private densityScale = 1;
+  private lodCx = 0;
+  private lodCz = 0;
+  private clonedGeometriesCreated = 0;
+  private clonedGeometriesDisposed = 0;
+  private disposed = false;
+
+  /** Read-only lifetime diagnostics used by Phase 5.4.5 churn regression. */
+  get geometryLifetimeStats(): { chunks: number; created: number; disposed: number; live: number; sceneMeshes: number } {
+    return {
+      chunks: this.byChunk.size,
+      created: this.clonedGeometriesCreated,
+      disposed: this.clonedGeometriesDisposed,
+      live: this.clonedGeometriesCreated - this.clonedGeometriesDisposed,
+      sceneMeshes: this.group.children.length,
+    };
+  }
 
   constructor(lighting: LightingUniforms, terrain: TerrainGenerator, seed: number) {
     this.terrain = terrain;
@@ -77,16 +93,29 @@ export class FloraLayer {
   }
 
   /** Пересобрать все загруженные чанки (после смены плотности/качества). */
+  private releaseMesh(mesh: THREE.InstancedMesh | null): void {
+    if (!mesh) return;
+    this.group.remove(mesh);
+    // buildNear/buildFar clone the shared base geometry per chunk; each clone
+    // must be disposed both on unload and when changing LOD/density.
+    mesh.geometry.dispose();
+    this.clonedGeometriesDisposed++;
+  }
+
   private rebuildAll(): void {
-    for (const [key, cf] of this.byChunk) {
+    // Iterate a snapshot: deleting and re-inserting the current Map key while
+    // iterating can visit the replacement again and leak/rebuild indefinitely.
+    const entries = [...this.byChunk.entries()];
+    this.byChunk.clear();
+    for (const [key, cf] of entries) {
+      this.releaseMesh(cf.near);
+      this.releaseMesh(cf.far);
       const [cx, cz] = key.split(',').map(Number);
-      if (cf.near) { this.group.remove(cf.near); cf.near.geometry.dispose(); }
-      if (cf.far) { this.group.remove(cf.far); cf.far.geometry.dispose(); }
-      this.byChunk.delete(key);
-      const d = 0; // при пересборке LOD не важен: пересчитывается по центру
+      const d = Math.max(Math.abs(cx - this.lodCx), Math.abs(cz - this.lodCz));
+      const wantNear = d <= LOD_RADIUS_FULL;
       this.byChunk.set(key, {
-        near: d <= LOD_RADIUS_FULL ? this.buildNear(cx, cz) : null,
-        far: d <= LOD_RADIUS_FULL ? null : this.buildFar(cx, cz),
+        near: wantNear ? this.buildNear(cx, cz) : null,
+        far: wantNear ? null : this.buildFar(cx, cz),
       });
     }
   }
@@ -98,16 +127,18 @@ export class FloraLayer {
 
   /** Пересобрать LOD всех загруженных чанков вокруг центра. */
   setLodCenter(cx: number, cz: number): void {
+    this.lodCx = cx;
+    this.lodCz = cz;
     for (const [key, entry] of this.byChunk) {
       const [kcx, kcz] = key.split(',').map(Number);
       const d = Math.max(Math.abs(kcx - cx), Math.abs(kcz - cz));
       const wantNear = d <= LOD_RADIUS_FULL;
       if (entry.near && !wantNear) {
-        this.group.remove(entry.near);
+        this.releaseMesh(entry.near);
         entry.near = null;
       }
       if (entry.far && wantNear) {
-        this.group.remove(entry.far);
+        this.releaseMesh(entry.far);
         entry.far = null;
       }
       if (wantNear && !entry.near) entry.near = this.buildNear(kcx, kcz);
@@ -127,6 +158,8 @@ export class FloraLayer {
     /** Если задан — высота/тип поверхности берутся из мира (после правок) */
     ground?: (x: number, z: number) => { y: number; block: number },
   ): void {
+    this.lodCx = centerCx;
+    this.lodCz = centerCz;
     const key = `${cx},${cz}`;
     if (this.byChunk.has(key)) this.removeChunk(cx, cz);
     const d = Math.max(Math.abs(cx - centerCx), Math.abs(cz - centerCz));
@@ -161,6 +194,7 @@ export class FloraLayer {
     if (instances.length === 0) return null;
 
     const geo = this.nearGeo.clone();
+    this.clonedGeometriesCreated++;
     const mesh = new THREE.InstancedMesh(geo, this.material, instances.length);
     mesh.frustumCulled = true;
     // Порядок: 0 — непрозрачный мир, 1 — флора, 2 — вода.
@@ -237,6 +271,7 @@ export class FloraLayer {
     if (keep.length === 0) return null;
 
     const geo = this.farGeo.clone();
+    this.clonedGeometriesCreated++;
     const mesh = new THREE.InstancedMesh(geo, this.material, keep.length);
     mesh.renderOrder = 1;
     mesh.castShadow = false;
@@ -282,12 +317,19 @@ export class FloraLayer {
     const key = `${cx},${cz}`;
     const entry = this.byChunk.get(key);
     if (!entry) return;
-    if (entry.near) this.group.remove(entry.near);
-    if (entry.far) this.group.remove(entry.far);
+    this.releaseMesh(entry.near);
+    this.releaseMesh(entry.far);
     this.byChunk.delete(key);
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const entry of this.byChunk.values()) {
+      this.releaseMesh(entry.near);
+      this.releaseMesh(entry.far);
+    }
+    this.byChunk.clear();
     this.atlas.dispose();
     this.material.dispose();
     this.nearGeo.dispose();

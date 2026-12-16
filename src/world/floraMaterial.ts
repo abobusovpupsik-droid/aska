@@ -210,6 +210,9 @@ export function createFloraMaterial(options: FloraMaterialOptions & { biomeSeed?
         // плавно меняется по климату, без резких границ.
         vec3 biomeTint = askaBiomeTint(vWorldPos, uBiomeSeed, uSeaLevel);
         albedo *= biomeTint;
+        vec2 regional = askaRegionalWeights(vWorldPos, uBiomeSeed, uSeaLevel);
+        vec3 spectrum = askaRainbowSpectrum(vWorldPos.xz, uTime);
+        albedo = mix(albedo, albedo * spectrum, regional.y * 0.86);
 
         // Слабый случайный оттенок на экземпляр — ±0.05, а не основной цвет.
         // Это убирает «одинаковый газон» без нарушения биомного цвета.

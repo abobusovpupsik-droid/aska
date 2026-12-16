@@ -53,6 +53,10 @@ export const RECIPES: readonly Recipe[] = [
   { key: 'planks_from_baobab_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogBaobab)] },
   { key: 'planks_from_saxaul_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogSaxaul)] },
   { key: 'planks_from_palm_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogPalm)] },
+  // Phase 5.4.5 additions follow the established generic log→planks recipe.
+  { key: 'planks_from_magnolia_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogMagnolia)] },
+  { key: 'planks_from_sequoia_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogSequoia)] },
+  { key: 'planks_from_rainbow_log', station: 'hand', out: { id: BlockId.Planks, count: 4 }, shapeless: [exact(BlockId.LogRainbow)] },
   // Phase 5.4 recipes
   // Шишка → 2 кедровых ореха (без станции)
   { key: 'cone_to_cedar_nuts', station: 'hand', out: { id: MaterialItemId.CedarNut, count: 2 }, shapeless: [exact(MaterialItemId.Cone)] },

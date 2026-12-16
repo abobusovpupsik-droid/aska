@@ -22,12 +22,34 @@ export const CLIMATE = {
 
 export type BiomeId = 'temperate' | 'taiga' | 'desert' | 'savanna';
 export type BaseBiome = BiomeId;
+export type RegionalBiomeId = 'asian' | 'rainbow';
+export type WorldRegionId = RegionalBiomeId | null;
+
+export interface RegionalBiomeWeights {
+  asian: number;
+  rainbow: number;
+}
+
+/** Shared mask expressions: alpha=0 is dirt/base texture; alpha=1 is grass fringe. */
+export const GRASS_SIDE_ALPHA_MASK_GLSL = 'step(0.5, texture2D(map, vTileUv).a)';
+export const BIOME_TINT_ALBEDO_APPLY_GLSL = 'albedo *= mix(vec3(1.0), tint, tintMask);';
+
+export function validateGrassSideTintGlsl(): string {
+  if (!GRASS_SIDE_ALPHA_MASK_GLSL.includes('texture2D(map, vTileUv).a')) throw new Error('Grass-side tint must use atlas alpha');
+  if (!BIOME_TINT_ALBEDO_APPLY_GLSL.includes('tintMask')) throw new Error('Grass-side albedo must gate tint by alpha mask');
+  return `${GRASS_SIDE_ALPHA_MASK_GLSL}\n${BIOME_TINT_ALBEDO_APPLY_GLSL}`;
+}
 
 export interface BiomeSample {
+  /** Climate-primary is deliberately kept as one of the original four biomes. */
   primary: BiomeId;
+  /** Strongest special region once its weight reaches the region-label threshold. */
+  region: WorldRegionId;
   temp: number;
   moisture: number;
   weights: Record<BiomeId, number>;
+  /** Independent, non-overlapping special-region weights (not climate weights). */
+  regionalWeights: RegionalBiomeWeights;
   /** Independent highland overlay weight. */
   mountain: number;
   /** Snow/climate cover weight: taiga (by coldness) + mountain (by height). */
@@ -69,6 +91,12 @@ export const SNOW_CAP_TINT: [number, number, number] = [0.91, 0.93, 0.95]; // #e
 /** Камень гор (mountain overlay) — серый, применяется как mix к базовому цвету. */
 export const MOUNTAIN_TINT: [number, number, number] = [0.47, 0.51, 0.50]; // #788280
 
+/** Палитра азиатского региона; Rainbow uses a coordinate-based spectral ramp. */
+export const REGIONAL_TINT: Record<RegionalBiomeId, [number, number, number]> = {
+  asian: [0.52, 0.79, 0.50],
+  rainbow: [0.58, 0.58, 0.58],
+};
+
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const smooth01 = (v: number): number => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 function smoothRange(a: number, b: number, v: number): number {
@@ -100,6 +128,58 @@ export function valueNoise2D(x: number, z: number, seed: number): number {
   const c = hashNoise(ix, iz + 1, seed), d = hashNoise(ix + 1, iz + 1, seed);
   const u = a + (b - a) * tx, v = c + (d - c) * tx;
   return (u + (v - u) * tz + 1) * 0.5;
+}
+
+// Two broad, domain-warped fields make large regions rather than noisy cell-by-cell
+// patches. The same constants and operation order are mirrored by the GLSL helper.
+const REGION_WARP_FREQ = 0.00042;
+const REGION_FIELD_FREQ = 0.00112;
+const REGION_WARP_AMPLITUDE = 118;
+const REGION_FIELD_SALT = 545_045;
+const ASIAN_FIELD_RISE: readonly [number, number] = [0.43, 0.55];
+const ASIAN_FIELD_FALL: readonly [number, number] = [0.67, 0.77];
+const RAINBOW_FIELD_RISE: readonly [number, number] = [0.79, 0.91];
+const ASIAN_TEMP_RISE: readonly [number, number] = [0.32, 0.44];
+const ASIAN_TEMP_FALL: readonly [number, number] = [0.67, 0.79];
+const ASIAN_MOISTURE_RISE: readonly [number, number] = [0.28, 0.48];
+
+function regionalFieldAt(wx: number, wz: number, seed: number): number {
+  const warpX = (valueNoise2D(wx * REGION_WARP_FREQ + 13.7, wz * REGION_WARP_FREQ - 21.3, seed + REGION_FIELD_SALT + 101) * 2 - 1) * REGION_WARP_AMPLITUDE;
+  const warpZ = (valueNoise2D(wx * REGION_WARP_FREQ - 37.1, wz * REGION_WARP_FREQ + 8.9, seed + REGION_FIELD_SALT + 202) * 2 - 1) * REGION_WARP_AMPLITUDE;
+  return valueNoise2D((wx + warpX) * REGION_FIELD_FREQ + 7.2, (wz + warpZ) * REGION_FIELD_FREQ - 11.6, seed + REGION_FIELD_SALT + 303);
+}
+
+export function rainbowWeightAt(wx: number, wz: number, seed: number): number {
+  return smoothRange(RAINBOW_FIELD_RISE[0], RAINBOW_FIELD_RISE[1], regionalFieldAt(wx, wz, seed));
+}
+
+function regionalWeightsFromClimate(
+  wx: number,
+  wz: number,
+  seed: number,
+  temp: number,
+  moisture: number,
+): RegionalBiomeWeights {
+  const field = regionalFieldAt(wx, wz, seed);
+  const asianBand = smoothRange(ASIAN_FIELD_RISE[0], ASIAN_FIELD_RISE[1], field)
+    * (1 - smoothRange(ASIAN_FIELD_FALL[0], ASIAN_FIELD_FALL[1], field));
+  // Keep the Asian region in a humid temperate/subtropical climate band: a
+  // smooth lower and upper temperature shoulder prevents it leaking into hot
+  // savanna/desert climates; moisture is a smooth minimum threshold.
+  const asianClimate = smoothRange(ASIAN_TEMP_RISE[0], ASIAN_TEMP_RISE[1], temp)
+    * (1 - smoothRange(ASIAN_TEMP_FALL[0], ASIAN_TEMP_FALL[1], temp))
+    * smoothRange(ASIAN_MOISTURE_RISE[0], ASIAN_MOISTURE_RISE[1], moisture);
+  // Asian and Rainbow bands do not overlap by construction; primary remains a climate ID.
+  return {
+    asian: clamp01(asianBand * asianClimate),
+    rainbow: smoothRange(RAINBOW_FIELD_RISE[0], RAINBOW_FIELD_RISE[1], field),
+  };
+}
+
+/** Regional weights at sea-level climate; compatible with biomeAt's regional fields. */
+export function regionalWeightsAt(wx: number, wz: number, seed: number, seaLevel = 14): RegionalBiomeWeights {
+  const climate = climateAt(wx, wz, seed, seaLevel);
+  return regionalWeightsFromClimate(wx, wz, seed, climate.temp, climate.moisture);
 }
 
 /** Broad seeded warped climate fields. Height used ONLY for lapse rate (temperature drop with altitude). */
@@ -156,19 +236,31 @@ export function biomeAt(wx: number, wz: number, seed: number, seaLevel = 14): Bi
     smoothRange(0.55, 0.72, temp) * smoothRange(0.42, 0.65, moisture),
   );
 
-  // Нормализация
-  const sum = Math.max(1e-8, taigaRaw + desertRaw + savannaRaw + temperateRaw);
-  const weights: Record<BiomeId, number> = {
-    temperate: temperateRaw / sum,
-    taiga: taigaRaw / sum,
-    desert: desertRaw / sum,
-    savanna: savannaRaw / sum,
-  };
+  // Нормализация. При экстремальном сочетании температуры/влажности raw
+  // профили могут все быть нулевыми; как и прежний default primary, считаем
+  // такую узкую переходную область temperate, чтобы веса всегда суммировались в 1.
+  const rawSum = taigaRaw + desertRaw + savannaRaw + temperateRaw;
+  const sum = Math.max(1e-8, rawSum);
+  const weights: Record<BiomeId, number> = rawSum <= 1e-8
+    ? { temperate: 1, taiga: 0, desert: 0, savanna: 0 }
+    : {
+        temperate: temperateRaw / sum,
+        taiga: taigaRaw / sum,
+        desert: desertRaw / sum,
+        savanna: savannaRaw / sum,
+      };
 
   let primary: BiomeId = 'temperate';
   for (const id of ['taiga', 'desert', 'savanna'] as const) {
     if (weights[id] > weights[primary]) primary = id;
   }
+
+  // Special regions are independent of the four climate weights and leave `primary`
+  // untouched for weather and legacy systems.
+  const regionalWeights = regionalWeightsFromClimate(wx, wz, seed, temp, moisture);
+  const region: WorldRegionId = regionalWeights.rainbow >= 0.5
+    ? 'rainbow'
+    : regionalWeights.asian >= 0.5 ? 'asian' : null;
 
   // --- Mountain overlay (по mountainPotential, НЕ по высоте) ---
   const range = mountainPotentialAt(wx, wz, seed);
@@ -181,7 +273,7 @@ export function biomeAt(wx: number, wz: number, seed: number, seaLevel = 14): Bi
   // Mountain snowline пока не добавляем (нужна высота), только taiga
   const snowline = clamp01(taigaSnow);
 
-  return { primary, temp, moisture, weights, mountain, snowline };
+  return { primary, region, temp, moisture, weights, regionalWeights, mountain, snowline };
 }
 
 /**
@@ -196,7 +288,7 @@ export function biomeAt(wx: number, wz: number, seed: number, seaLevel = 14): Bi
  *  - Горы (overlay): очень высокие горы — добавляется сверху по mountainPotential.
  */
 export function heightForBiome(
-  biome: BiomeId,
+  biome: BiomeId | RegionalBiomeId,
   wx: number,
   wz: number,
   seed: number,
@@ -228,6 +320,14 @@ export function heightForBiome(
     case 'savanna':
       // Равнины с редкими холмами (амплитуда ~2), сухая, открытая
       h = base + 2 + large * 1.8 + detail * 0.6;
+      break;
+    case 'asian':
+      // Мягкие влажные холмы; специально близко к temperate профилю.
+      h = base + 3 + large * 4.1 + detail * 0.8;
+      break;
+    case 'rainbow':
+      // Низкоамплитудный профиль, чтобы цветная область не читалась стеной.
+      h = base + 2.8 + large * 2.7 + detail * 0.55;
       break;
     default:
       h = base + 3 + large * 3.5 + detail * 1.0;
@@ -293,8 +393,8 @@ export function biomeInfo(id: BiomeId): BiomeInfo {
   }
 }
 
-/** Legacy compatibility flag: the future Asian biome remains disabled. */
-export const ASIAN_ENABLED = false;
+/** Legacy compatibility flag; the Asian regional biome is active in Phase 5.4.5. */
+export const ASIAN_ENABLED = true;
 
 /**
  * Границы snowline по температуре (в шейдере используются те же пороги,
@@ -349,6 +449,28 @@ float askaRamp(float a, float b, float x) {
 `;
 }
 
+function regionalNoiseGlsl(): string {
+  return /* glsl */ `
+float askaRegionField(vec2 xz, float seed) {
+  float wx = (askaValueNoise(xz * ${REGION_WARP_FREQ.toFixed(6)} + vec2(13.7,-21.3), seed + ${REGION_FIELD_SALT + 101}.0) * 2.0 - 1.0) * ${REGION_WARP_AMPLITUDE.toFixed(2)};
+  float wz = (askaValueNoise(xz * ${REGION_WARP_FREQ.toFixed(6)} + vec2(-37.1,8.9), seed + ${REGION_FIELD_SALT + 202}.0) * 2.0 - 1.0) * ${REGION_WARP_AMPLITUDE.toFixed(2)};
+  return askaValueNoise((xz + vec2(wx,wz)) * ${REGION_FIELD_FREQ.toFixed(6)} + vec2(7.2,-11.6), seed + ${REGION_FIELD_SALT + 303}.0);
+}
+float askaRainbowWeight(vec2 xz, float seed) {
+  return askaRamp(${RAINBOW_FIELD_RISE[0].toFixed(2)}, ${RAINBOW_FIELD_RISE[1].toFixed(2)}, askaRegionField(xz, seed));
+}
+vec3 askaRainbowSpectrum(vec2 xz, float time) {
+  float phase = dot(xz, vec2(0.071, 0.053)) + time * 0.012;
+  return clamp(vec3(0.54) + vec3(0.46) * cos(phase + vec3(0.0, 2.0943951, 4.1887902)), 0.0, 1.0);
+}
+`;
+}
+
+/** Compact region/spectrum GLSL for the water shader; weight is evaluated per vertex. */
+export function rainbowBiomeGlsl(): string {
+  return `${askeGLSLCommon()}\n${regionalNoiseGlsl()}`;
+}
+
 /** GLSL mirror of climateAt/valueNoise2D for biome tinting and material transitions. */
 export function biomeTintGlsl(): string {
   const tf = CLIMATE.tempFreq.toFixed(6), mf = CLIMATE.moistureFreq.toFixed(6), wf = CLIMATE.warpFreq.toFixed(6);
@@ -365,7 +487,13 @@ export function biomeTintGlsl(): string {
   const hlo = HOTWET_TEMP_LO.toFixed(2), hhi = HOTWET_TEMP_HI.toFixed(2);
   const hmlo = HOTWET_MOISTURE_LO.toFixed(2), hmhi = HOTWET_MOISTURE_HI.toFixed(2);
   const melo = MOUNTAIN_ELEV_LO.toFixed(2), mehi = MOUNTAIN_ELEV_HI.toFixed(2);
+  const asianRiseLo = ASIAN_FIELD_RISE[0].toFixed(2), asianRiseHi = ASIAN_FIELD_RISE[1].toFixed(2);
+  const asianFallLo = ASIAN_FIELD_FALL[0].toFixed(2), asianFallHi = ASIAN_FIELD_FALL[1].toFixed(2);
+  const asianTempRiseLo = ASIAN_TEMP_RISE[0].toFixed(2), asianTempRiseHi = ASIAN_TEMP_RISE[1].toFixed(2);
+  const asianTempFallLo = ASIAN_TEMP_FALL[0].toFixed(2), asianTempFallHi = ASIAN_TEMP_FALL[1].toFixed(2);
+  const asianMoistRiseLo = ASIAN_MOISTURE_RISE[0].toFixed(2), asianMoistRiseHi = ASIAN_MOISTURE_RISE[1].toFixed(2);
   const common = `${askeGLSLCommon()}`;
+  const regionalNoise = regionalNoiseGlsl();
   return /* glsl */ `
 ${common}
 // askaClimate — зеркало CPU climateAt (температура + влажность по координате).
@@ -377,6 +505,17 @@ vec2 askaClimate(vec3 wp, float seed) {
   float t = askaValueNoise(q*${tf}, seed+11.0) - askaRamp(${ls}, ${ls}+${lspan}, wp.y)*${la};
   float m = askaValueNoise(q*${mf}, seed+22.0);
   return clamp(vec2(t, m), 0.0, 1.0);
+}
+${regionalNoise}
+vec2 askaRegionalWeights(vec3 wp, float seed, float seaLevel) {
+  vec2 climate = askaClimate(vec3(wp.x, seaLevel, wp.z), seed);
+  float field = askaRegionField(wp.xz, seed);
+  float asianBand = askaRamp(${asianRiseLo}, ${asianRiseHi}, field)
+                  * (1.0 - askaRamp(${asianFallLo}, ${asianFallHi}, field));
+  float asianClimate = askaRamp(${asianTempRiseLo}, ${asianTempRiseHi}, climate.x)
+                     * (1.0 - askaRamp(${asianTempFallLo}, ${asianTempFallHi}, climate.x))
+                     * askaRamp(${asianMoistRiseLo}, ${asianMoistRiseHi}, climate.y);
+  return vec2(clamp(asianBand * asianClimate, 0.0, 1.0), askaRainbowWeight(wp.xz, seed));
 }
 // askaMountainPotential — зеркало CPU mountainPotentialAt.
 highp float askaMountainPotential(vec3 wp, float seed) {
@@ -408,13 +547,13 @@ vec3 askaBiomeTint(vec3 wp, float seed, float seaLevel) {
   float temperateProduct = askaRamp(${telo}, ${tehi}, temp) * askaRamp(${temlo}, ${temhi}, moisture);
   float temperateRaw = max(pow(temperateProduct, 0.8), askaRamp(${hlo}, ${hhi}, temp) * askaRamp(${hmlo}, ${hmhi}, moisture));
 
-  // Нормализованные weights
+  // Нормализованные weights; CPU falls back to temperate when every raw
+  // climate profile is zero, so tint uses the same fallback at those extremes.
   float sum = taigaRaw + desertRaw + savannaRaw + temperateRaw;
-  sum = max(sum, 1e-6);
-  float wTemperate = temperateRaw / sum;
-  float wTaiga     = taigaRaw / sum;
-  float wDesert    = desertRaw / sum;
-  float wSavanna   = savannaRaw / sum;
+  float wTemperate = sum > 1e-8 ? temperateRaw / sum : 1.0;
+  float wTaiga     = sum > 1e-8 ? taigaRaw / sum : 0.0;
+  float wDesert    = sum > 1e-8 ? desertRaw / sum : 0.0;
+  float wSavanna   = sum > 1e-8 ? savannaRaw / sum : 0.0;
 
   // Базовый цвет по биому
   vec3 temperateCol = vec3(${BIOME_TINT.temperate[0].toFixed(3)}, ${BIOME_TINT.temperate[1].toFixed(3)}, ${BIOME_TINT.temperate[2].toFixed(3)});
@@ -426,6 +565,13 @@ vec3 askaBiomeTint(vec3 wp, float seed, float seaLevel) {
   col = mix(col, desertCol, wDesert);
   col = mix(col, savannaCol, wSavanna);
 
+  // Special regions tint only by their independent, smooth regional weights.
+  vec2 regional = askaRegionalWeights(wp, seed, seaLevel);
+  vec3 asianCol = vec3(${REGIONAL_TINT.asian[0].toFixed(3)}, ${REGIONAL_TINT.asian[1].toFixed(3)}, ${REGIONAL_TINT.asian[2].toFixed(3)});
+  col = mix(col, asianCol, regional.x);
+
+  // Rainbow is intentionally applied by material category (Grass/Rainbow species),
+  // not to every ordinary leaf/tree in the region.
   // Mountain overlay: камень серый по степени mountain (не по высоте brute-force).
   float mountain = askaMountainPotential(wp, seed);
   col = mix(col, vec3(${MOUNTAIN_TINT[0].toFixed(3)}, ${MOUNTAIN_TINT[1].toFixed(3)}, ${MOUNTAIN_TINT[2].toFixed(3)}), mountain * 0.55);
@@ -449,6 +595,7 @@ export function validateBiomeTintGlsl(): string {
   if (!glsl.includes('askaBiomeTint')) throw new Error('GLSL missing askaBiomeTint');
   if (!glsl.includes('askaClimate')) throw new Error('GLSL missing askaClimate');
   if (!glsl.includes('askaMountainPotential')) throw new Error('GLSL missing askaMountainPotential');
+  if (!glsl.includes('askaRegionalWeights') || !glsl.includes('askaRainbowSpectrum')) throw new Error('GLSL missing special-region tint');
   if (glsl.includes('snowyRaw')) throw new Error('GLSL contains legacy snowyRaw');
   if (!glsl.includes('savannaRaw')) throw new Error('GLSL missing savannaRaw');
   if (!glsl.includes('vec3 savannaCol')) throw new Error('GLSL missing savannaCol');
