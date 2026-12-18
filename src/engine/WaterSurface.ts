@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import type { WaterDynamics } from './WaterDynamics';
-import { rainbowBiomeGlsl } from '../world/biomes';
+import { normalizeBiomeSeed, rainbowBiomeGlsl } from '../world/biomes';
 
 const RAINBOW_WATER_BLEND = 0.78;
 const RAINBOW_WATER_TINT_GLSL = /* glsl */ `
@@ -805,7 +805,7 @@ export class WaterSurface {
         uSkyColor: { value: (lighting.uSkyAmbient.value as THREE.Color).clone() },
         uNightFog: { value: new THREE.Color(0x101a30) },
         uTime: { value: 0 },
-        uBiomeSeed: { value: biomeSeed },
+        uBiomeSeed: { value: normalizeBiomeSeed(biomeSeed) },
         uRefractMap: { value: WaterSurface.getPlaceholder() },
         uRefractDepth: { value: WaterSurface.getPlaceholder() },
         uRefractEnabled: { value: 0 },

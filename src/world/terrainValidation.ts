@@ -6,12 +6,12 @@ import { CHUNK_SIZE } from '../utils/constants';
  * Две независимые "сессии" (два экземпляра генератора) обязаны совпасть.
  */
 
-function buildArray(gen: TerrainGenerator, cx: number, cy: number, cz: number): Uint8Array {
-  const out = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE);
+function buildArray(gen: TerrainGenerator, cx: number, cy: number, cz: number): Uint16Array {
+  const out = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE);
   return gen.fillChunk(cx, cy, cz, out);
 }
 
-function arraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+function arraysEqual(a: Uint16Array, b: Uint16Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
@@ -34,7 +34,7 @@ export function runTerrainTests(): boolean {
     const b = buildArray(genB, cx, cy, cz);
     const eq = arraysEqual(a, b);
     console.log(
-      `[TERRAIN TEST] chunk(${cx},${cy},${cz}): ${eq ? 'PASS' : 'FAIL'} (${a.length} bytes)`,
+      `[TERRAIN TEST] chunk(${cx},${cy},${cz}): ${eq ? 'PASS' : 'FAIL'} (${a.byteLength} bytes)`,
     );
     if (!eq) allMatch = false;
   }

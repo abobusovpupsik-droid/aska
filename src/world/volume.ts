@@ -13,7 +13,7 @@ export interface VolumeLike {
   readonly H: number;
   readonly originX: number;
   readonly originZ: number;
-  readonly voxels: Uint8Array;
+  readonly voxels: Uint16Array;
   readonly sky: Uint8Array;
   readonly block: Uint8Array;
 }

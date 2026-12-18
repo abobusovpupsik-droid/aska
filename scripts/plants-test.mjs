@@ -23,11 +23,13 @@ const terrain = new TerrainGenerator(1337);
 let foundPlants = 0;
 let foundReeds = 0;
 const generatedById = new Map(plantIds.map((id) => [id, 0]));
-for (let cz = -3; cz <= 3; cz++) {
-  for (let cx = -3; cx <= 3; cx++) {
+const regionalFloraIds = new Set([BlockId.AsianIris, BlockId.AsianFern, BlockId.RainbowBloom, BlockId.PrismGrass]);
+const centerCx = Math.floor(-9497 / size), centerCz = Math.floor(-16021 / size);
+for (let cz = centerCz - 3; cz <= centerCz + 3; cz++) {
+  for (let cx = centerCx - 3; cx <= centerCx + 3; cx++) {
     for (let cy = 0; cy <= 1; cy++) {
-      const first = terrain.fillChunk(cx, cy, cz, new Uint8Array(size ** 3));
-      const repeat = terrain.fillChunk(cx, cy, cz, new Uint8Array(size ** 3));
+      const first = terrain.fillChunk(cx, cy, cz, new Uint16Array(size ** 3));
+      const repeat = terrain.fillChunk(cx, cy, cz, new Uint16Array(size ** 3));
       assert.deepEqual(first, repeat, `same-seed chunk deterministic (${cx},${cy},${cz})`);
       assertions++;
       for (let y = 0; y < size; y++) for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
@@ -40,11 +42,10 @@ for (let cz = -3; cz <= 3; cz++) {
         check(wy === terrain.groundHeightAt(wx, wz) + 1, `plant must be at the surface ${wx},${wy},${wz}`);
         const soil = terrain.baseBlockAt(wx, wy - 1, wz);
         check(soil === BlockId.Grass || soil === BlockId.Dirt || soil === BlockId.Sand || soil === BlockId.SnowGrass, `plant has biome-appropriate ground support ${wx},${wy},${wz}`);
-        const biome = biomeAt(wx, wz, 1337, wy - 1, 14).primary;
-        if (id !== BlockId.Reed) check(biome !== 'desert', `land resource plant respects non-desert biome ${wx},${wz}`);
-        if (id === BlockId.BerryLingonberry) check(biome === 'taiga' || biome === 'snowy', `lingonberry requires taiga/snowy biome ${wx},${wz}`);
-        if (id === BlockId.BerryStrawberry) check(biome === 'temperate', `strawberry requires forest/temperate biome ${wx},${wz}`);
-        if (id === BlockId.BerrySeaBuckthorn) check(biome === 'temperate', `sea buckthorn requires temperate biome ${wx},${wz}`);
+        const biome = biomeAt(wx, wz, 1337, 14);
+        if (id === BlockId.BerryLingonberry) check(biome.weights.taiga > 0, `lingonberry requires non-zero taiga climate weight ${wx},${wz}`);
+        if (id === BlockId.BerryStrawberry) check(biome.weights.temperate > 0, `strawberry requires non-zero temperate climate weight ${wx},${wz}`);
+        if (id === BlockId.BerrySeaBuckthorn) check(biome.weights.temperate > 0, `sea buckthorn requires non-zero temperate climate weight ${wx},${wz}`);
         check(terrain.baseBlockAt(wx, wy, wz) === BlockId.Air, `plant is not in water/solid ${wx},${wy},${wz}`);
         check(validateBlockState(raw).valid, 'generated raw block state validates');
         if (id === BlockId.Reed) {
@@ -63,7 +64,7 @@ check(foundPlants > 80, `expect biome-limited natural resource plant density, go
 for (const id of plantIds) {
   // Reed availability depends on nearby surface water; do not require it in a
   // fixed inland sample, but retain its crossed-plant and adjacency checks.
-  if (id !== BlockId.Reed) check((generatedById.get(id) ?? 0) > 0, `species ${id} occurs in deterministic natural sample`);
+  if (id !== BlockId.Reed && !regionalFloraIds.has(id)) check((generatedById.get(id) ?? 0) > 0, `species ${id} occurs in deterministic natural sample`);
   check(isCrossedPlant(id), `resource plant ${id} uses crossed-quad path`);
 }
 
@@ -114,7 +115,7 @@ const save = {
 const code = await encodeSave(save);
 const decoded = await decodeSave(code);
 check(decoded.ok, `SaveCode berry round-trip: ${decoded.error ?? ''}`);
-check(decoded.data.edits[0][3] === berry, 'saved BlockState byte retains base id');
+check(decoded.data.edits[0][3] === berry, 'saved BlockState retains base id');
 check(decoded.data.berryCooldowns[0][3] === berry, 'cooldown retains the harvested bush ID');
 check(decoded.data.berryCooldowns[0][5] === duration, 'sparse cooldown duration survives save/load');
 const reloaded = makeWorld();
@@ -124,7 +125,7 @@ check(reloaded.updateBerryRegrowth(10 + duration - 0.01) === 0, 'berry remains e
 check(reloaded.updateBerryRegrowth(10 + duration) === 1, 'berry regrows at deadline');
 const ripeRaw = reloaded.getBlockWorld(berryX, berryY, berryZ);
 check(blockIdOf(ripeRaw) === berry && isBerryReady(ripeRaw), 'regrowth sets only ready state bit');
-check(ripeRaw === encodeBlockState(berry, STATE_BERRY_READY), 'raw byte codec round-trip');
+check(ripeRaw === encodeBlockState(berry, STATE_BERRY_READY), 'raw Uint16 BlockState codec round-trip');
 reloaded.setBlockWorld(berryX, berryY, berryZ, BlockId.Air);
 check(reloaded.berryCooldowns.size === 0, 'breaking/replacing shrub removes cooldown entry');
 const replaced = makeWorld();

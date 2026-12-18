@@ -88,7 +88,7 @@ try {
     inv.hotbar[0] = { id: 54, count: 1, durability: 0 };
     g.currentHit = { x, y: y - 1, z, nx: 0, ny: 1, nz: 0, distance: 1 };
     g.placeBlock();
-    const actual = g.world.getBlockWorld(x, y, z) & 0x7f;
+    const actual = g.world.getBlockWorld(x, y, z) & 0x7fff;
     const remaining = inv.countOwned(54);
     g.__qaWorkbench = { x, y, z };
     return { x, y, z, actual, remaining };
@@ -168,7 +168,7 @@ try {
     inv.hotbar.fill(null); inv.hotbar[0] = { id: 55, count: 1, durability: 0 }; inv.setSelected(0);
     g.currentHit = { x, y: y - 1, z, nx: 0, ny: 1, nz: 0, distance: 1 };
     g.placeBlock();
-    const actual = g.world.getBlockWorld(x, y, z) & 0x7f;
+    const actual = g.world.getBlockWorld(x, y, z) & 0x7fff;
     g.__qaFurnace = { x, y, z };
     g.currentHit = { x, y, z, nx: 0, ny: 1, nz: 0, distance: 2 };
     const opened = g.interactStation();
@@ -214,7 +214,7 @@ try {
     const progress = before.progress, inputId = before.input?.id;
     g.world.removeColumn(Math.floor(p.x / 16), Math.floor(p.z / 16));
     const after = g.furnaces.get(p.x, p.y, p.z);
-    return { progressBefore: progress, progressAfter: after.progress, inputBefore: inputId, inputAfter: after.input?.id, blockAfterUnload: g.world.getBlockWorld(p.x, p.y, p.z) & 0x7f };
+    return { progressBefore: progress, progressAfter: after.progress, inputBefore: inputId, inputAfter: after.input?.id, blockAfterUnload: g.world.getBlockWorld(p.x, p.y, p.z) & 0x7fff };
   });
   assert.deepEqual(chunkUnload, { progressBefore: reopenState.after, progressAfter: reopenState.after, inputBefore: 31, inputAfter: 31, blockAfterUnload: 55 }, `chunk eviction preserves sparse furnace entity ${JSON.stringify(chunkUnload)}`);
   await page.evaluate(() => { const g = window.__askaGameRef(); g.furnaces.update(3); g.inventoryScreen.renderAll(); });

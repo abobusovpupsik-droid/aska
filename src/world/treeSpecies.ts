@@ -246,9 +246,11 @@ export const SPECIES: Record<SpeciesId, TreeSpecies> = {
   },
   magnolia: {
     id: 'magnolia', ruName: 'Магнолия', bark: 'bark_magnolia', leafTile: 'leaves_magnolia', leaves: BlockId.LeavesMagnolia,
-    trunk: [4, 6], trunkBase: 1, taper: 0.82, crownBase: 0.46, crownR: [2.8, 3.6], crownH: 0.78,
-    crownProfile: roundProfile(0.08, 0.84, 0.62), density: () => 0.88,
-    branches: { count: 3, at: 0.58, len: [1, 3], rise: 0.22 }, windStiffness: 0.58,
+    // Taller, thicker bole and broad low dome distinguish Magnolia from Sakura's small umbrella.
+    trunk: [6, 8], trunkBase: 2, taper: 0.66, crownBase: 0.38, crownR: [3.6, 4.1], crownH: 0.62,
+    crownProfile: (t) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t - 0.46) / 0.62, 3)), 0.55),
+    density: () => 0.90,
+    branches: { count: 4, at: 0.44, len: [2, 4], rise: 0.12 }, windStiffness: 0.48,
     weights: { asian: 30 },
   },
   sequoia: {

@@ -62,7 +62,7 @@ try {
     const counts = {};
     for (let x = 96; x < 128; x++) for (let z = -160; z < -128; z++) {
       const y = g.terrain.groundHeightAt(x,z) + 1;
-      const id = g.terrain.blockAtWithTrees(x,y,z) & 0x7f;
+      const id = g.terrain.blockAtWithTrees(x,y,z) & 0x7fff;
       if (id >= 42 && id <= 52) counts[id] = (counts[id] ?? 0) + 1;
     }
     return counts;
@@ -74,12 +74,12 @@ try {
   // Pair of shrubs on naturally generated ground; one ready and one empty state.
   const bushWitness = await page.evaluate(() => {
     const g = window.__askaGameRef();
-    const ready = 0x80 | 43;
+    const ready = 0x8000 | 43;
     const empty = 42;
     g.world.setBlockWorld(-244, 25, -103, ready);
     g.world.setBlockWorld(-245, 25, -103, empty);
     const actual = [g.world.getBlockWorld(-244,25,-103), g.world.getBlockWorld(-245,25,-103)];
-    if (actual[0] !== ready || actual[1] !== empty) throw new Error(`berry state bytes ${actual}`);
+    if (actual[0] !== ready || actual[1] !== empty) throw new Error(`berry Uint16 states ${actual}`);
     return actual;
   });
   await poseAndLoad(-243, 25.2, -100.5, 0.54, -0.44, -8, -4);
@@ -95,7 +95,7 @@ try {
     g.currentHit = { x: -245, y: 25, z: -103, nx: 0, ny: 1, nz: 0, distance: 1 };
     const emptyHandled = g.useTargetBlock();
     const emptyRawAfter = g.world.getBlockWorld(-245,25,-103);
-    g.world.setBlockWorld(-244, 25, -103, 0x80 | 43);
+    g.world.setBlockWorld(-244, 25, -103, 0x8000 | 43);
     g.currentHit = { x: -244, y: 25, z: -103, nx: 0, ny: 1, nz: 0, distance: 1 };
     const ripeHandled = g.useTargetBlock();
     const emptyState = g.world.getBlockWorld(-244,25,-103);
@@ -105,7 +105,7 @@ try {
     const ripeAgain = g.world.getBlockWorld(-244,25,-103);
     return { emptyHandled, emptyRawAfter, ripeHandled, emptyState, count, regrown, ripeAgain };
   });
-  if (interaction.emptyHandled || interaction.emptyRawAfter !== 42 || !interaction.ripeHandled || interaction.emptyState !== 43 || interaction.count < 1 || interaction.regrown !== 1 || interaction.ripeAgain !== 171) {
+  if (interaction.emptyHandled || interaction.emptyRawAfter !== 42 || !interaction.ripeHandled || interaction.emptyState !== 43 || interaction.count < 1 || interaction.regrown !== 1 || interaction.ripeAgain !== (0x8000 | 43)) {
     throw new Error(`Berry interaction failed: ${JSON.stringify(interaction)}`);
   }
   const mining = await page.evaluate(() => {
@@ -132,7 +132,7 @@ try {
     for (const [id,pos] of coords) {
       if (!pos) { result[id] = 'no deterministic grass witness'; continue; }
       const [x,y,z] = pos;
-      const raw = id >= 42 && id <= 44 ? (0x80 | id) : id;
+      const raw = id >= 42 && id <= 44 ? (0x8000 | id) : id;
       g.world.setBlockWorld(x,y,z,raw);
       g.currentHit = { x,y,z,nx:0,ny:1,nz:0,distance:1 };
       g.breakHeld = true; g.breaking = null; g.breakCarry = 0; g.drops.clear();
@@ -153,7 +153,7 @@ try {
   // Natural reed witness from TerrainGenerator (136,21,-254), adjacent to generated water.
   const reedWitness = await page.evaluate(() => {
     const g = window.__askaGameRef();
-    const id = g.terrain.blockAtWithTrees(136, 21, -254) & 0x7f;
+    const id = g.terrain.blockAtWithTrees(136, 21, -254) & 0x7fff;
     const water = [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dz]) => {
       const level = g.terrain.waterLevelAt(136+dx,-254+dz);
       return level >= 20 && g.terrain.blockAt(136+dx,level,-254+dz) === 12;

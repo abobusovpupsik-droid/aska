@@ -34,7 +34,7 @@ import { CHUNK_SIZE, CHUNK_HEIGHT } from '../utils/constants';
 export const RELIGHT_RADIUS = 15;
 
 interface LightChunk {
-  readonly voxels: Uint8Array;
+  readonly voxels: Uint16Array;
   readonly sky: Uint8Array;
   readonly blockLight: Uint8Array;
   readonly hasBlockLight?: boolean;
@@ -404,7 +404,7 @@ export class LocalRelight {
   /**
    * Есть ли блочный свет в кубе правки — по флагу чанка, который
    * поддерживается при загрузке колонны и при постановке/снятии лампы.
-   * Сканировать сами массивы (6 чанков × 32 КБ = 196 КБ на каждое ломание
+   * Сканировать сами массивы (6 чанков × 32 KiB = 192 KiB на каждое ломание
    * блока) оказалось дороже всего остального пересчёта: 5.9 мс.
    */
   private hasBlockLightInBox(): boolean {

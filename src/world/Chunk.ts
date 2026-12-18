@@ -5,8 +5,8 @@ import { normalizeBlockState } from './BlockState';
 /**
  * Класс Chunk (Фаза 2, утверждено):
  *
- * - Хранение вокселей: один плоский Uint8Array размером 32×32×32 = 32768 байт.
- *   Каждый элемент — ID блока (0 = воздух). Никаких объектов на воксель,
+ * - Хранение вокселей: один плоский Uint16Array размером 32×32×32 = 65536 байт.
+ *   Каждый элемент — 15-битный ID блока + 1 state bit (0 = воздух). Никаких объектов на воксель,
  *   никаких аллокаций в горячем цикле.
  * - Индексация: index = x + SIZE * z + SIZE*SIZE * y  (x — самый быстрый индекс,
  *   удобно для построчного мешинга).
@@ -21,7 +21,7 @@ export class Chunk {
   readonly cz: number;
 
   /** Плоское хранилище вокселей: [x + SIZE*z + SIZE*SIZE*y] */
-  readonly voxels: Uint8Array;
+  readonly voxels: Uint16Array;
   /**
    * КАРТЫ СВЕТА (0..15) — та же индексация, что у вокселей.
    *
@@ -34,8 +34,8 @@ export class Chunk {
   readonly blockLight: Uint8Array;
   /**
    * Есть ли в срезе ненулевой блочный свет. Флаг нужен локальному пересчёту:
-   * без него он сканирует 6 чанков вокруг правки (196 КБ) на каждое ломание
-   * блока, чтобы понять «а есть ли вообще источник рядом». Замер: 5.9 мс —
+   * без него он сканирует 6 чанков вокруг правки (до 192 KiB light data) на
+   * каждое ломание блока, чтобы понять «а есть ли вообще источник рядом». Замер: 5.9 мс —
    * больше, чем весь остальной пересчёт света.
    */
   hasBlockLight = false;
@@ -44,7 +44,7 @@ export class Chunk {
     this.cx = cx;
     this.cy = cy;
     this.cz = cz;
-    this.voxels = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
+    this.voxels = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
     this.sky = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
     this.blockLight = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
   }

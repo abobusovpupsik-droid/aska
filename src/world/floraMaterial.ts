@@ -26,7 +26,7 @@ import * as THREE from 'three';
 import { PREETHAM_GLSL } from '../engine/preetham.glsl';
 import { HOSEK_GLSL } from '../engine/hosekWilkie.glsl';
 import type { LightingUniforms } from '../engine/lighting';
-import { biomeTintGlsl } from '../world/biomes';
+import { biomeTintGlsl, normalizeBiomeSeed } from '../world/biomes';
 
 export interface FloraMaterialOptions {
   lighting: LightingUniforms;
@@ -64,7 +64,7 @@ export function createFloraMaterial(options: FloraMaterialOptions & { biomeSeed?
       uNormalSoftness: { value: softness },
       uFloraMode: { value: 2 }, // 0 — плоский цвет, 1 — альбедо, 2 — полный свет
       uTime: { value: 0 },
-      uBiomeSeed: { value: biomeSeed },
+      uBiomeSeed: { value: normalizeBiomeSeed(biomeSeed) },
       uSeaLevel: { value: seaLevel },
     },
     vertexShader: /* glsl */ `

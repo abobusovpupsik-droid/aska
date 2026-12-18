@@ -1,0 +1,17 @@
+{
+  "phase": "5.4.5",
+  "purpose": "Visual smoke of fresh-game empty inventory, H help panel, and zero-item wood-to-workbench tutorial.",
+  "version": "0.0.0.5-6",
+  "capturedAtLocalDate": "2026-12-07",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "query": "?autostart=1&seed=1&radius=1&ssgi=off&light=low&precip=0",
+  "checks": {},
+  "screenshot": null,
+  "browserErrors": [
+    "fatal: page.waitForFunction: Timeout 30000ms exceeded.\n    at /home/user/scripts/qa-gameplay-start-phase-545.mjs:44:14"
+  ],
+  "result": "FAIL"
+}

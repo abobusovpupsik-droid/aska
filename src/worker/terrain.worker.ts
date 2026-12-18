@@ -38,7 +38,7 @@ export interface GenerateRequest {
 export interface ColumnChunk {
   cy: number;
   /** Воксели среза 32³ — main thread хранит их для рейкаста и правок */
-  voxels: Uint8Array;
+  voxels: Uint16Array;
   /** Небесный свет 32³ (0..15) — для локального пересчёта света после правок */
   skyLight: Uint8Array;
   /** Блочный свет 32³ (0..15) — то же для Glowrock */

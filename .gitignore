@@ -52,6 +52,7 @@ docs/qa/*
 !docs/qa/phase-5-3/
 !docs/qa/phase-5-4/
 !docs/qa/phase-5-4-5/
+!docs/qa/phase-5-4-6/
 
 # Root-level captures / one-off recording output (not game assets)
 /*.png
@@ -66,3 +67,29 @@ docs/qa/*
 /tmp/
 /.tmp/
 /scratch/
+
+# Phase 5.4.5 transient capture attempts. The accepted set is
+# visual-acceptance-current-2026-12-07/; keep it and future phase 5.4.6 QA visible.
+docs/qa/phase-5-4-5/.tmp*/
+docs/qa/phase-5-4-5/visual-attempt-*/
+docs/qa/phase-5-4-5/*-attempt-*/
+docs/qa/phase-5-4-5/*-attempt-*.json
+# Old start-screen capture attempts and invalid default-overlay screenshots are not evidence.
+docs/qa/phase-5-4-5/gameplay-start-check-*/*.png
+docs/qa/phase-5-4-5/gameplay-start-check-*/*.mp4
+docs/qa/phase-5-4-5/gameplay-start-check-*/*.webm
+docs/qa/phase-5-4-5/gameplay-start-visual-qa-*/*.png
+docs/qa/phase-5-4-5/gameplay-start-visual-qa-*/*.mp4
+docs/qa/phase-5-4-5/gameplay-start-visual-qa-*/*.webm
+docs/qa/phase-5-4-5/visual-acceptance-final/*.png
+docs/qa/phase-5-4-5/visual-acceptance-final/*.mp4
+docs/qa/phase-5-4-5/visual-acceptance-final/*.webm
+# Temporary pre-cleanup inventory is local scratch, not release evidence.
+docs/qa/phase-5-4-5/image-inventory-before-cleanup-*.json
+scripts/check-*.mjs
+scripts/debug-*.mjs
+scripts/find-*.mjs
+scripts/verify-*.mjs
+scripts/phase545-*.mjs
+scripts/fillchunk-bench-phase-5-4-5*.mjs
+scripts/qa-phase-5-4-5-render-captures-attempt-*.mjs

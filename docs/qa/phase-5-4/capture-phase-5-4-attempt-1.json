@@ -1,0 +1,169 @@
+{
+  "phase": "5.4",
+  "seed": 1,
+  "attempt": 1,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "scenes": [
+    {
+      "key": "inventory",
+      "file": "01-inventory-hotbar-new-resources.png",
+      "description": "Инвентарь/хотбар: все 10 новых ресурсов",
+      "cameraRequested": {
+        "x": 24,
+        "y": 24,
+        "z": 80,
+        "yaw": 0.22,
+        "pitch": -0.12
+      },
+      "expectedHud": {
+        "x": 24,
+        "y": 24,
+        "z": 80
+      },
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 7,
+        "queue": 47
+      },
+      "status": "FAIL",
+      "error": "page.waitForFunction: Timeout 150000ms exceeded.\n    at captureScene (/home/user/scripts/qa-phase-5-4-screenshots.mjs:96:16)\n    at async file:///home/user/scripts/qa-phase-5-4-screenshots.mjs:193:3"
+    },
+    {
+      "key": "resin-torch",
+      "file": "02-resin-torch-light-comparison.png",
+      "description": "Смоляной факел в мире; рядом обычный факел для сравнения (свет 15 против 14)",
+      "cameraRequested": {
+        "x": 95,
+        "y": 21,
+        "z": 108,
+        "yaw": 0,
+        "pitch": -0.25
+      },
+      "expectedHud": {
+        "x": 95,
+        "y": 21,
+        "z": 108
+      },
+      "timeOfDay": 0.02,
+      "before": {
+        "chunks": 163,
+        "queue": 7
+      },
+      "status": "FAIL",
+      "error": "page.waitForFunction: Timeout 150000ms exceeded.\n    at captureScene (/home/user/scripts/qa-phase-5-4-screenshots.mjs:96:16)\n    at async file:///home/user/scripts/qa-phase-5-4-screenshots.mjs:246:3"
+    },
+    {
+      "key": "hay-block",
+      "file": "03-hay-block-placed.png",
+      "description": "Сноп сена (HayBlock), поставлен в мире",
+      "cameraRequested": {
+        "x": 160,
+        "y": 20,
+        "z": 137,
+        "yaw": 0,
+        "pitch": -0.3
+      },
+      "expectedHud": {
+        "x": 160,
+        "y": 20,
+        "z": 137
+      },
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 198,
+        "queue": 0
+      },
+      "status": "FAIL",
+      "error": "page.waitForFunction: Timeout 150000ms exceeded.\n    at captureScene (/home/user/scripts/qa-phase-5-4-screenshots.mjs:96:16)\n    at async file:///home/user/scripts/qa-phase-5-4-screenshots.mjs:308:3"
+    },
+    {
+      "key": "palm-roof",
+      "file": "04-palm-roof-placed.png",
+      "description": "Пальмовая кровля (PalmRoof), поставлена в мире",
+      "cameraRequested": {
+        "x": 224,
+        "y": 20,
+        "z": 169,
+        "yaw": 0,
+        "pitch": -0.3
+      },
+      "expectedHud": {
+        "x": 224,
+        "y": 20,
+        "z": 169
+      },
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 176,
+        "queue": 2
+      },
+      "status": "FAIL",
+      "error": "page.waitForFunction: Timeout 150000ms exceeded.\n    at captureScene (/home/user/scripts/qa-phase-5-4-screenshots.mjs:96:16)\n    at async file:///home/user/scripts/qa-phase-5-4-screenshots.mjs:319:3"
+    },
+    {
+      "key": "conifer-drops",
+      "file": "05-conifer-side-drops.png",
+      "description": "Фактическое ломание кедрового бревна: Смола, Хвоя, Шишка как pickup entities",
+      "cameraRequested": {
+        "x": 285,
+        "y": 20,
+        "z": 199,
+        "yaw": 0,
+        "pitch": -0.3
+      },
+      "expectedHud": {
+        "x": 285,
+        "y": 20,
+        "z": 199
+      },
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 153,
+        "queue": 8
+      },
+      "status": "FAIL",
+      "error": "page.waitForFunction: Timeout 150000ms exceeded.\n    at captureScene (/home/user/scripts/qa-phase-5-4-screenshots.mjs:96:16)\n    at async file:///home/user/scripts/qa-phase-5-4-screenshots.mjs:330:3"
+    },
+    {
+      "key": "desert-plant-drops",
+      "file": "06-desert-plant-side-drops.png",
+      "description": "Фактическое ломание кактуса, сухой травы и мёртвого куста: мякоть, сено, палки как pickup entities",
+      "cameraRequested": {
+        "x": 358,
+        "y": 20,
+        "z": 268,
+        "yaw": 0,
+        "pitch": -0.28
+      },
+      "expectedHud": {
+        "x": 358,
+        "y": 20,
+        "z": 268
+      },
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 154,
+        "queue": 13
+      },
+      "status": "FAIL",
+      "error": "page.waitForFunction: Timeout 150000ms exceeded.\n    at captureScene (/home/user/scripts/qa-phase-5-4-screenshots.mjs:96:16)\n    at async file:///home/user/scripts/qa-phase-5-4-screenshots.mjs:398:3"
+    }
+  ],
+  "browserErrors": [
+    "inventory: page.waitForFunction: Timeout 150000ms exceeded.",
+    "resin-torch: page.waitForFunction: Timeout 150000ms exceeded.",
+    "hay-block: page.waitForFunction: Timeout 150000ms exceeded.",
+    "palm-roof: page.waitForFunction: Timeout 150000ms exceeded.",
+    "conifer-drops: page.waitForFunction: Timeout 150000ms exceeded.",
+    "desert-plant-drops: page.waitForFunction: Timeout 150000ms exceeded."
+  ],
+  "fileHashCheck": {
+    "totalCaptured": 0,
+    "uniqueSha256": 0,
+    "duplicates": 0
+  },
+  "overall": "PARTIAL/FAIL"
+}

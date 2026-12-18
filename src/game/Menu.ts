@@ -19,7 +19,7 @@ export interface WorldEntry {
   seed: number;
   /** Unix-время последнего сохранения */
   savedAt: number;
-  /** Код сохранения (ASKA1....) */
+  /** Код сохранения (ASKA2....; ASKA1 принимается для старых миров) */
   code: string;
 }
 
@@ -279,7 +279,7 @@ export class Menu {
     // Версия — в правом нижнем углу, на всех экранах меню (кроме загрузки:
     // там своя строка прогресса и версия просто мешает)
     const ver = el('div', 'aska-version');
-    ver.innerHTML = 'ASKA <b>0.0.0.5-6</b>';
+    ver.innerHTML = 'ASKA <b>0.0.0.5-7</b>';
     this.versionEl = ver;
     this.root.appendChild(ver);
     document.body.appendChild(this.root);
@@ -458,7 +458,7 @@ export class Menu {
     panel.append(el('h2', undefined, 'ЗАГРУЗИТЬ МИР ПО КОДУ'));
     const ta = el('textarea', 'aska-input') as HTMLTextAreaElement;
     ta.rows = 7;
-    ta.placeholder = 'ASKA1.…';
+    ta.placeholder = 'ASKA2.… (старые ASKA1 тоже поддерживаются)';
     panel.append(ta);
     const btns = el('div', 'aska-btns');
     btns.style.marginTop = '14px';

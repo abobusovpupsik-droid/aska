@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isAboveSnowline } from '../world/biomes';
 
 export type PrecipitationKind = 'none' | 'rain' | 'snow';
 
@@ -21,10 +22,11 @@ export interface WeatherState {
  * Правила осадков (после выбора интенсивности по влажности):
  *  - desert         → precip = 0 (нет осадков, только пыль/дымка визуально)
  *  - snowy          → snow (если precip > порог)
- *  - taiga          → snow если height > snowline, иначе rain
- *  - mountain       → snow если mountain > 0 И height > snowline, иначе rain
+ *  - taiga          → snow если height выше world-space высоты снеговой линии, иначе rain
+ *  - mountain       → snow если mountain > 0 И height выше снеговой линии, иначе rain
  *  - temperate      → rain (по умолчанию для тёплого влажного климата)
  *
+ * `snowline` is a normalized coldness score; isAboveSnowline converts it to Y.
  * Порог снега по температуре: temp < 0.34. При temp >= 0.34 в тайге/горах —
  * дождь, даже если precip > 0.
  */
@@ -68,8 +70,9 @@ export function weatherAt(seed: number, timeSeconds: number, climate: BiomeClima
   if (primary === 'desert') precipitation = 0;
   // Снег только в тайге (выше снеговой линии) и в горах (выше снеговой линии).
   // В саванне и пустыне снега нет. В смешанном лесу — только если mountain overlay.
-  const isSnowCondition = (primary === 'taiga' && height > snowline)
-    || (mountain > 0.05 && height > snowline);
+  const aboveSnowline = isAboveSnowline(height, snowline);
+  const isSnowCondition = (primary === 'taiga' && aboveSnowline)
+    || (mountain > 0.05 && aboveSnowline);
   const kind: PrecipitationKind = precipitation < 0.025 ? 'none'
     : isSnowCondition && temp < 0.34 ? 'snow'
     : 'rain';

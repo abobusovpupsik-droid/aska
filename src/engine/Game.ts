@@ -16,11 +16,11 @@ import { runTerrainTests } from '../world/terrainValidation';
 import { runPhase54Tests } from '../game/phase54Tests';
 import { runPhase545Tests } from '../game/phase545Tests';
 import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
-import { BlockId, isCrossedPlant } from '../world/BlockRegistry';
+import { BlockId, isSolidForCollision } from '../world/BlockRegistry';
 import { blockIdOf, normalizeBlockState } from '../world/BlockState';
 import { hash2D } from '../world/noise';
 import { berryHarvestOf } from '../game/berryHarvest';
-import { teaLeafDropCount } from '../game/teaHarvest';
+import { teaBushHarvestDrops } from '../game/teaHarvest';
 import { ChunkManager } from './ChunkManager';
 import { FloraLayer } from '../world/FloraLayer';
 import { InventoryScreen } from '../game/InventoryScreen';
@@ -30,7 +30,6 @@ import { cachedIconIds } from '../game/ItemIcons';
 import { breakTimeSeconds, costsDurability, miningDropOfBlock, getItemDef, EquipmentItemId, MaterialItemId } from '../game/items';
 import { tryFireRangedWeapon, type RangedUseState } from '../game/Combat';
 import { ItemEntities } from './ItemEntities';
-import { ToolItemId } from '../game/items';
 import { CrackOverlay } from './CrackOverlay';
 import { SunCascades } from './cascades';
 import {
@@ -58,7 +57,7 @@ import type { SsgiEffectCompat as SSGICompat } from './SsgiEffectCompat';
 import type { SSGIEffect } from 'realism-effects';
 import { ExposureEffect } from './ExposureEffect';
 import { ColorGradingEffect } from './ColorGradingEffect';
-import { climateAt, biomeAt } from '../world/biomes';
+import { climateAt, biomeAt, normalizeBiomeSeed, isAboveSnowline } from '../world/biomes';
 import { SEA_LEVEL } from '../world/TerrainGenerator';
 import { weatherAt, WeatherParticles, type WeatherState } from './Weather';
 import { SakuraPetals } from './SakuraPetals';
@@ -689,7 +688,7 @@ export class Game {
     // Коллизии: контроллер спрашивает мир про твёрдость и воду. Вода —
     // отдельный запрос: в неё можно входить, но не «сквозь всё» как раньше.
     this.player.setWorld(
-      (x, y, z) => { const id = blockIdOf(this.world.getBlockWorld(x, y, z)); return id !== BlockId.Air && id !== BlockId.Water && !isCrossedPlant(id); },
+      (x, y, z) => isSolidForCollision(blockIdOf(this.world.getBlockWorld(x, y, z))),
       (x, y, z) => blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.Water,
     );
     // Спавн на поверхность, а не в воздухе: пользователь на тесте летал над
@@ -722,12 +721,9 @@ export class Game {
       // а пауза требовала второго нажатия).
       this.inputRouter?.noteInventoryChange(open);
     };
-    // Стартовый набор (Ф5-1): деревянные кирка, топор и лопата — чтобы игрок
-    // мог сразу ломать камень и дерево и крафтить новые инструменты.
+    // Fresh-world inventory and hotbar intentionally start empty. Players can
+    // punch wood by hand, turn logs into planks, and progress from zero items.
     this.inventoryScreen.onCraft = () => this.playCraft();
-    this.inventoryScreen.addItem(ToolItemId.WoodPickaxe, 1);
-    this.inventoryScreen.addItem(ToolItemId.WoodAxe, 1);
-    this.inventoryScreen.addItem(ToolItemId.WoodShovel, 1);
     this.player.setArmor(
       () => this.inventoryScreen.inventory.getArmorDefense(),
       () => { this.inventoryScreen.inventory.damageArmor(1); this.inventoryScreen.renderAll(); },
@@ -774,6 +770,7 @@ export class Game {
     this.overlay.addEventListener('click', () => this.player.lock());
     this.player.controls.addEventListener('lock', () => this.overlay.classList.add('hidden'));
     this.player.controls.addEventListener('unlock', () => {
+      document.getElementById('help-panel')?.classList.add('hidden');
       // Оверлей-подсказка нужна только в отладочных режимах (без меню).
       // В обычной игре потерю lock обрабатывает InputRouter: он открывает
       // паузу, и оверлей поверх меню выглядел бы мусором.
@@ -781,6 +778,11 @@ export class Game {
       if (!this.inventoryOpen) this.overlay.classList.remove('hidden');
     });
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyH' && !this.inventoryOpen) {
+        e.preventDefault();
+        document.getElementById('help-panel')?.classList.toggle('hidden');
+        this.cancelBreak();
+      }
       if (e.code === 'KeyE') {
         e.preventDefault();
         this.inventoryScreen.toggle();
@@ -1302,7 +1304,7 @@ export class Game {
   /** Загрузить состояние из сохранения: сид, правки, время, игрок */
   restoreSave(data: SaveData): void {
     this.worldSeed = data.seed;
-    this.waterSurface.uniforms.uBiomeSeed.value = data.seed;
+    this.waterSurface.uniforms.uBiomeSeed.value = normalizeBiomeSeed(data.seed);
     this.sakuraPetals?.setSeed(data.seed);
     this.worldName = data.name;
     this.playedSec = data.playedSec ?? 0;
@@ -2232,7 +2234,7 @@ export class Game {
       this.camera.position,
       (x, y, z) => {
         const b = blockIdOf(this.world.getBlockWorld(x, y, z));
-        return b !== BlockId.Air && b !== BlockId.Water && !isCrossedPlant(b);
+        return isSolidForCollision(b);
       },
       (x, y, z) => blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.Water,
       (id, count, durability) => {
@@ -2330,21 +2332,22 @@ export class Game {
         // Блок уничтожен → превращается в выпавший предмет
         this.world.setBlockWorld(hit.x, hit.y, hit.z, BlockId.Air);
         // Блок → предмет: камень даёт булыжник, руда — уголь/руду, трава — землю
-        const dropId = miningDropOfBlock(id, this.inventoryScreen.inventory.getSelected()?.id ?? null);
-        const plantSeedDrops = id !== BlockId.TallGrass || hash2D(hit.x, hit.z, this.world.getSeed() ^ hit.y) < 0.28;
-        if (dropId !== null && plantSeedDrops) this.drops.spawn(dropId, hit.x + 0.5, hit.y + 1.0, hit.z + 0.5, 1);
-        // Phase 5.4: побочные дропы с хвойных, саванны, пустыни (детерминированные, hash2D).
-        // Побочные дропы — только ДОБАВИТЕЛЬНЫЕ, без дублей базового дропа.
         const seed = this.world.getSeed();
-        const r = hash2D(hit.x, hit.z, seed ^ hit.y);
+        const dropId = miningDropOfBlock(id, this.inventoryScreen.inventory.getSelected()?.id ?? null);
+        const plantSeedDrops = id !== BlockId.TallGrass || hash2D(hit.x, hit.z, seed ^ hit.y) < 0.28;
         const pos = hit.x + 0.5;
         const pz = hit.z + 0.5;
         const py = hit.y + 1.0;
-        // Phase 5.4.5: TeaBush keeps its ordinary block-item drop above and
-        // additionally yields a seed/coordinate-deterministic 1–2 TeaLeaf.
         if (id === BlockId.TeaBush) {
-          this.drops.spawn(MaterialItemId.TeaLeaf, pos, py, pz, teaLeafDropCount(hit.x, hit.y, hit.z, seed));
+          for (const drop of teaBushHarvestDrops(hit.x, hit.y, hit.z, seed)) {
+            this.drops.spawn(drop.id, pos, py, pz, drop.count);
+          }
+        } else if (dropId !== null && plantSeedDrops) {
+          this.drops.spawn(dropId, pos, py, pz, 1);
         }
+        // Phase 5.4: побочные дропы с хвойных, саванны, пустыни (детерминированные, hash2D).
+        // Побочные дропы — только ДОБАВИТЕЛЬНЫЕ, без дублей базового дропа.
+        const r = hash2D(hit.x, hit.z, seed ^ hit.y);
         // Хвойные (сосна/BarkPine, кедр/LogCedar, ель/LogSpruce, пихта/LogFir, лиственница/LogLarch):
         // смола (30%) + хвоя (80%, 1–2). Шишка (40%, 1–2) — только кедр и сосна, НЕ ель.
         if (id === BlockId.LogSpruce || id === BlockId.LogFir || id === BlockId.LogLarch ||
@@ -2587,8 +2590,9 @@ export class Game {
       if (this.precipitationOverride !== null) {
         sampledWeather.precipitation = this.precipitationOverride;
         // Снег только в тайге (снеговая линия) или в горах — не в пустыне/саванне
-        const isSnowCondition = (localBiome.primary === 'taiga' && wy > localBiome.snowline)
-          || (localBiome.mountain > 0.05 && wy > localBiome.snowline);
+        const aboveSnowline = isAboveSnowline(wy, localBiome.snowline, SEA_LEVEL);
+        const isSnowCondition = (localBiome.primary === 'taiga' && aboveSnowline)
+          || (localBiome.mountain > 0.05 && aboveSnowline);
         sampledWeather.kind = sampledWeather.precipitation <= 0.01 ? 'none'
           : isSnowCondition && localClimate.temp < 0.34 ? 'snow' : 'rain';
       }
@@ -2596,6 +2600,7 @@ export class Game {
       const weather = sampledWeather;
       this.wind.uniforms.uWindDir.value.set(weather.wind[0], weather.wind[1]);
       this.wind.update(dt);
+      this.flora?.update(this.elapsed);
       this.wind.uniforms.uWindStrength.value += (weather.windStrength - this.wind.uniforms.uWindStrength.value) * Math.min(1, dt * 0.8);
       this.lighting.uFogBeta.value = this.baseFogBeta * (1 + weather.fog * 2.0);
       this.skyDome.setWeatherCloudCoverage(0.18 + weather.cloud * 0.64, dt);

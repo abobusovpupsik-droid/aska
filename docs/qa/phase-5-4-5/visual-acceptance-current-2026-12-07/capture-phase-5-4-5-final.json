@@ -1,0 +1,3574 @@
+{
+  "phase": "5.4.5",
+  "attempt": "phase-5-4-5-current-source-2026-12-07",
+  "scope": "full-acceptance",
+  "runRequestedScenes": [
+    "rainbow-water-banks"
+  ],
+  "requestedScenes": [
+    "river-bank-channel",
+    "non-mountain-slope",
+    "mountain-stone-slope",
+    "asian-cutout-flora-tea-bush",
+    "asian-magnolia-sakura",
+    "rainbow-tree-ground-flora",
+    "rainbow-smooth-transition",
+    "asian-smooth-transition",
+    "rainbow-water-banks"
+  ],
+  "outputDirectory": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07",
+  "seed": 1,
+  "renderRadiusChunks": 1,
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "timeOfDay": 0.34,
+  "renderTier": "medium",
+  "ssgi": "off",
+  "lightMode": "low",
+  "captureMechanism": "Vite development server from current source + __askaSetCam + normal RAF/worker streaming + live World/terrain/biome/water witnesses + Playwright screenshots; Rainbow spectrum frames hold the production uWindTime/uTime uniforms at 0 and 8 seconds",
+  "startedAt": "2026-12-18T13:12:17.605Z",
+  "scenes": [
+    {
+      "key": "river-bank-channel",
+      "file": "01-river-bank-channel.png",
+      "seed": 1,
+      "description": "Seed-1 inland temperate river with its current-source 3-block channel and two dry Sand cells on each bank; live voxel and cross-section witnesses are checked from a clear east-bank view.",
+      "cameraRequested": {
+        "x": 430,
+        "y": 25,
+        "z": -1804,
+        "yaw": 1.5707963267948966,
+        "pitch": -0.45
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": 430,
+        "z": -1804
+      },
+      "warmPoints": [
+        {
+          "x": 430,
+          "z": -1804
+        },
+        {
+          "x": 421,
+          "z": -1804
+        },
+        {
+          "x": 418,
+          "z": -1804
+        },
+        {
+          "x": 419,
+          "z": -1804
+        },
+        {
+          "x": 423,
+          "z": -1804
+        },
+        {
+          "x": 424,
+          "z": -1804
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 0,
+        "queue": 9
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 81789,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": 430,
+          "y": 27,
+          "z": -1804
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": 430,
+            "z": -1804,
+            "loaded": true
+          },
+          {
+            "x": 421,
+            "z": -1804,
+            "loaded": true
+          },
+          {
+            "x": 418,
+            "z": -1804,
+            "loaded": true
+          },
+          {
+            "x": 419,
+            "z": -1804,
+            "loaded": true
+          },
+          {
+            "x": 423,
+            "z": -1804,
+            "loaded": true
+          },
+          {
+            "x": 424,
+            "z": -1804,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x 430 · y 27 · z -1804",
+        "hudParsed": {
+          "x": 430,
+          "y": 27,
+          "z": -1804
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": false,
+          "count": 0,
+          "enabled": false
+        },
+        "camera": {
+          "x": 430,
+          "y": 26.62,
+          "z": -1804,
+          "yaw": 1.5707963267948966,
+          "pitch": -0.45,
+          "fov": 75
+        },
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 10.544700000008552,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.5907515736045464,
+          "humidity": 0.4360854944948632,
+          "cloud": 0.43315952752771086,
+          "fog": 0.14721709889897266,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.3926220758501584
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": 430,
+            "z": -1804,
+            "chunk": [
+              13,
+              -57
+            ],
+            "loaded": true
+          },
+          {
+            "x": 421,
+            "z": -1804,
+            "chunk": [
+              13,
+              -57
+            ],
+            "loaded": true
+          },
+          {
+            "x": 418,
+            "z": -1804,
+            "chunk": [
+              13,
+              -57
+            ],
+            "loaded": true
+          },
+          {
+            "x": 419,
+            "z": -1804,
+            "chunk": [
+              13,
+              -57
+            ],
+            "loaded": true
+          },
+          {
+            "x": 423,
+            "z": -1804,
+            "chunk": [
+              13,
+              -57
+            ],
+            "loaded": true
+          },
+          {
+            "x": 424,
+            "z": -1804,
+            "chunk": [
+              13,
+              -57
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [
+          {
+            "label": "river Water core",
+            "x": 421,
+            "y": 20,
+            "z": -1804,
+            "id": 12,
+            "loaded": true,
+            "worldId": 12,
+            "terrainId": 12
+          },
+          {
+            "label": "left Sand bank cell 1/2",
+            "x": 419,
+            "y": 19,
+            "z": -1804,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          },
+          {
+            "label": "left Sand bank cell 2/2",
+            "x": 418,
+            "y": 19,
+            "z": -1804,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          },
+          {
+            "label": "right Sand bank cell 1/2",
+            "x": 423,
+            "y": 20,
+            "z": -1804,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          },
+          {
+            "label": "right Sand bank cell 2/2",
+            "x": 424,
+            "y": 21,
+            "z": -1804,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          }
+        ],
+        "treeWitnesses": [],
+        "biomeWitness": {
+          "point": {
+            "x": 421,
+            "z": -1804
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 0.8083294552352179,
+            "taiga": 0,
+            "desert": 0,
+            "savanna": 0.19167054476478207
+          },
+          "regionalWeights": {
+            "asian": 0.22994954468131218,
+            "rainbow": 0
+          },
+          "mountain": 0,
+          "snowline": 0,
+          "ground": 19,
+          "water": 20
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": {
+          "point": {
+            "x": 421,
+            "z": -1804
+          },
+          "ground": 19,
+          "waterLevel": 20,
+          "terrainBlockId": 12,
+          "liveSurfaceTop": 21,
+          "regionalWeights": {
+            "asian": 0.22994954468131218,
+            "rainbow": 0
+          }
+        },
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": {
+          "centerX": 421,
+          "centerZ": -1804,
+          "axis": "x",
+          "start": -1,
+          "end": 1,
+          "width": 3,
+          "minWidth": 2,
+          "maxWidth": 4,
+          "bankId": 4,
+          "banks": [
+            {
+              "offset": -2,
+              "x": 419,
+              "z": -1804,
+              "ground": 19,
+              "water": -1,
+              "surfaceBlockId": 4
+            },
+            {
+              "offset": -3,
+              "x": 418,
+              "z": -1804,
+              "ground": 19,
+              "water": -1,
+              "surfaceBlockId": 4
+            },
+            {
+              "offset": 2,
+              "x": 423,
+              "z": -1804,
+              "ground": 20,
+              "water": -1,
+              "surfaceBlockId": 4
+            },
+            {
+              "offset": 3,
+              "x": 424,
+              "z": -1804,
+              "ground": 21,
+              "water": -1,
+              "surfaceBlockId": 4
+            }
+          ]
+        },
+        "slopeWitness": null,
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "expectedClimateResult": {
+        "id": "temperate",
+        "min": 0.75,
+        "actual": 0.8083294552352179
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/01-river-bank-channel.png",
+        "bytes": 560994,
+        "sha256": "dee56a2a0013f6db19f397826508fb7df791a541892605968b0112c6ae21fe20"
+      }
+    },
+    {
+      "key": "non-mountain-slope",
+      "file": "02-non-mountain-slope.png",
+      "seed": 1,
+      "description": "Seed-1 dry non-mountain grass grade rises 8 blocks across 32 columns with adjacent steps no steeper than 45 degrees.",
+      "cameraRequested": {
+        "x": -3850,
+        "y": 21,
+        "z": -4066,
+        "yaw": -1.5707963267948966,
+        "pitch": -0.25
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -3850,
+        "z": -4066
+      },
+      "warmPoints": [
+        {
+          "x": -3850,
+          "z": -4066
+        },
+        {
+          "x": -3834,
+          "z": -4066
+        },
+        {
+          "x": -3818,
+          "z": -4066
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 6,
+        "queue": 7
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 166072,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -3850,
+          "y": 23,
+          "z": -4066
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -3850,
+            "z": -4066,
+            "loaded": true
+          },
+          {
+            "x": -3834,
+            "z": -4066,
+            "loaded": true
+          },
+          {
+            "x": -3818,
+            "z": -4066,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 29,
+        "queue": 1,
+        "pending": 0,
+        "inflight": 1,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -3850 · y 23 · z -4066",
+        "hudParsed": {
+          "x": -3850,
+          "y": 23,
+          "z": -4066
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": false,
+          "count": 0,
+          "enabled": false
+        },
+        "camera": {
+          "x": -3850,
+          "y": 22.62,
+          "z": -4066,
+          "yaw": -1.5707963267948966,
+          "pitch": -0.25,
+          "fov": 60
+        },
+        "chunks": 29,
+        "queue": 1,
+        "pending": 0,
+        "inflight": 1,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 23.807000000007527,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.36528347636346153,
+          "humidity": 0.3950884179279559,
+          "cloud": 0.4110211061815809,
+          "fog": 0.1390176835855912,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.9569535090425052
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -3850,
+            "z": -4066,
+            "chunk": [
+              -121,
+              -128
+            ],
+            "loaded": true
+          },
+          {
+            "x": -3834,
+            "z": -4066,
+            "chunk": [
+              -120,
+              -128
+            ],
+            "loaded": true
+          },
+          {
+            "x": -3818,
+            "z": -4066,
+            "chunk": [
+              -120,
+              -128
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [],
+        "treeWitnesses": [],
+        "biomeWitness": null,
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null,
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": null,
+        "slopeWitness": {
+          "samples": [
+            {
+              "x": -3850,
+              "z": -4066,
+              "ground": 17,
+              "mountain": 0.09660233393510184,
+              "water": -1
+            },
+            {
+              "x": -3849,
+              "z": -4066,
+              "ground": 17,
+              "mountain": 0.08380316687628216,
+              "water": -1
+            },
+            {
+              "x": -3848,
+              "z": -4066,
+              "ground": 17,
+              "mountain": 0.07179624527789866,
+              "water": -1
+            },
+            {
+              "x": -3847,
+              "z": -4066,
+              "ground": 17,
+              "mountain": 0.06061226367675629,
+              "water": -1
+            },
+            {
+              "x": -3846,
+              "z": -4066,
+              "ground": 17,
+              "mountain": 0.05028131300493542,
+              "water": -1
+            },
+            {
+              "x": -3845,
+              "z": -4066,
+              "ground": 17,
+              "mountain": 0.04083285761980401,
+              "water": -1
+            },
+            {
+              "x": -3844,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0.032295712785166505,
+              "water": -1
+            },
+            {
+              "x": -3843,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0.024698022615614698,
+              "water": -1
+            },
+            {
+              "x": -3842,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0.01806723849595127,
+              "water": -1
+            },
+            {
+              "x": -3841,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0.012430097987312249,
+              "water": -1
+            },
+            {
+              "x": -3840,
+              "z": -4066,
+              "ground": 19,
+              "mountain": 0.007812604231230808,
+              "water": -1
+            },
+            {
+              "x": -3839,
+              "z": -4066,
+              "ground": 19,
+              "mountain": 0.004240005862621778,
+              "water": -1
+            },
+            {
+              "x": -3838,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0.0017367774423411057,
+              "water": -1
+            },
+            {
+              "x": -3837,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0.00032660041961064844,
+              "water": -1
+            },
+            {
+              "x": -3836,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3835,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3834,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3833,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3832,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3831,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3830,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3829,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3828,
+              "z": -4066,
+              "ground": 18,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3827,
+              "z": -4066,
+              "ground": 19,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3826,
+              "z": -4066,
+              "ground": 20,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3825,
+              "z": -4066,
+              "ground": 20,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3824,
+              "z": -4066,
+              "ground": 21,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3823,
+              "z": -4066,
+              "ground": 22,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3822,
+              "z": -4066,
+              "ground": 23,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3821,
+              "z": -4066,
+              "ground": 24,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3820,
+              "z": -4066,
+              "ground": 24,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3819,
+              "z": -4066,
+              "ground": 24,
+              "mountain": 0,
+              "water": -1
+            },
+            {
+              "x": -3818,
+              "z": -4066,
+              "ground": 25,
+              "mountain": 0,
+              "water": -1
+            }
+          ],
+          "heightRange": [
+            17,
+            25
+          ],
+          "maxAdjacentDelta": 1,
+          "maxAngle": 45,
+          "maxMountain": 0.09660233393510184,
+          "wetSamples": 0,
+          "allowedMaxAngle": 45,
+          "allowedMaxMountain": 0.2
+        },
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/02-non-mountain-slope.png",
+        "bytes": 555231,
+        "sha256": "89a6c5b8dba484c14c7e166d83d6afc7140b7bc04181b129a2c03827cb36789c"
+      }
+    },
+    {
+      "key": "mountain-stone-slope",
+      "file": "03-mountain-stone-slope.png",
+      "seed": 1,
+      "description": "Current-source seed-1 high-mountain Stone shoulder; four exposed faces and the mountain overlay are checked in a single live column.",
+      "cameraRequested": {
+        "x": -15092,
+        "y": 54,
+        "z": -13328,
+        "yaw": -0.6,
+        "pitch": -0.18
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -15092,
+        "z": -13328
+      },
+      "warmPoints": [
+        {
+          "x": -15092,
+          "z": -13328
+        },
+        {
+          "x": -15085,
+          "z": -13344
+        },
+        {
+          "x": -15099,
+          "z": -13334
+        },
+        {
+          "x": -15100,
+          "z": -13317
+        },
+        {
+          "x": -15084,
+          "z": -13326
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 34,
+        "queue": 0
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 16359,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -15092,
+          "y": 56,
+          "z": -13328
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -15092,
+            "z": -13328,
+            "loaded": true
+          },
+          {
+            "x": -15085,
+            "z": -13344,
+            "loaded": true
+          },
+          {
+            "x": -15099,
+            "z": -13334,
+            "loaded": true
+          },
+          {
+            "x": -15100,
+            "z": -13317,
+            "loaded": true
+          },
+          {
+            "x": -15084,
+            "z": -13326,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 8,
+        "queue": 7,
+        "pending": 3,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -15092 · y 56 · z -13328",
+        "hudParsed": {
+          "x": -15092,
+          "y": 56,
+          "z": -13328
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": false,
+          "count": 0,
+          "enabled": false
+        },
+        "camera": {
+          "x": -15092,
+          "y": 55.62,
+          "z": -13328,
+          "yaw": -0.6,
+          "pitch": -0.18,
+          "fov": 75
+        },
+        "chunks": 8,
+        "queue": 7,
+        "pending": 3,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 26.427900000007934,
+          "kind": "snow",
+          "precipitation": 0.7789995706910116,
+          "temperature": 0.27839886064419783,
+          "humidity": 0.7695313514749248,
+          "cloud": 0.8936601357457082,
+          "fog": 0.6501460298819515,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.9569535090425052
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -15092,
+            "z": -13328,
+            "chunk": [
+              -472,
+              -417
+            ],
+            "loaded": true
+          },
+          {
+            "x": -15085,
+            "z": -13344,
+            "chunk": [
+              -472,
+              -417
+            ],
+            "loaded": true
+          },
+          {
+            "x": -15099,
+            "z": -13334,
+            "chunk": [
+              -472,
+              -417
+            ],
+            "loaded": true
+          },
+          {
+            "x": -15100,
+            "z": -13317,
+            "chunk": [
+              -472,
+              -417
+            ],
+            "loaded": true
+          },
+          {
+            "x": -15084,
+            "z": -13326,
+            "chunk": [
+              -472,
+              -417
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [
+          {
+            "label": "exposed Stone mountain low shoulder",
+            "x": -15085,
+            "y": 38,
+            "z": -13344,
+            "id": 3,
+            "loaded": true,
+            "worldId": 3,
+            "terrainId": 3
+          },
+          {
+            "label": "exposed Stone mountain crest",
+            "x": -15099,
+            "y": 48,
+            "z": -13334,
+            "id": 3,
+            "loaded": true,
+            "worldId": 3,
+            "terrainId": 3
+          },
+          {
+            "label": "exposed Stone high slope",
+            "x": -15100,
+            "y": 45,
+            "z": -13317,
+            "id": 3,
+            "loaded": true,
+            "worldId": 3,
+            "terrainId": 3
+          },
+          {
+            "label": "exposed Stone ridge face",
+            "x": -15084,
+            "y": 45,
+            "z": -13326,
+            "id": 3,
+            "loaded": true,
+            "worldId": 3,
+            "terrainId": 3
+          }
+        ],
+        "treeWitnesses": [],
+        "biomeWitness": {
+          "point": {
+            "x": -15092,
+            "z": -13328
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 0.5,
+            "taiga": 0,
+            "desert": 0,
+            "savanna": 0.5
+          },
+          "regionalWeights": {
+            "asian": 0,
+            "rainbow": 0
+          },
+          "mountain": 0.9736434750932115,
+          "snowline": 0,
+          "ground": 45,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": {
+          "samples": [
+            {
+              "point": {
+                "x": -15085,
+                "z": -13344
+              },
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.5,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.5
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0
+              },
+              "mountain": 0.9490742114356211,
+              "snowline": 0,
+              "ground": 38,
+              "water": -1,
+              "surfaceBlockId": 3
+            },
+            {
+              "point": {
+                "x": -15099,
+                "z": -13334
+              },
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.5,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.5
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0
+              },
+              "mountain": 0.987722733818657,
+              "snowline": 0,
+              "ground": 48,
+              "water": -1,
+              "surfaceBlockId": 3
+            },
+            {
+              "point": {
+                "x": -15100,
+                "z": -13317
+              },
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.5,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.5
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0
+              },
+              "mountain": 0.9937177304405338,
+              "snowline": 0,
+              "ground": 45,
+              "water": -1,
+              "surfaceBlockId": 3
+            },
+            {
+              "point": {
+                "x": -15084,
+                "z": -13326
+              },
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.5,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.5
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0
+              },
+              "mountain": 0.9505016226464742,
+              "snowline": 0,
+              "ground": 45,
+              "water": -1,
+              "surfaceBlockId": 3
+            }
+          ]
+        },
+        "waterWitness": null,
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": null,
+        "slopeWitness": null,
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "mountainProfileCheck": {
+        "minMountain": 0.9,
+        "minGround": 34,
+        "mountainWeights": [
+          0.9490742114356211,
+          0.987722733818657,
+          0.9937177304405338,
+          0.9505016226464742
+        ],
+        "groundHeights": [
+          38,
+          48,
+          45,
+          45
+        ],
+        "allElevated": true,
+        "surfaceBlockIds": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "noDirtOrGrass": true
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/03-mountain-stone-slope.png",
+        "bytes": 592434,
+        "sha256": "074c4dd16615a783278ff193a27dc741e03c3e8b74b26237bab6535d46bcfbdb"
+      }
+    },
+    {
+      "key": "asian-cutout-flora-tea-bush",
+      "file": "04-asian-cutout-flora-tea-bush.png",
+      "seed": 1,
+      "description": "Seed-1 Asian pond-bank view framing a naturally placed TeaBush with a nearby Asian Iris and Fern across the water; live block IDs and Asian weight are checked.",
+      "cameraRequested": {
+        "x": -13049,
+        "y": 28,
+        "z": -9685,
+        "yaw": -3.141592653589793,
+        "pitch": -0.69
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -13049,
+        "z": -9685
+      },
+      "warmPoints": [
+        {
+          "x": -13049,
+          "z": -9685
+        },
+        {
+          "x": -13049,
+          "z": -9680
+        },
+        {
+          "x": -13055,
+          "z": -9677
+        },
+        {
+          "x": -13045,
+          "z": -9676
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 0,
+        "queue": 9
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 73094,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -13049,
+          "y": 30,
+          "z": -9685
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -13049,
+            "z": -9685,
+            "loaded": true
+          },
+          {
+            "x": -13049,
+            "z": -9680,
+            "loaded": true
+          },
+          {
+            "x": -13055,
+            "z": -9677,
+            "loaded": true
+          },
+          {
+            "x": -13045,
+            "z": -9676,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -13049 · y 30 · z -9685",
+        "hudParsed": {
+          "x": -13049,
+          "y": 30,
+          "z": -9685
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": true,
+          "count": 192,
+          "enabled": true
+        },
+        "camera": {
+          "x": -13049,
+          "y": 29.62,
+          "z": -9685,
+          "yaw": -3.141592653589793,
+          "pitch": -0.69,
+          "fov": 50
+        },
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 13.391099999997735,
+          "kind": "rain",
+          "precipitation": 0.3003468739695166,
+          "temperature": 0.4662759637767835,
+          "humidity": 0.6380456929734355,
+          "cloud": 0.6503429093351659,
+          "fog": 0.30774788818249377,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.6043158672713287
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -13049,
+            "z": -9685,
+            "chunk": [
+              -408,
+              -303
+            ],
+            "loaded": true
+          },
+          {
+            "x": -13049,
+            "z": -9680,
+            "chunk": [
+              -408,
+              -303
+            ],
+            "loaded": true
+          },
+          {
+            "x": -13055,
+            "z": -9677,
+            "chunk": [
+              -408,
+              -303
+            ],
+            "loaded": true
+          },
+          {
+            "x": -13045,
+            "z": -9676,
+            "chunk": [
+              -408,
+              -303
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [
+          {
+            "label": "TeaBush on Asian grass",
+            "x": -13049,
+            "y": 25,
+            "z": -9680,
+            "id": 89,
+            "loaded": true,
+            "worldId": 89,
+            "terrainId": 89
+          },
+          {
+            "label": "Asian Iris cutout",
+            "x": -13055,
+            "y": 24,
+            "z": -9677,
+            "id": 94,
+            "loaded": true,
+            "worldId": 94,
+            "terrainId": 94
+          },
+          {
+            "label": "Asian Fern cutout",
+            "x": -13045,
+            "y": 24,
+            "z": -9676,
+            "id": 95,
+            "loaded": true,
+            "worldId": 95,
+            "terrainId": 95
+          }
+        ],
+        "treeWitnesses": [],
+        "biomeWitness": {
+          "point": {
+            "x": -13049,
+            "z": -9680
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 1,
+            "taiga": 0,
+            "desert": 0,
+            "savanna": 0
+          },
+          "regionalWeights": {
+            "asian": 0.9778278106091257,
+            "rainbow": 0
+          },
+          "mountain": 0,
+          "snowline": 0,
+          "ground": 24,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null,
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": null,
+        "slopeWitness": null,
+        "verticalPlantWitness": {
+          "kind": "TeaBush",
+          "point": {
+            "x": -13049,
+            "z": -9680
+          },
+          "baseY": 25,
+          "expectedId": 89,
+          "height": 1,
+          "blockAbove": 0
+        }
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "expectedRegionResult": {
+        "id": "asian",
+        "min": 0.9,
+        "actual": 0.9778278106091257
+      },
+      "verticalPlantResult": {
+        "kind": "TeaBush",
+        "point": {
+          "x": -13049,
+          "z": -9680
+        },
+        "baseY": 25,
+        "expectedId": 89,
+        "height": 1,
+        "blockAbove": 0,
+        "minHeight": 1,
+        "maxHeight": 1
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/04-asian-cutout-flora-tea-bush.png",
+        "bytes": 620839,
+        "sha256": "6dfb8f81aba1c1c58a5832bfbba34d89faa1e59ebe856759185568fe4fcc3535"
+      }
+    },
+    {
+      "key": "asian-magnolia-sakura",
+      "file": "05-asian-magnolia-sakura.png",
+      "seed": 1,
+      "description": "Seed-1 Asian grove framing a natural Sakura and nearby Magnolia; both live trunks/leaves and Asian weights are checked from one loaded terrain column.",
+      "cameraRequested": {
+        "x": -12771,
+        "y": 22,
+        "z": -9719,
+        "yaw": 2.717,
+        "pitch": -0.1
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -12771,
+        "z": -9719
+      },
+      "warmPoints": [
+        {
+          "x": -12771,
+          "z": -9719
+        },
+        {
+          "x": -12780,
+          "z": -9699
+        },
+        {
+          "x": -12776,
+          "z": -9708
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 5,
+        "queue": 7
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 64994,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -12771,
+          "y": 24,
+          "z": -9719
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -12771,
+            "z": -9719,
+            "loaded": true
+          },
+          {
+            "x": -12780,
+            "z": -9699,
+            "loaded": true
+          },
+          {
+            "x": -12776,
+            "z": -9708,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -12771 · y 24 · z -9719",
+        "hudParsed": {
+          "x": -12771,
+          "y": 24,
+          "z": -9719
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": true,
+          "count": 192,
+          "enabled": true
+        },
+        "camera": {
+          "x": -12771,
+          "y": 23.62,
+          "z": -9719,
+          "yaw": 2.717,
+          "pitch": -0.1,
+          "fov": 60
+        },
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 16.879299999998857,
+          "kind": "rain",
+          "precipitation": 0.4672206349786057,
+          "temperature": 0.6712780589161447,
+          "humidity": 0.7519003671460109,
+          "cloud": 0.7718989873516288,
+          "fog": 0.3972683274206445,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.8235181194060224
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -12771,
+            "z": -9719,
+            "chunk": [
+              -400,
+              -304
+            ],
+            "loaded": true
+          },
+          {
+            "x": -12780,
+            "z": -9699,
+            "chunk": [
+              -400,
+              -304
+            ],
+            "loaded": true
+          },
+          {
+            "x": -12776,
+            "z": -9708,
+            "chunk": [
+              -400,
+              -304
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [],
+        "treeWitnesses": [
+          {
+            "kind": "sakura",
+            "root": {
+              "x": -12780,
+              "z": -9699
+            },
+            "baseY": 18,
+            "barkIdExpected": 20,
+            "barkIdActual": 20,
+            "leafIdExpected": 13,
+            "leafWitness": {
+              "x": -12780,
+              "y": 19,
+              "z": -9700,
+              "terrainId": 13
+            },
+            "rootColumnLoaded": true,
+            "biome": {
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.692386704560548,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.3076132954394521
+              },
+              "regionalWeights": {
+                "asian": 1,
+                "rainbow": 0
+              },
+              "mountain": 0,
+              "snowline": 0,
+              "ground": 17,
+              "water": -1
+            }
+          },
+          {
+            "kind": "magnolia",
+            "root": {
+              "x": -12776,
+              "z": -9708
+            },
+            "baseY": 18,
+            "barkIdExpected": 87,
+            "barkIdActual": 87,
+            "leafIdExpected": 88,
+            "leafWitness": {
+              "x": -12778,
+              "y": 20,
+              "z": -9709,
+              "terrainId": 88
+            },
+            "rootColumnLoaded": true,
+            "biome": {
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.6458683121504265,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.3541316878495735
+              },
+              "regionalWeights": {
+                "asian": 1,
+                "rainbow": 0
+              },
+              "mountain": 0,
+              "snowline": 0,
+              "ground": 17,
+              "water": -1
+            }
+          }
+        ],
+        "biomeWitness": {
+          "point": {
+            "x": -12780,
+            "z": -9699
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 0.692386704560548,
+            "taiga": 0,
+            "desert": 0,
+            "savanna": 0.3076132954394521
+          },
+          "regionalWeights": {
+            "asian": 1,
+            "rainbow": 0
+          },
+          "mountain": 0,
+          "snowline": 0,
+          "ground": 17,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null,
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": null,
+        "slopeWitness": null,
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "treeWitnessResults": [
+        {
+          "kind": "sakura",
+          "root": {
+            "x": -12780,
+            "z": -9699
+          },
+          "baseY": 18,
+          "barkIdExpected": 20,
+          "barkIdActual": 20,
+          "leafIdExpected": 13,
+          "leafWitness": {
+            "x": -12780,
+            "y": 19,
+            "z": -9700,
+            "terrainId": 13
+          },
+          "rootColumnLoaded": true,
+          "biome": {
+            "primary": "temperate",
+            "climateWeights": {
+              "temperate": 0.692386704560548,
+              "taiga": 0,
+              "desert": 0,
+              "savanna": 0.3076132954394521
+            },
+            "regionalWeights": {
+              "asian": 1,
+              "rainbow": 0
+            },
+            "mountain": 0,
+            "snowline": 0,
+            "ground": 17,
+            "water": -1
+          }
+        },
+        {
+          "kind": "magnolia",
+          "root": {
+            "x": -12776,
+            "z": -9708
+          },
+          "baseY": 18,
+          "barkIdExpected": 87,
+          "barkIdActual": 87,
+          "leafIdExpected": 88,
+          "leafWitness": {
+            "x": -12778,
+            "y": 20,
+            "z": -9709,
+            "terrainId": 88
+          },
+          "rootColumnLoaded": true,
+          "biome": {
+            "primary": "temperate",
+            "climateWeights": {
+              "temperate": 0.6458683121504265,
+              "taiga": 0,
+              "desert": 0,
+              "savanna": 0.3541316878495735
+            },
+            "regionalWeights": {
+              "asian": 1,
+              "rainbow": 0
+            },
+            "mountain": 0,
+            "snowline": 0,
+            "ground": 17,
+            "water": -1
+          }
+        }
+      ],
+      "expectedRegionResult": {
+        "id": "asian",
+        "min": 0.9,
+        "actual": 1
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-asian-magnolia-sakura.png",
+        "bytes": 622484,
+        "sha256": "497a4179b165684e6e6b6d18010a4c836cf37498f06f87035e3e95788d2ce4ae"
+      }
+    },
+    {
+      "key": "rainbow-tree-ground-flora",
+      "file": "06-rainbow-white-trunk-ground-flora.png",
+      "seed": 1,
+      "description": "Seed-1 Rainbow grove with a light neutral LogRainbow trunk, Rainbow foliage, Rainbow Bloom and Prism Grass; all live tree/plant witnesses share one loaded column.",
+      "cameraRequested": {
+        "x": -365,
+        "y": 26,
+        "z": -15917,
+        "yaw": -0.708,
+        "pitch": -0.02
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -365,
+        "z": -15917
+      },
+      "warmPoints": [
+        {
+          "x": -365,
+          "z": -15917
+        },
+        {
+          "x": -355,
+          "z": -15927
+        },
+        {
+          "x": -359,
+          "z": -15924
+        },
+        {
+          "x": -357,
+          "z": -15928
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 22,
+        "queue": 1
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 28551,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -365,
+          "y": 28,
+          "z": -15917
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -365,
+            "z": -15917,
+            "loaded": true
+          },
+          {
+            "x": -355,
+            "z": -15927,
+            "loaded": true
+          },
+          {
+            "x": -359,
+            "z": -15924,
+            "loaded": true
+          },
+          {
+            "x": -357,
+            "z": -15928,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 2,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -365 · y 28 · z -15917",
+        "hudParsed": {
+          "x": -365,
+          "y": 28,
+          "z": -15917
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": false,
+          "count": 0,
+          "enabled": false
+        },
+        "camera": {
+          "x": -365,
+          "y": 27.62,
+          "z": -15917,
+          "yaw": -0.708,
+          "pitch": -0.02,
+          "fov": 52
+        },
+        "chunks": 2,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 19.83480000000076,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.4100495188533742,
+          "humidity": 0.29814565366485374,
+          "cloud": 0.3586720134795057,
+          "fog": 0.11962913073297074,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.936304176971715
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -365,
+            "z": -15917,
+            "chunk": [
+              -12,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -355,
+            "z": -15927,
+            "chunk": [
+              -12,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -359,
+            "z": -15924,
+            "chunk": [
+              -12,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -357,
+            "z": -15928,
+            "chunk": [
+              -12,
+              -498
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [
+          {
+            "label": "Rainbow Bloom cutout",
+            "x": -359,
+            "y": 24,
+            "z": -15924,
+            "id": 96,
+            "loaded": true,
+            "worldId": 96,
+            "terrainId": 96
+          },
+          {
+            "label": "Prism Grass cutout",
+            "x": -357,
+            "y": 23,
+            "z": -15928,
+            "id": 97,
+            "loaded": true,
+            "worldId": 97,
+            "terrainId": 97
+          }
+        ],
+        "treeWitnesses": [
+          {
+            "kind": "rainbow",
+            "root": {
+              "x": -355,
+              "z": -15927
+            },
+            "baseY": 22,
+            "barkIdExpected": 92,
+            "barkIdActual": 92,
+            "leafIdExpected": 93,
+            "leafWitness": {
+              "x": -355,
+              "y": 24,
+              "z": -15928,
+              "terrainId": 93
+            },
+            "rootColumnLoaded": true,
+            "biome": {
+              "primary": "taiga",
+              "climateWeights": {
+                "temperate": 0.4161400515769223,
+                "taiga": 0.5838599484230776,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.9436034327911794
+              },
+              "mountain": 0,
+              "snowline": 0.09445332897829288,
+              "ground": 21,
+              "water": -1
+            }
+          }
+        ],
+        "biomeWitness": {
+          "point": {
+            "x": -355,
+            "z": -15927
+          },
+          "primary": "taiga",
+          "climateWeights": {
+            "temperate": 0.4161400515769223,
+            "taiga": 0.5838599484230776,
+            "desert": 0,
+            "savanna": 0
+          },
+          "regionalWeights": {
+            "asian": 0,
+            "rainbow": 0.9436034327911794
+          },
+          "mountain": 0,
+          "snowline": 0.09445332897829288,
+          "ground": 21,
+          "water": -1
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": null,
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": null,
+        "slopeWitness": null,
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "treeWitnessResults": [
+        {
+          "kind": "rainbow",
+          "root": {
+            "x": -355,
+            "z": -15927
+          },
+          "baseY": 22,
+          "barkIdExpected": 92,
+          "barkIdActual": 92,
+          "leafIdExpected": 93,
+          "leafWitness": {
+            "x": -355,
+            "y": 24,
+            "z": -15928,
+            "terrainId": 93
+          },
+          "rootColumnLoaded": true,
+          "biome": {
+            "primary": "taiga",
+            "climateWeights": {
+              "temperate": 0.4161400515769223,
+              "taiga": 0.5838599484230776,
+              "desert": 0,
+              "savanna": 0
+            },
+            "regionalWeights": {
+              "asian": 0,
+              "rainbow": 0.9436034327911794
+            },
+            "mountain": 0,
+            "snowline": 0.09445332897829288,
+            "ground": 21,
+            "water": -1
+          }
+        }
+      ],
+      "expectedRegionResult": {
+        "id": "rainbow",
+        "min": 0.9,
+        "actual": 0.9436034327911794
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/06-rainbow-white-trunk-ground-flora.png",
+        "bytes": 827266,
+        "sha256": "04e2de01330f7ed9506a88779fbee88acae73edce3fa0630ece6737c93e79cef"
+      },
+      "rainbowSpectrumEvidence": {
+        "requestedTimes": [
+          0,
+          8
+        ],
+        "captures": [
+          {
+            "time": 0,
+            "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-0.png",
+            "bytes": 894845,
+            "sha256": "441e390fc934d55ccdb0fcd2e8c0d6eea143841c41dc54473db5ef94d3a1032e",
+            "clocks": {
+              "windTime": 0,
+              "floraTime": 0,
+              "elapsed": 22.011399999998552
+            }
+          },
+          {
+            "time": 8,
+            "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-8.png",
+            "bytes": 906322,
+            "sha256": "798f06220b35f327656562a192724cfdd07e24045a6491cb4652163c8e73cd10",
+            "clocks": {
+              "windTime": 8,
+              "floraTime": 8,
+              "elapsed": 24.390699999999327
+            }
+          }
+        ],
+        "pixelDelta": {
+          "roi": {
+            "x": 250,
+            "y": 60,
+            "width": 460,
+            "height": 390
+          },
+          "pixels": 179400,
+          "meanAbsRgbNormalized": 0.09374,
+          "changedPixelFractionOver8": 0.85962,
+          "changedPixelFractionOver16": 0.79095
+        },
+        "thresholds": {
+          "meanAbsRgbNormalized": 0.002,
+          "changedPixelFractionOver8": 0.01
+        },
+        "clocksOk": true,
+        "pixelCheck": true
+      }
+    },
+    {
+      "key": "rainbow-smooth-transition",
+      "file": "09-smooth-rainbow-transition.png",
+      "seed": 1,
+      "description": "Seed-1 dry, mountain-free Rainbow regional boundary; the camera faces east from low toward high regional weight.",
+      "cameraRequested": {
+        "x": -448,
+        "y": 23,
+        "z": -15986,
+        "yaw": -1.5707963267948966,
+        "pitch": -0.28
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -448,
+        "z": -15986
+      },
+      "warmPoints": [
+        {
+          "x": -448,
+          "z": -15986
+        },
+        {
+          "x": -440,
+          "z": -15983
+        },
+        {
+          "x": -416,
+          "z": -15986
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 19,
+        "queue": 2
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 63155,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -448,
+          "y": 25,
+          "z": -15986
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -448,
+            "z": -15986,
+            "loaded": true
+          },
+          {
+            "x": -440,
+            "z": -15983,
+            "loaded": true
+          },
+          {
+            "x": -416,
+            "z": -15986,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 13,
+        "queue": 4,
+        "pending": 0,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -448 · y 25 · z -15986",
+        "hudParsed": {
+          "x": -448,
+          "y": 25,
+          "z": -15986
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": false,
+          "count": 0,
+          "enabled": false
+        },
+        "camera": {
+          "x": -448,
+          "y": 24.62,
+          "z": -15986,
+          "yaw": -1.5707963267948966,
+          "pitch": -0.28,
+          "fov": 75
+        },
+        "chunks": 13,
+        "queue": 4,
+        "pending": 0,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 26.74369999999006,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.019945195520610692,
+          "humidity": 0.46414212586201326,
+          "cloud": 0.4483101084659719,
+          "fog": 0.15282842517240264,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.9569535090425052
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -448,
+            "z": -15986,
+            "chunk": [
+              -14,
+              -500
+            ],
+            "loaded": true
+          },
+          {
+            "x": -440,
+            "z": -15983,
+            "chunk": [
+              -14,
+              -500
+            ],
+            "loaded": true
+          },
+          {
+            "x": -416,
+            "z": -15986,
+            "chunk": [
+              -13,
+              -500
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [],
+        "treeWitnesses": [],
+        "biomeWitness": null,
+        "transitionWitness": {
+          "id": "rainbow",
+          "samples": [
+            {
+              "x": -448,
+              "z": -15986,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.18856452838470453
+              },
+              "weight": 0.18856452838470453,
+              "ground": 19,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -440,
+              "z": -15986,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.265722976234987
+              },
+              "weight": 0.265722976234987,
+              "ground": 16,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -432,
+              "z": -15986,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.3485256970033607
+              },
+              "weight": 0.3485256970033607,
+              "ground": 16,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -424,
+              "z": -15986,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.43410772257598645
+              },
+              "weight": 0.43410772257598645,
+              "ground": 15,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -416,
+              "z": -15986,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.5198575778408353
+              },
+              "weight": 0.5198575778408353,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -408,
+              "z": -15986,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.6034226238908083
+              },
+              "weight": 0.6034226238908083,
+              "ground": 18,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -400,
+              "z": -15986,
+              "primary": "taiga",
+              "climateWeights": {
+                "temperate": 0.40584549049209634,
+                "taiga": 0.5941545095079037,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.6827127941821609
+              },
+              "weight": 0.6827127941821609,
+              "ground": 20,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0.5941545095079037
+            },
+            {
+              "x": -392,
+              "z": -15986,
+              "primary": "taiga",
+              "climateWeights": {
+                "temperate": 0.0739848452771807,
+                "taiga": 0.9260151547228193,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.7559027020962187
+              },
+              "weight": 0.7559027020962187,
+              "ground": 19,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0.9260151547228193
+            },
+            {
+              "x": -384,
+              "z": -15986,
+              "primary": "taiga",
+              "climateWeights": {
+                "temperate": 0.03344029418340249,
+                "taiga": 0.9665597058165974,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.8214321043909373
+              },
+              "weight": 0.8214321043909373,
+              "ground": 18,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0.9665597058165974
+            },
+            {
+              "x": -376,
+              "z": -15986,
+              "primary": "taiga",
+              "climateWeights": {
+                "temperate": 0.022588223222374294,
+                "taiga": 0.9774117767776257,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.8780047113394138
+              },
+              "weight": 0.8780047113394138,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0.9774117767776257
+            },
+            {
+              "x": -368,
+              "z": -15986,
+              "primary": "taiga",
+              "climateWeights": {
+                "temperate": 0.01965939309234104,
+                "taiga": 0.980340606907659,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.9245853409401149
+              },
+              "weight": 0.9245853409401149,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0.980340606907659
+            },
+            {
+              "x": -360,
+              "z": -15986,
+              "primary": "taiga",
+              "climateWeights": {
+                "temperate": 0.0196078431372549,
+                "taiga": 0.9803921568627451,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0,
+                "rainbow": 0.9603954214546102
+              },
+              "weight": 0.9603954214546102,
+              "ground": 19,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0.9803921568627451
+            }
+          ],
+          "startWeight": 0.18856452838470453,
+          "endWeight": 0.9603954214546102,
+          "monotonicIncreasing": true,
+          "maxAdjacentWeightStep": 0.08574985526484885,
+          "groundRange": [
+            15,
+            20
+          ],
+          "wetSamples": 0,
+          "maxMountain": 0
+        },
+        "mountainWitness": null,
+        "waterWitness": null,
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": null,
+        "slopeWitness": null,
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/09-smooth-rainbow-transition.png",
+        "bytes": 681606,
+        "sha256": "ed0da6b3392f3bfc3ef9ae0cef07ce0089413c0cfae48f82322c812449b40fe7"
+      }
+    },
+    {
+      "key": "asian-smooth-transition",
+      "file": "08-smooth-asian-transition.png",
+      "seed": 1,
+      "description": "Seed-1 dry, mountain-free Asian regional boundary; the camera faces from low to high regional weight along a smooth current-source cross-section.",
+      "cameraRequested": {
+        "x": -11328,
+        "y": 19,
+        "z": -8820,
+        "yaw": -1.5707963267948966,
+        "pitch": -0.28
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -11328,
+        "z": -8820
+      },
+      "warmPoints": [
+        {
+          "x": -11328,
+          "z": -8820
+        },
+        {
+          "x": -11320,
+          "z": -8820
+        },
+        {
+          "x": -11312,
+          "z": -8820
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 6,
+        "queue": 7
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 70136,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -11328,
+          "y": 21,
+          "z": -8820
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -11328,
+            "z": -8820,
+            "loaded": true
+          },
+          {
+            "x": -11320,
+            "z": -8820,
+            "loaded": true
+          },
+          {
+            "x": -11312,
+            "z": -8820,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -11328 · y 21 · z -8820",
+        "hudParsed": {
+          "x": -11328,
+          "y": 21,
+          "z": -8820
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": true,
+          "count": 192,
+          "enabled": true
+        },
+        "camera": {
+          "x": -11328,
+          "y": 20.62,
+          "z": -8820,
+          "yaw": -1.5707963267948966,
+          "pitch": -0.28,
+          "fov": 75
+        },
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 16.404100000005183,
+          "kind": "rain",
+          "precipitation": 0.4868901523513294,
+          "temperature": 0.48270731600534245,
+          "humidity": 0.8623212217400815,
+          "cloud": 0.8386072750866074,
+          "fog": 0.4272203052885481,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.798077232799785
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -11328,
+            "z": -8820,
+            "chunk": [
+              -354,
+              -276
+            ],
+            "loaded": true
+          },
+          {
+            "x": -11320,
+            "z": -8820,
+            "chunk": [
+              -354,
+              -276
+            ],
+            "loaded": true
+          },
+          {
+            "x": -11312,
+            "z": -8820,
+            "chunk": [
+              -354,
+              -276
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [],
+        "treeWitnesses": [],
+        "biomeWitness": null,
+        "transitionWitness": {
+          "id": "asian",
+          "samples": [
+            {
+              "x": -11422,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.6613596078595856,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.33864039214041436
+              },
+              "regionalWeights": {
+                "asian": 0.15515967438528622,
+                "rainbow": 0
+              },
+              "weight": 0.15515967438528622,
+              "ground": 14,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11414,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.6981865977211329,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.30181340227886716
+              },
+              "regionalWeights": {
+                "asian": 0.19387672105363116,
+                "rainbow": 0
+              },
+              "weight": 0.19387672105363116,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11406,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.7581565752236963,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.24184342477630372
+              },
+              "regionalWeights": {
+                "asian": 0.23562369054676782,
+                "rainbow": 0
+              },
+              "weight": 0.23562369054676782,
+              "ground": 18,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11398,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.8441047186006001,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.1558952813993998
+              },
+              "regionalWeights": {
+                "asian": 0.2799616120173114,
+                "rainbow": 0
+              },
+              "weight": 0.2799616120173114,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11390,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 0.9490076760954116,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0.050992323904588355
+              },
+              "regionalWeights": {
+                "asian": 0.32643679634984435,
+                "rainbow": 0
+              },
+              "weight": 0.32643679634984435,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11382,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.37458363743447304,
+                "rainbow": 0
+              },
+              "weight": 0.37458363743447304,
+              "ground": 19,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11374,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.42392745673880705,
+                "rainbow": 0
+              },
+              "weight": 0.42392745673880705,
+              "ground": 18,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11366,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.473987378132329,
+                "rainbow": 0
+              },
+              "weight": 0.473987378132329,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11358,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.5242792199177786,
+                "rainbow": 0
+              },
+              "weight": 0.5242792199177786,
+              "ground": 15,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11350,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.5743183910612328,
+                "rainbow": 0
+              },
+              "weight": 0.5743183910612328,
+              "ground": 15,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11342,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.6236227786799966,
+                "rainbow": 0
+              },
+              "weight": 0.6236227786799966,
+              "ground": 16,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11334,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.67171561394733,
+                "rainbow": 0
+              },
+              "weight": 0.67171561394733,
+              "ground": 14,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11326,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.7181283037063088,
+                "rainbow": 0
+              },
+              "weight": 0.7181283037063088,
+              "ground": 16,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11318,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.7624032152479913,
+                "rainbow": 0
+              },
+              "weight": 0.7624032152479913,
+              "ground": 16,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11310,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.8040964019047901,
+                "rainbow": 0
+              },
+              "weight": 0.8040964019047901,
+              "ground": 17,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11302,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.8427802573357553,
+                "rainbow": 0
+              },
+              "weight": 0.8427802573357553,
+              "ground": 18,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            },
+            {
+              "x": -11294,
+              "z": -8820,
+              "primary": "temperate",
+              "climateWeights": {
+                "temperate": 1,
+                "taiga": 0,
+                "desert": 0,
+                "savanna": 0
+              },
+              "regionalWeights": {
+                "asian": 0.8780460866373133,
+                "rainbow": 0
+              },
+              "weight": 0.8780460866373133,
+              "ground": 19,
+              "water": -1,
+              "mountain": 0,
+              "snowline": 0
+            }
+          ],
+          "startWeight": 0.15515967438528622,
+          "endWeight": 0.8780460866373133,
+          "monotonicIncreasing": true,
+          "maxAdjacentWeightStep": 0.0502918417854496,
+          "groundRange": [
+            14,
+            19
+          ],
+          "wetSamples": 0,
+          "maxMountain": 0
+        },
+        "mountainWitness": null,
+        "waterWitness": null,
+        "waterBodyWitness": null,
+        "riverCrossSectionWitness": null,
+        "slopeWitness": null,
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/08-smooth-asian-transition.png",
+        "bytes": 511397,
+        "sha256": "b32fa3e54d3ba0a94897963900ae5af3a5a89942784662a0b10792f4fc642acd"
+      }
+    },
+    {
+      "key": "rainbow-water-banks",
+      "file": "07-rainbow-pond-two-cell-sand-banks.png",
+      "seed": 1,
+      "description": "Seed-1 Rainbow-weighted natural pond, viewed from its dry east bank; the 13×16 Water body, fully connected shore, two-cell Sand ring and live surface are checked.",
+      "cameraRequested": {
+        "x": -334,
+        "y": 22,
+        "z": -15927,
+        "yaw": 1.326,
+        "pitch": -0.65
+      },
+      "renderRadiusChunks": 1,
+      "minimumWorldChunks": 1,
+      "expectedHudXZ": {
+        "x": -334,
+        "z": -15927
+      },
+      "warmPoints": [
+        {
+          "x": -334,
+          "z": -15927
+        },
+        {
+          "x": -338,
+          "z": -15933
+        },
+        {
+          "x": -338,
+          "z": -15928
+        },
+        {
+          "x": -336,
+          "z": -15928
+        },
+        {
+          "x": -335,
+          "z": -15928
+        },
+        {
+          "x": -338,
+          "z": -15925
+        },
+        {
+          "x": -338,
+          "z": -15924
+        }
+      ],
+      "timeOfDay": 0.34,
+      "before": {
+        "chunks": 0,
+        "queue": 9
+      },
+      "status": "PASS",
+      "warmup": {
+        "settled": true,
+        "elapsedMs": 77862,
+        "waitError": null,
+        "minimumChunks": 1,
+        "enoughWorld": true,
+        "hud": {
+          "x": -334,
+          "y": 24,
+          "z": -15927
+        },
+        "hudOk": true,
+        "centerLoaded": true,
+        "loaded": [
+          {
+            "x": -334,
+            "z": -15927,
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15933,
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15928,
+            "loaded": true
+          },
+          {
+            "x": -336,
+            "z": -15928,
+            "loaded": true
+          },
+          {
+            "x": -335,
+            "z": -15928,
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15925,
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15924,
+            "loaded": true
+          }
+        ],
+        "allPointsLoaded": true,
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false
+      },
+      "state": {
+        "hudPos": "x -334 · y 24 · z -15927",
+        "hudParsed": {
+          "x": -334,
+          "y": 24,
+          "z": -15927
+        },
+        "overlayExists": true,
+        "overlayHidden": true,
+        "menuExists": true,
+        "menuOpen": false,
+        "crosshairHidden": true,
+        "breakProgressHidden": true,
+        "fpsHidden": true,
+        "petalWitness": {
+          "visible": false,
+          "count": 0,
+          "enabled": false
+        },
+        "camera": {
+          "x": -334,
+          "y": 23.62,
+          "z": -15927,
+          "yaw": 1.326,
+          "pitch": -0.65,
+          "fov": 60
+        },
+        "chunks": 3,
+        "queue": 8,
+        "pending": 4,
+        "inflight": 4,
+        "completed": 0,
+        "streamDrained": false,
+        "weatherWitness": {
+          "time": 11.444999999998117,
+          "kind": "none",
+          "precipitation": 0,
+          "temperature": 0.42945944628597693,
+          "humidity": 0.4620507265888296,
+          "cloud": 0.4471807528584527,
+          "fog": 0.15241014531776592,
+          "wind": [
+            -0.7688295666020286,
+            0.6394537493193209
+          ],
+          "windStrength": 1.460709373956411
+        },
+        "centerColumnLoaded": true,
+        "loadedPoints": [
+          {
+            "x": -334,
+            "z": -15927,
+            "chunk": [
+              -11,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15933,
+            "chunk": [
+              -11,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15928,
+            "chunk": [
+              -11,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -336,
+            "z": -15928,
+            "chunk": [
+              -11,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -335,
+            "z": -15928,
+            "chunk": [
+              -11,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15925,
+            "chunk": [
+              -11,
+              -498
+            ],
+            "loaded": true
+          },
+          {
+            "x": -338,
+            "z": -15924,
+            "chunk": [
+              -11,
+              -498
+            ],
+            "loaded": true
+          }
+        ],
+        "blockChecks": [
+          {
+            "label": "Rainbow pond Water",
+            "x": -338,
+            "y": 20,
+            "z": -15928,
+            "id": 12,
+            "loaded": true,
+            "worldId": 12,
+            "terrainId": 12
+          },
+          {
+            "label": "pond Water edge",
+            "x": -337,
+            "y": 20,
+            "z": -15928,
+            "id": 12,
+            "loaded": true,
+            "worldId": 12,
+            "terrainId": 12
+          },
+          {
+            "label": "east Sand bank cell 1/2",
+            "x": -336,
+            "y": 20,
+            "z": -15928,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          },
+          {
+            "label": "east Sand bank cell 2/2",
+            "x": -335,
+            "y": 20,
+            "z": -15928,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          },
+          {
+            "label": "north Sand bank cell 1/2",
+            "x": -338,
+            "y": 20,
+            "z": -15925,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          },
+          {
+            "label": "north Sand bank cell 2/2",
+            "x": -338,
+            "y": 20,
+            "z": -15924,
+            "id": 4,
+            "loaded": true,
+            "worldId": 4,
+            "terrainId": 4
+          }
+        ],
+        "treeWitnesses": [],
+        "biomeWitness": {
+          "point": {
+            "x": -338,
+            "z": -15928
+          },
+          "primary": "temperate",
+          "climateWeights": {
+            "temperate": 0.6228175467630146,
+            "taiga": 0.3771824532369853,
+            "desert": 0,
+            "savanna": 0
+          },
+          "regionalWeights": {
+            "asian": 0,
+            "rainbow": 0.994401560990488
+          },
+          "mountain": 0,
+          "snowline": 0.030498642739543592,
+          "ground": 19,
+          "water": 20
+        },
+        "transitionWitness": null,
+        "mountainWitness": null,
+        "waterWitness": {
+          "point": {
+            "x": -338,
+            "z": -15928
+          },
+          "ground": 19,
+          "waterLevel": 20,
+          "terrainBlockId": 12,
+          "liveSurfaceTop": 21,
+          "regionalWeights": {
+            "asian": 0,
+            "rainbow": 0.994401560990488
+          }
+        },
+        "waterBodyWitness": {
+          "centerWet": true,
+          "cells": 132,
+          "bounds": {
+            "minX": -4,
+            "maxX": 8,
+            "minZ": -13,
+            "maxZ": 2
+          },
+          "width": 13,
+          "depth": 16,
+          "minWidth": 2,
+          "minDepth": 2,
+          "minCells": 4,
+          "shorelineEdges": 58,
+          "firstRingSand": 58,
+          "secondRingSand": 58,
+          "firstRingNonSand": [],
+          "secondRingNonSand": [],
+          "minSandBankWidth": 2
+        },
+        "riverCrossSectionWitness": null,
+        "slopeWitness": null,
+        "verticalPlantWitness": null
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "expectedRegionResult": {
+        "id": "rainbow",
+        "min": 0.95,
+        "actual": 0.994401560990488
+      },
+      "waterBodyResult": {
+        "centerWet": true,
+        "cells": 132,
+        "bounds": {
+          "minX": -4,
+          "maxX": 8,
+          "minZ": -13,
+          "maxZ": 2
+        },
+        "width": 13,
+        "depth": 16,
+        "minWidth": 2,
+        "minDepth": 2,
+        "minCells": 4,
+        "shorelineEdges": 58,
+        "firstRingSand": 58,
+        "secondRingSand": 58,
+        "firstRingNonSand": [],
+        "secondRingNonSand": [],
+        "minSandBankWidth": 2
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/07-rainbow-pond-two-cell-sand-banks.png",
+        "bytes": 215424,
+        "sha256": "d253647f3601f763ee2f71f566ac0b8f5c1273c6bc348b263c3c755e92acca0e"
+      }
+    }
+  ],
+  "teaLeafDropWitness": {
+    "itemId": 333,
+    "expectedItemId": 333,
+    "bundle": [
+      {
+        "id": 89,
+        "count": 1
+      },
+      {
+        "id": 333,
+        "count": 1
+      }
+    ],
+    "pass": true
+  },
+  "browserErrors": [],
+  "mergedRuns": [
+    {
+      "requestedScenes": [
+        "river-bank-channel",
+        "non-mountain-slope",
+        "mountain-stone-slope"
+      ],
+      "finishedAt": "2026-12-18T13:19:04.198Z"
+    },
+    {
+      "requestedScenes": [
+        "asian-cutout-flora-tea-bush",
+        "asian-magnolia-sakura",
+        "rainbow-tree-ground-flora"
+      ],
+      "finishedAt": "2026-12-18T13:29:33.922Z"
+    },
+    {
+      "requestedScenes": [
+        "rainbow-water-banks",
+        "asian-smooth-transition",
+        "rainbow-smooth-transition"
+      ],
+      "finishedAt": "2026-12-18T13:39:01.934Z"
+    },
+    {
+      "requestedScenes": [
+        "rainbow-water-banks",
+        "asian-smooth-transition"
+      ],
+      "finishedAt": "2026-12-18T13:45:52.686Z"
+    }
+  ],
+  "fileHashCheck": {
+    "totalCaptured": 11,
+    "uniqueSha256": 11,
+    "duplicates": 0
+  },
+  "cameraCoordinateCheck": {
+    "totalScenes": 9,
+    "uniqueXZ": 9,
+    "duplicates": []
+  },
+  "finishedAt": "2026-12-18T13:49:53.506Z",
+  "overall": "PASS"
+}

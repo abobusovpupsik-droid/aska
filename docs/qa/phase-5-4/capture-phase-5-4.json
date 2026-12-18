@@ -1,0 +1,699 @@
+{
+  "phase": "5.4",
+  "seed": 1,
+  "attempt": 2,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "scenes": [
+    {
+      "key": "inventory",
+      "file": "01-inventory-hotbar-new-resources.png",
+      "description": "Инвентарь/хотбар: все 10 новых ресурсов",
+      "cameraRequested": {
+        "x": 24,
+        "y": 24,
+        "z": 80,
+        "yaw": 0.22,
+        "pitch": -0.12
+      },
+      "expectedHudXZ": {
+        "x": 24,
+        "z": 80
+      },
+      "hudY": "record actual HUD value (camera eye height is offset from feet-y)",
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 4,
+        "queue": 48
+      },
+      "status": "PASS",
+      "prepared": {
+        "added": [
+          {
+            "id": 323,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 324,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 325,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 326,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 327,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 328,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 329,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 330,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 331,
+            "count": 4,
+            "leftover": 0
+          },
+          {
+            "id": 332,
+            "count": 4,
+            "leftover": 0
+          }
+        ],
+        "hotbar": [
+          {
+            "id": 256,
+            "count": 1
+          },
+          {
+            "id": 257,
+            "count": 1
+          },
+          {
+            "id": 258,
+            "count": 1
+          },
+          {
+            "id": 323,
+            "count": 4
+          },
+          {
+            "id": 324,
+            "count": 4
+          },
+          {
+            "id": 325,
+            "count": 4
+          },
+          {
+            "id": 326,
+            "count": 4
+          },
+          {
+            "id": 327,
+            "count": 4
+          },
+          {
+            "id": 328,
+            "count": 4
+          }
+        ],
+        "main": [
+          {
+            "id": 329,
+            "count": 4
+          },
+          {
+            "id": 330,
+            "count": 4
+          },
+          {
+            "id": 331,
+            "count": 4
+          }
+        ],
+        "open": true
+      },
+      "state": {
+        "hudPos": "x 24 · y 26 · z 80",
+        "hudParsed": {
+          "x": 24,
+          "y": 26,
+          "z": 80
+        },
+        "overlayHidden": true,
+        "menuOpen": false,
+        "chunks": 23,
+        "queue": 43,
+        "centerColumnLoaded": true,
+        "camera": {
+          "x": 24,
+          "y": 25.62,
+          "z": 80
+        }
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "verification": {
+        "inventoryOpen": true,
+        "resourceIdsFound": [
+          256,
+          257,
+          258,
+          323,
+          324,
+          325,
+          326,
+          327,
+          328,
+          329,
+          330,
+          331,
+          332
+        ],
+        "inventoryRootVisible": true
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4/01-inventory-hotbar-new-resources.png",
+        "bytes": 863291,
+        "sha256": "8c06aeff2156a328f30f07e075583e917b606d2ff5d5bdd18e3835e15fd7920d"
+      }
+    },
+    {
+      "key": "resin-torch",
+      "file": "02-resin-torch-light-comparison.png",
+      "description": "Смоляной факел в мире; рядом обычный факел для сравнения (свет 15 против 14)",
+      "cameraRequested": {
+        "x": 95,
+        "y": 21,
+        "z": 108,
+        "yaw": 0,
+        "pitch": -0.25
+      },
+      "expectedHudXZ": {
+        "x": 95,
+        "z": 108
+      },
+      "hudY": "record actual HUD value (camera eye height is offset from feet-y)",
+      "timeOfDay": 0.02,
+      "before": {
+        "chunks": 64,
+        "queue": 32
+      },
+      "status": "FAIL",
+      "waitError": "page.waitForFunction: Timeout 30000ms exceeded.",
+      "prepared": {
+        "placed": [
+          {
+            "x": 91,
+            "y": 18,
+            "z": 96,
+            "id": 32,
+            "name": "Обычный факел"
+          },
+          {
+            "x": 99,
+            "y": 16,
+            "z": 96,
+            "id": 83,
+            "name": "Смоляной факел"
+          }
+        ],
+        "worldIds": [
+          32,
+          83
+        ]
+      },
+      "state": {
+        "hudPos": "x 95 · y 23 · z 108",
+        "hudParsed": {
+          "x": 95,
+          "y": 23,
+          "z": 108
+        },
+        "overlayHidden": true,
+        "menuOpen": false,
+        "chunks": 90,
+        "queue": 26,
+        "centerColumnLoaded": false,
+        "camera": {
+          "x": 95,
+          "y": 22.62,
+          "z": 108
+        }
+      },
+      "positionOk": true,
+      "chunksOk": false,
+      "menuHidden": true,
+      "verification": {
+        "normal": 32,
+        "resin": 83
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4/02-resin-torch-light-comparison.png",
+        "bytes": 291703,
+        "sha256": "df8be88ca2bb103f8b5da8de2b6e0745bfa995d371b6cbe4d47209b3a24c47f9"
+      }
+    },
+    {
+      "key": "hay-block",
+      "file": "03-hay-block-placed.png",
+      "description": "Сноп сена (HayBlock), поставлен в мире",
+      "cameraRequested": {
+        "x": 160,
+        "y": 20,
+        "z": 137,
+        "yaw": 0,
+        "pitch": -0.3
+      },
+      "expectedHudXZ": {
+        "x": 160,
+        "z": 137
+      },
+      "hudY": "record actual HUD value (camera eye height is offset from feet-y)",
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 116,
+        "queue": 21
+      },
+      "status": "PASS",
+      "prepared": {
+        "block": {
+          "x": 160,
+          "y": 17,
+          "z": 128,
+          "id": 84
+        }
+      },
+      "state": {
+        "hudPos": "x 160 · y 22 · z 137",
+        "hudParsed": {
+          "x": 160,
+          "y": 22,
+          "z": 137
+        },
+        "overlayHidden": true,
+        "menuOpen": false,
+        "chunks": 74,
+        "queue": 31,
+        "centerColumnLoaded": true,
+        "camera": {
+          "x": 160,
+          "y": 21.62,
+          "z": 137
+        }
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "verification": 84,
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4/03-hay-block-placed.png",
+        "bytes": 1107210,
+        "sha256": "84e75039e678d71702b018dde68fef509c6fb0b52f897ce7db0985aa63594094"
+      }
+    },
+    {
+      "key": "palm-roof",
+      "file": "04-palm-roof-placed.png",
+      "description": "Пальмовая кровля (PalmRoof), поставлена в мире",
+      "cameraRequested": {
+        "x": 224,
+        "y": 20,
+        "z": 169,
+        "yaw": 0,
+        "pitch": -0.3
+      },
+      "expectedHudXZ": {
+        "x": 224,
+        "z": 169
+      },
+      "hudY": "record actual HUD value (camera eye height is offset from feet-y)",
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 102,
+        "queue": 24
+      },
+      "status": "PASS",
+      "prepared": {
+        "block": {
+          "x": 224,
+          "y": 17,
+          "z": 160,
+          "id": 85
+        }
+      },
+      "state": {
+        "hudPos": "x 224 · y 22 · z 169",
+        "hudParsed": {
+          "x": 224,
+          "y": 22,
+          "z": 169
+        },
+        "overlayHidden": true,
+        "menuOpen": false,
+        "chunks": 92,
+        "queue": 31,
+        "centerColumnLoaded": true,
+        "camera": {
+          "x": 224,
+          "y": 21.62,
+          "z": 169
+        }
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "verification": 85,
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4/04-palm-roof-placed.png",
+        "bytes": 1155666,
+        "sha256": "0fb29dc906a83c9efd1c3fce5fea3a6fecd2843f5ed54441757b4c1f5f010c78"
+      }
+    },
+    {
+      "key": "conifer-drops",
+      "file": "05-conifer-side-drops.png",
+      "description": "Фактическое ломание кедрового бревна: Смола, Хвоя, Шишка как pickup entities",
+      "cameraRequested": {
+        "x": 285,
+        "y": 20,
+        "z": 199,
+        "yaw": 0,
+        "pitch": -0.3
+      },
+      "expectedHudXZ": {
+        "x": 285,
+        "z": 199
+      },
+      "hudY": "record actual HUD value (camera eye height is offset from feet-y)",
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 104,
+        "queue": 26
+      },
+      "status": "PASS",
+      "prepared": {
+        "target": {
+          "x": 285,
+          "y": 17,
+          "z": 190,
+          "blockId": 58
+        },
+        "blockAfterBreak": 0,
+        "dropsBefore": 0,
+        "drops": [
+          {
+            "id": 58,
+            "count": 1,
+            "durability": 0,
+            "x": 285.4939270019531,
+            "y": 17.178102493286133,
+            "z": 190.12350463867188
+          },
+          {
+            "id": 323,
+            "count": 1,
+            "durability": 0,
+            "x": 285.12969970703125,
+            "y": 17.258777618408203,
+            "z": 190.5682830810547
+          },
+          {
+            "id": 324,
+            "count": 1,
+            "durability": 0,
+            "x": 285.68017578125,
+            "y": 17.179065704345703,
+            "z": 190.83055114746094
+          },
+          {
+            "id": 325,
+            "count": 1,
+            "durability": 0,
+            "x": 285.401611328125,
+            "y": 17.294963836669922,
+            "z": 190.13653564453125
+          }
+        ]
+      },
+      "state": {
+        "hudPos": "x 285 · y 22 · z 199",
+        "hudParsed": {
+          "x": 285,
+          "y": 22,
+          "z": 199
+        },
+        "overlayHidden": true,
+        "menuOpen": false,
+        "chunks": 90,
+        "queue": 32,
+        "centerColumnLoaded": true,
+        "camera": {
+          "x": 285,
+          "y": 21.62,
+          "z": 199
+        }
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "verification": {
+        "required": [
+          {
+            "id": 323,
+            "name": "Смола",
+            "present": true
+          },
+          {
+            "id": 324,
+            "name": "Хвоя",
+            "present": true
+          },
+          {
+            "id": 325,
+            "name": "Шишка",
+            "present": true
+          }
+        ],
+        "allPresent": true,
+        "liveDrops": 4
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4/05-conifer-side-drops.png",
+        "bytes": 1245550,
+        "sha256": "37430b43604ba684c0203b4502bdc48a542e1b12af9287a64d8343fa5776daec"
+      }
+    },
+    {
+      "key": "desert-plant-drops",
+      "file": "06-desert-plant-side-drops.png",
+      "description": "Фактическое ломание кактуса, сухой травы и мёртвого куста: мякоть, сено, палки как pickup entities",
+      "cameraRequested": {
+        "x": 358,
+        "y": 20,
+        "z": 268,
+        "yaw": 0,
+        "pitch": -0.28
+      },
+      "expectedHudXZ": {
+        "x": 358,
+        "z": 268
+      },
+      "hudY": "record actual HUD value (camera eye height is offset from feet-y)",
+      "timeOfDay": 0.5,
+      "before": {
+        "chunks": 97,
+        "queue": 29
+      },
+      "status": "PASS",
+      "prepared": {
+        "broken": [
+          {
+            "target": {
+              "x": 354,
+              "y": 16,
+              "z": 256,
+              "id": 79,
+              "type": "cactus",
+              "roll": 0.2757360974792391,
+              "threshold": 0.4
+            },
+            "blockAfterBreak": 0
+          },
+          {
+            "target": {
+              "x": 357,
+              "y": 16,
+              "z": 254,
+              "id": 80,
+              "type": "drygrass",
+              "roll": 0.0654061830136925,
+              "threshold": 0.5
+            },
+            "blockAfterBreak": 0
+          },
+          {
+            "target": {
+              "x": 360,
+              "y": 15,
+              "z": 254,
+              "id": 81,
+              "type": "deadbush",
+              "roll": 0.13736616331152618,
+              "threshold": 0.4
+            },
+            "blockAfterBreak": 0
+          }
+        ],
+        "drops": [
+          {
+            "id": 58,
+            "count": 1,
+            "durability": 0,
+            "x": 285.4913330078125,
+            "y": 17.125383377075195,
+            "z": 189.96298217773438
+          },
+          {
+            "id": 323,
+            "count": 1,
+            "durability": 0,
+            "x": 284.9294738769531,
+            "y": 17.122514724731445,
+            "z": 190.60520935058594
+          },
+          {
+            "id": 324,
+            "count": 1,
+            "durability": 0,
+            "x": 285.72808837890625,
+            "y": 17.120290756225586,
+            "z": 190.91845703125
+          },
+          {
+            "id": 325,
+            "count": 1,
+            "durability": 0,
+            "x": 285.34429931640625,
+            "y": 17.12203598022461,
+            "z": 189.92471313476562
+          },
+          {
+            "id": 79,
+            "count": 1,
+            "durability": 0,
+            "x": 354.2862243652344,
+            "y": 16.15502166748047,
+            "z": 256.19000244140625
+          },
+          {
+            "id": 331,
+            "count": 1,
+            "durability": 0,
+            "x": 354.621337890625,
+            "y": 16.2193546295166,
+            "z": 256.85650634765625
+          },
+          {
+            "id": 80,
+            "count": 1,
+            "durability": 0,
+            "x": 357.7632141113281,
+            "y": 16.302734375,
+            "z": 254.23077392578125
+          },
+          {
+            "id": 332,
+            "count": 1,
+            "durability": 0,
+            "x": 357.8685607910156,
+            "y": 16.235111236572266,
+            "z": 254.42288208007812
+          },
+          {
+            "id": 81,
+            "count": 1,
+            "durability": 0,
+            "x": 360.5884704589844,
+            "y": 15.153322219848633,
+            "z": 254.86605834960938
+          },
+          {
+            "id": 281,
+            "count": 1,
+            "durability": 0,
+            "x": 360.3457336425781,
+            "y": 15.18082046508789,
+            "z": 254.1565704345703
+          }
+        ]
+      },
+      "state": {
+        "hudPos": "x 358 · y 22 · z 268",
+        "hudParsed": {
+          "x": 358,
+          "y": 22,
+          "z": 268
+        },
+        "overlayHidden": true,
+        "menuOpen": false,
+        "chunks": 52,
+        "queue": 44,
+        "centerColumnLoaded": true,
+        "camera": {
+          "x": 358,
+          "y": 21.62,
+          "z": 268
+        }
+      },
+      "positionOk": true,
+      "chunksOk": true,
+      "menuHidden": true,
+      "verification": {
+        "required": [
+          {
+            "id": 331,
+            "name": "Кактусовая мякоть",
+            "present": true
+          },
+          {
+            "id": 332,
+            "name": "Сено",
+            "present": true
+          },
+          {
+            "id": 281,
+            "name": "Палка",
+            "present": true
+          }
+        ],
+        "allPresent": true,
+        "liveDrops": 10
+      },
+      "evidenceOk": true,
+      "screenshot": {
+        "path": "docs/qa/phase-5-4/06-desert-plant-side-drops.png",
+        "bytes": 996142,
+        "sha256": "888af48fb9a8596099c9ebd6a7c519573b69ad73348313a03cbafa7f93bb7371"
+      }
+    }
+  ],
+  "browserErrors": [
+    "resin-torch: HUD/chunk/menu/evidence validation failed"
+  ],
+  "fileHashCheck": {
+    "totalCaptured": 6,
+    "uniqueSha256": 6,
+    "duplicates": 0
+  },
+  "overall": "PARTIAL/FAIL"
+}

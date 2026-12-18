@@ -15,7 +15,7 @@ import { createPaddedVolume } from './PaddedVolume';
 import { createLightingUniforms, type LightingUniforms } from '../engine/lighting';
 import { createWindUniforms, WIND_GLSL, type WindUniforms } from '../engine/wind';
 import { forEachTree } from './trees';
-import { biomeTintGlsl, GRASS_SIDE_ALPHA_MASK_GLSL, BIOME_TINT_ALBEDO_APPLY_GLSL } from './biomes';
+import { biomeTintGlsl, normalizeBiomeSeed, GRASS_SIDE_ALPHA_MASK_GLSL, BIOME_TINT_ALBEDO_APPLY_GLSL } from './biomes';
 
 /**
  * Мягкость нормалей листвы: доля нормали ГРАНИ в смешанной нормали.
@@ -243,7 +243,7 @@ export class World {
       // У листвы материала своя копия униформы: 0.2 — мягкость, 0 — нет mix
       shader.uniforms.uLeafNormalMix = opts.leavesOnly ? LEAF_NORMAL_MIX : { value: 0 };
       shader.uniforms.uBiomeTintEnabled = this.tintEnabled;
-      shader.uniforms.uBiomeSeed = { value: this.seed };
+      shader.uniforms.uBiomeSeed = { value: normalizeBiomeSeed(this.seed) };
       shader.uniforms.uSeaLevel = this.seaLevelUniform;
 
 
@@ -323,6 +323,7 @@ uniform vec3 uGlowColor; uniform float uGlowDistance; uniform float uBlockGlowIn
 uniform float uGlintEnabled; uniform float uGlintStrength; uniform float uGlintRoughness; uniform float uGlintF0;
 uniform float uLeafNormalMix; uniform float uBiomeTintEnabled;
 uniform float uBiomeSeed; uniform float uSeaLevel;
+uniform float uWindTime;
 varying float vTintable;
 varying vec3 vLeafNormalW;
 varying float vWindH;
@@ -403,7 +404,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     float tintMask = ${GRASS_SIDE_ALPHA_MASK_GLSL};
     vec3 tint = askaBiomeTint(vWorldPos, uBiomeSeed, uSeaLevel);
     vec2 regional = askaRegionalWeights(vWorldPos, uBiomeSeed, uSeaLevel);
-    vec3 spectrum = askaRainbowSpectrum(vWorldPos.xz, 0.0);
+    vec3 spectrum = askaRainbowSpectrum(vWorldPos.xz, uWindTime);
     if (vTintable > 1.5 && vTintable < 2.5) {
       // Grass keeps its climate tint, then smoothly receives the Rainbow spectrum.
       tint = mix(tint, spectrum, regional.y * 0.94);
@@ -684,7 +685,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
 
   // ---------- Воксельный доступ ----------
 
-  /** Returns the validated raw byte; decode with blockIdOf() before block comparisons. */
+  /** Returns the validated raw Uint16 state; decode with blockIdOf() before block comparisons. */
   getBlockWorld(wx: number, wy: number, wz: number): number {
     const edited = this.editLog.get(this.editKey(wx, wy, wz));
     if (edited !== undefined) return normalizeBlockState(edited);
@@ -699,7 +700,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     return normalizeBlockState(this.fallback(wx, wy, wz));
   }
 
-  /** Write a raw BlockState byte (base ID + validated metadata). */
+  /** Write a raw Uint16 BlockState (15-bit base ID + validated high-bit metadata). */
   setBlockWorld(wx: number, wy: number, wz: number, rawState: number): void {
     const raw = normalizeBlockState(rawState);
     const id = blockIdOf(raw);
@@ -811,7 +812,7 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     cx: number,
     cy: number,
     cz: number,
-    voxels: Uint8Array,
+    voxels: Uint16Array,
     /** Небесный свет среза (0..15) — для локального пересчёта после правок */
     skyLight: Uint8Array,
     /** Блочный свет среза (0..15) */
@@ -954,8 +955,8 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
     const seq = ++this.editSeq;
     this.editDirty.set(key, { cx, cz, seq });
     const { req, transfer } = this.buildEditRequest(cx, cz, seq);
-    // Передаём владение буферами: без списка передачи postMessage копировал бы
-    // ещё раз всё, что мы только что нарезали (196 КБ на правку).
+    // Передаём владение буферами: без transfer-list postMessage скопировал бы
+    // ещё раз 192 KiB voxel+sky на правку (до 256 KiB, если есть block light).
     this.ensureEditWorker().postMessage(req, transfer);
   }
 
@@ -963,8 +964,9 @@ vec3 geometryViewDir = normalize( vViewPosition );`)
    * Снимок колонны для воркера: воксели + ДВА световых канала по срезам.
    *
    * Копируем (slice), а не передаём буферы чанка: чанк живёт дальше и меняется,
-   * а передача владения вырвала бы данные из-под рейкаста. 32³·3 байта на срез —
-   * это 96 КБ на колонну, копирование занимает микросекунды.
+   * а передача владения вырвала бы данные из-под рейкаста. Один срез: 64 KiB
+   * Uint16 voxel + 32 KiB sky; два вертикальных среза — 192 KiB (до 256 KiB
+   * при ненулевой block light), поэтому её нулевой канал передаём общей заглушкой.
    */
   private buildEditRequest(
     cx: number,

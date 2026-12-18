@@ -63,6 +63,18 @@ try {
   console.log('[SMOKE] browser errors:', errors.length ? errors.join('\n') : 'none');
 
   const failedSelfTest = logs.some((line) => /OVERALL:\s*FAIL/i.test(line));
+  const inventoryEmpty = await page.evaluate(() => {
+    const inv = window.__game?.inventoryScreen?.inventory;
+    return !!inv && [...inv.hotbar, ...inv.main, ...inv.craft, ...inv.armor].every((slot) => slot === null);
+  });
+  await page.keyboard.press('h');
+  const helpOpen = await page.locator('#help-panel').evaluate((el) => !el.classList.contains('hidden'));
+  const helpExplainsStart = await page.locator('#help-panel').innerText().then((text) =>
+    text.includes('Стартовый инвентарь пуст') && text.includes('1 бревно') && text.includes('верстак'));
+  await page.keyboard.press('h');
+  const helpClosed = await page.locator('#help-panel').evaluate((el) => el.classList.contains('hidden'));
+  console.log('[SMOKE] starting inventory/hotbar empty:', inventoryEmpty ? 'PASS' : 'FAIL');
+  console.log('[SMOKE] H tutorial/help, zero-item crafting progression:', helpOpen && helpClosed && helpExplainsStart ? 'PASS' : 'FAIL');
   if (process.env.SMOKE_SHOT) {
     const shotPath = path.resolve(process.env.SMOKE_SHOT);
     const allowedRoot = path.resolve('docs/qa/phase-5-3') + path.sep;
@@ -71,7 +83,7 @@ try {
     await page.screenshot({ path: shotPath, timeout: 120_000 });
     console.log('[SMOKE] screenshot:', shotPath);
   }
-  const pass = ready && drained && !errors.length && !failedSelfTest;
+  const pass = ready && drained && inventoryEmpty && helpOpen && helpClosed && helpExplainsStart && !errors.length && !failedSelfTest;
   console.log(`[SMOKE] RESULT: ${pass ? 'PASS' : 'FAIL'}`);
   await cleanup();
   process.exit(pass ? 0 : 1);

@@ -20,7 +20,7 @@ const LEAF_ATTENUATION = 6; // каждое пройденное «сквозь 
 
 export interface PaddedVolume extends VolumeLike {
   /** Сериализованные данные для передачи в main thread */
-  sliceVoxels(cy: number): Uint8Array;
+  sliceVoxels(cy: number): Uint16Array;
   /**
    * Срез карты небесного света (32³) — нужен main thread'у, чтобы после
    * правки блока пересчитывать свет ЛОКАЛЬНО, а не flood-fill'ом по всей
@@ -52,9 +52,13 @@ export interface PaddedVolumeOptions {
 }
 
 /** Срез 32³ из паддинга (gy 1..32 для cy=0, gy 33..64 для cy=1) */
-function sliceChannel(channel: Uint8Array, sliceCy: number): Uint8Array {
+function sliceChannel(channel: Uint16Array, sliceCy: number): Uint16Array;
+function sliceChannel(channel: Uint8Array, sliceCy: number): Uint8Array;
+function sliceChannel(channel: Uint8Array | Uint16Array, sliceCy: number): Uint8Array | Uint16Array {
   const P = VOL_P;
-  const out = new Uint8Array(32 * 32 * 32);
+  const out = channel instanceof Uint16Array
+    ? new Uint16Array(32 * 32 * 32)
+    : new Uint8Array(32 * 32 * 32);
   const gy0 = sliceCy * 32 + 1;
   let o = 0;
   for (let y = 0; y < 32; y++) {
@@ -75,7 +79,7 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
   const originX = cx * 32;
   const originZ = cz * 32;
 
-  const voxels = new Uint8Array(P * P * H);
+  const voxels = new Uint16Array(P * P * H);
   const sky = new Uint8Array(P * P * H);
   const block = new Uint8Array(P * P * H);
 
@@ -114,7 +118,7 @@ export function createPaddedVolume(options: PaddedVolumeOptions): PaddedVolume {
     voxels,
     sky,
     block,
-    sliceVoxels(sliceCy: number): Uint8Array {
+    sliceVoxels(sliceCy: number): Uint16Array {
       return sliceChannel(voxels, sliceCy);
     },
     sliceSky(sliceCy: number): Uint8Array {

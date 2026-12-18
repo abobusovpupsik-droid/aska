@@ -35,7 +35,7 @@ import { CHUNK_HEIGHT } from '../utils/constants';
 export interface EditColumnSlice {
   cy: number;
   /** Воксели 32³ */
-  voxels: Uint8Array;
+  voxels: Uint16Array;
   /** Небесный свет 32³ (0..15) */
   sky: Uint8Array;
   /** Блочный свет 32³ (0..15) */
@@ -95,7 +95,7 @@ function volumeFromSlices(cx: number, cz: number, slices: EditColumnSlice[]) {
   const H = 66;
   const originX = cx * 32;
   const originZ = cz * 32;
-  const voxels = new Uint8Array(P * P * H);
+  const voxels = new Uint16Array(P * P * H);
   const sky = new Uint8Array(P * P * H);
   const block = new Uint8Array(P * P * H);
   const idx = (px: number, gy: number, pz: number) => px + P * pz + P * P * gy;

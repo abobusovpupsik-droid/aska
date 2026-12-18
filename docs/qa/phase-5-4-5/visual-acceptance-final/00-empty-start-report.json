@@ -1,0 +1,48 @@
+{
+  "phase": "5.4.5",
+  "purpose": "Visual smoke of fresh-game empty inventory, H help panel, and zero-item wood-to-workbench tutorial.",
+  "version": "0.0.0.5-6",
+  "capturedAtLocalDate": "2026-12-07",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "query": "?autostart=1&seed=1&radius=1&ssgi=off&light=low&precip=0",
+  "checks": {
+    "runtimeReady": true,
+    "streamingDrained": {
+      "progress": {
+        "queue": 0,
+        "ready": true
+      },
+      "chunks": 37
+    },
+    "inventoryEmpty": true,
+    "lockOverlayHidden": true,
+    "helpVisible": true,
+    "lockOverlayHiddenAfterHelp": true,
+    "helpText": "КАК НАЧАТЬ · СПРАВКА (H) Стартовый инвентарь пуст. Держи ЛКМ на бревне: его можно добыть рукой без инструмента. Нажми E, чтобы открыть инвентарь. Крафт с нуля: 1 бревно → 4 доски в сетке 2×2; 4 доски → верстак. Поставь верстак и нажми по нему ПКМ — он откроет рецепты деревянных инструментов. WASD — ходьба · Мышь — обзор · Space — прыжок · Ctrl — бег · F — полёт. ЛКМ — добыча · ПКМ — использовать / поставить · 1–9 / колесо — выбрать слот · Esc — пауза. Нажми H снова, чтобы закрыть справку.",
+    "tutorialContent": true,
+    "menuHidden": true,
+    "hudPosition": "x 11 · y 35 · z 71",
+    "hudPositionMatches": true,
+    "panelBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 800,
+      "viewportWidth": 1280,
+      "viewportHeight": 800
+    },
+    "panelFitsViewport": true,
+    "helpClosesOnSecondH": true,
+    "noBrowserErrors": true
+  },
+  "screenshot": {
+    "path": "docs/qa/phase-5-4-5/visual-acceptance-final/00-empty-start-help-overlay.png",
+    "bytes": 761130,
+    "sha256": "4b906f841a3be07ffcd68e65d8475d4c7d2e21317888679d252706b74be891ce"
+  },
+  "browserErrors": [],
+  "result": "PASS"
+}

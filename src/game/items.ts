@@ -147,7 +147,7 @@ const BLOCK_ITEM_IDS: number[] = [
   BlockId.MushroomRed,
   BlockId.MushroomBrown,
   BlockId.Reed,
-  // Phase 5.3 biome blocks; all are append-only, under 0x80.
+  // Phase 5.3 biome blocks; all are append-only and fit in the 15-bit BlockId field.
   BlockId.LogSpruce, BlockId.LeavesSpruce, BlockId.LogCedar, BlockId.LeavesCedar,
   BlockId.LogFir, BlockId.LeavesFir, BlockId.LogLarch, BlockId.LeavesLarch,
   BlockId.LeavesPineSnow, BlockId.LeavesSpruceSnow, BlockId.LeavesCedarSnow, BlockId.LeavesFirSnow, BlockId.LeavesLarchSnow,
@@ -159,6 +159,7 @@ const BLOCK_ITEM_IDS: number[] = [
   // Phase 5.4.5 append-only block items (87–93).
   BlockId.LogMagnolia, BlockId.LeavesMagnolia, BlockId.TeaBush,
   BlockId.LogSequoia, BlockId.LeavesSequoia, BlockId.LogRainbow, BlockId.LeavesRainbow,
+  BlockId.AsianIris, BlockId.AsianFern, BlockId.RainbowBloom, BlockId.PrismGrass,
 ];
 
 function blockTags(id: number): ItemTag[] {

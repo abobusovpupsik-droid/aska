@@ -103,6 +103,7 @@ function setGameUiVisible(visible: boolean): void {
     if (visible) el.classList.remove('hidden');
     else el.classList.add('hidden');
   }
+  if (!visible) document.getElementById('help-panel')?.classList.add('hidden');
 }
 
 function ensureGame(): Game {

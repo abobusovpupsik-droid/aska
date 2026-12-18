@@ -23,15 +23,15 @@ check('частоты руд нормализованы и оставляют р
 for (const [key, minY, maxY] of expected) {
   const blockId = BlockId[key];
   const def = ORE_BY_BLOCK.get(blockId);
-  check(`${key}: BlockId ≤ 0x7f и глубина ${minY}–${maxY}`, blockId <= 0x7f && def?.minDepth === minY && def?.maxDepth === maxY);
+  check(`${key}: BlockId fits 15-bit state field and depth ${minY}–${maxY}`, blockId <= 0x7fff && def?.minDepth === minY && def?.maxDepth === maxY);
   check(`${key}: drop зарегистрирован как предмет`, Number.isInteger(def.dropId) && isItem(def.dropId));
   const tile = getBlockDef(blockId).tiles.side;
   check(`${key}: atlas painter ${tile} зарегистрирован`, typeof PAINTERS[tile] === 'function');
   const art = PAINTERS[tile]();
   check(`${key}: painter выдаёт RGBA/height 32×32`, art.rgba.length === 32 * 32 * 4 && art.height.length === 32 * 32);
 }
-check('MAX_BLOCK_ID резервирует bit 7 для BlockState', MAX_BLOCK_ID === 0x7f);
-check('у BlockId нет значений выше 0x7f', Math.max(...Object.values(BlockId)) <= 0x7f);
+check('MAX_BLOCK_ID reserves high state bit 15', MAX_BLOCK_ID === 0x7fff);
+check('all base BlockIds fit in 15 bits', Math.max(...Object.values(BlockId)) <= 0x7fff);
 
 const gen = new TerrainGenerator(SEED);
 const tierTools = { wood: ToolItemId.WoodPickaxe, stone: ToolItemId.StonePickaxe, iron: ToolItemId.IronPickaxe };
@@ -95,8 +95,8 @@ for (const ore of ORE_DEFINITIONS) {
 check('один и тот же seed даёт одинаковый блок', gen.blockAt(17, 20, -31) === new TerrainGenerator(SEED).blockAt(17, 20, -31));
 
 // Seeded seam witness: a sulfur vein crosses X=-64, exactly between adjacent chunks.
-const left = gen.fillChunk(-3, 0, -75, new Uint8Array(CHUNK_SIZE ** 3));
-const right = gen.fillChunk(-2, 0, -75, new Uint8Array(CHUNK_SIZE ** 3));
+const left = gen.fillChunk(-3, 0, -75, new Uint16Array(CHUNK_SIZE ** 3));
+const right = gen.fillChunk(-2, 0, -75, new Uint16Array(CHUNK_SIZE ** 3));
 const zWorld = -2392;
 const zLocal = zWorld - (-75 * CHUNK_SIZE);
 const y = 0;

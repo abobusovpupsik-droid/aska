@@ -15,7 +15,7 @@
  */
 import { BlockId } from './BlockRegistry';
 import { hash2D } from './noise';
-import { biomeAt, biomeInfo, climateAt, ASIAN_ENABLED, type BiomeId } from './biomes';
+import { biomeAt, biomeInfo, climateAt, ASIAN_ENABLED, isAboveSnowline, type BiomeId } from './biomes';
 import { SPECIES, speciesForBiome, type SpeciesId } from './treeSpecies';
 
 export type TreeKind = SpeciesId;
@@ -158,11 +158,23 @@ export function treeAtColumn(
   let kind: SpeciesId = pool[0].id;
   for (const p of pool) { pick -= p.w; if (pick <= 0) { kind = p.id; break; } }
 
+  // Yucca is an arid upland tree, not a beach/waterline species. Keep a
+  // deterministic two-block buffer just like desert ground resources.
+  if (kind === 'yucca') {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        if (waterLevelAt(wx + dx, wz + dz) >= seaLevel) return null;
+      }
+    }
+  }
+
   const sp = SPECIES[kind];
   const r3 = hash2D(wx, wz, seed ^ 0x5bf03635);
   const scale = 0.85 + r3 * 0.35;
 
-  const trunkH = Math.max(2, Math.round((sp.trunk[0] + (sp.trunk[1] - sp.trunk[0]) * r3) * scale));
+  const sampledTrunkH = Math.round((sp.trunk[0] + (sp.trunk[1] - sp.trunk[0]) * r3) * scale);
+  // Sequoia's minimum visible bole exceeds the maximum scaled Cedar/conifer bole.
+  const trunkH = kind === 'sequoia' ? Math.max(20, sampledTrunkH) : Math.max(2, sampledTrunkH);
   const crownR = (sp.crownR[0] + (sp.crownR[1] - sp.crownR[0]) * (1 - r3)) * scale;
   const crownH = Math.max(2, Math.round(crownR * 2 * sp.crownH));
 
@@ -193,7 +205,10 @@ export function treeAtColumn(
     crownR,
     crownH,
     bark: BARK[kind],
-    leaves: sample.snowline > 0.52 ? (SNOW_LEAVES[kind] ?? LEAVES[kind]) : LEAVES[kind],
+    leaves: (sample.primary === 'taiga' || sample.mountain > 0.20)
+      && isAboveSnowline(h, sample.snowline, seaLevel)
+      ? (SNOW_LEAVES[kind] ?? LEAVES[kind])
+      : LEAVES[kind],
     crownCenterY,
     crownOffX,
     crownOffZ,
@@ -260,8 +275,8 @@ export function forEachTree(
   waterLevelAt: (x: number, z: number) => number,
   visit: (t: TreeInstance) => void,
 ): void {
-  const REACH = 7;
-  const maxCrown = 5; // максимальный радиус кроны (3.4 × 1.2 ≈ 4.1) + запас
+  const REACH = 8;
+  const maxCrown = 6.8; // Magnolia radius × maximum scale/asymmetry, plus trunk jitter
 
   const sx = Math.floor(x0) - REACH;
   const sz = Math.floor(z0) - REACH;

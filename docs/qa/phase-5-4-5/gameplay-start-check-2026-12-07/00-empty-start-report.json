@@ -1,0 +1,64 @@
+{
+  "phase": "5.4.5",
+  "purpose": "Visual smoke of fresh-game empty inventory, H help panel, and zero-item wood-to-workbench tutorial.",
+  "version": "0.0.0.5-6",
+  "capturedAtLocalDate": "2026-12-07",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "query": "?autostart=1&seed=1&radius=1&ssgi=off&light=low&precip=0",
+  "checks": {
+    "runtimeReady": true,
+    "lockOverlayInitialState": {
+      "exists": true,
+      "hiddenClass": false,
+      "display": "flex",
+      "visibility": "visible",
+      "opacity": "1",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 800
+      },
+      "visible": true
+    },
+    "lockOverlayVisibleOnFreshStart": true,
+    "streamingDrained": {
+      "progress": {
+        "queue": 0,
+        "ready": true
+      },
+      "chunks": 37
+    },
+    "inventoryEmpty": true,
+    "lockOverlayHidden": true,
+    "captureHudClean": true,
+    "helpVisible": true,
+    "lockOverlayHiddenAfterHelp": true,
+    "helpText": "КАК НАЧАТЬ · СПРАВКА (H) Стартовый инвентарь пуст. Держи ЛКМ на бревне: его можно добыть рукой без инструмента. Нажми E, чтобы открыть инвентарь. Крафт с нуля: 1 бревно → 4 доски в сетке 2×2; 4 доски → верстак. Поставь верстак и нажми по нему ПКМ — он откроет рецепты деревянных инструментов. WASD — ходьба · Мышь — обзор · Space — прыжок · Ctrl — бег · F — полёт. ЛКМ — добыча · ПКМ — использовать / поставить · 1–9 / колесо — выбрать слот · Esc — пауза. Нажми H снова, чтобы закрыть справку.",
+    "tutorialContent": true,
+    "menuHidden": true,
+    "hudPosition": "x 11 · y 35 · z 71",
+    "hudPositionMatches": true,
+    "panelBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 800,
+      "viewportWidth": 1280,
+      "viewportHeight": 800
+    },
+    "panelFitsViewport": true,
+    "helpClosesOnSecondH": true,
+    "noBrowserErrors": true
+  },
+  "screenshot": {
+    "path": "docs/qa/phase-5-4-5/gameplay-start-check-2026-12-07/00-empty-start-help-overlay.png",
+    "bytes": 761612,
+    "sha256": "63390c1751795de3880248c9c39137a7d2b87436f220b6a927e0051a3c2803e0"
+  },
+  "browserErrors": [],
+  "result": "PASS"
+}

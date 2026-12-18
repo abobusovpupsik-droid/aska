@@ -20,7 +20,9 @@
  * сохранение хуже, чем честно сказать игроку, что файл правили.
  */
 
-import { blockIdOf, isBerryReady, validateBlockState } from '../world/BlockState';
+import {
+  blockIdOf, convertLegacyBlockState, isBerryReady, validateBlockState, validateLegacyBlockState,
+} from '../world/BlockState';
 import { BlockId, isBerryBushId } from '../world/BlockRegistry';
 import { validFurnaceState, type FurnaceSaveEntry } from './Furnace';
 
@@ -39,7 +41,7 @@ export interface SaveData {
   savedAt: number;
   /** Позиция игрока */
   player: { x: number; y: number; z: number; yaw: number; pitch: number };
-  /** Правки мира: [x, y, z, id] — компактно, чтобы код не распухал */
+  /** World edits: [x, y, z, raw Uint16 BlockState]. */
   edits: Array<[number, number, number, number]>;
   /** Sparse harvested-berry timers: [x,y,z,blockId,readyAt,duration], game-time seconds. */
   berryCooldowns?: Array<[number, number, number, number, number, number]>;
@@ -51,10 +53,13 @@ export interface SaveData {
   broken: number;
 }
 
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
+const LEGACY_FORMAT_VERSION = 1;
 const GAME_VERSION = '0.0.1';
-/** Соль формата. Меняется вместе с версией — тогда старые коды отвергаются. */
-const SIGN_SALT = 'ASKA-ash&spark/save/v1/9f2c7a41';
+/** Keep v1 verification available so existing signed 8-bit saves can migrate. */
+const LEGACY_SIGN_SALT = 'ASKA-ash&spark/save/v1/9f2c7a41';
+/** New save signature salt; all new codes use 15-bit BlockIds and the high berry-state bit. */
+const SIGN_SALT = 'ASKA-ash&spark/save/v2/2d8a64ef';
 
 function validFurnaces(entries: SaveData['furnaces'], edits: SaveData['edits']): boolean {
   if (entries === undefined) return true;
@@ -212,14 +217,13 @@ function fromB64url(s: string): Uint8Array {
 }
 
 /**
- * Упаковка данных в код вида:
- *   ASKA1.<base64payload>.<base64sign>
- * Префикс ASKA1 — версия формата, видна глазом и проверяется первой.
+ * New saves use ASKA2; decodeSave also accepts and migrates legacy ASKA1 codes.
+ *   ASKA2.<base64payload>.<base64sign>
  */
 export async function encodeSave(data: SaveData): Promise<string> {
   for (const edit of data.edits ?? []) {
     if (!Array.isArray(edit) || edit.length !== 4 || !validateBlockState(edit[3]).valid) {
-      throw new RangeError(`Cannot save invalid raw BlockState byte: ${String(edit?.[3])}`);
+      throw new RangeError(`Cannot save invalid raw Uint16 BlockState: ${String(edit?.[3])}`);
     }
   }
   if (!validBerryCooldowns(data.berryCooldowns, data.edits)) {
@@ -234,26 +238,30 @@ export async function encodeSave(data: SaveData): Promise<string> {
   const body = `${b64url(payload)}.${b64url(sign.slice(0, 16))}`;
   // Контрольная сумма тела: ловит обрезанный/переклеенный код раньше подписи
   const check = (await sha256(toBytes(body))).slice(0, 2);
-  return `ASKA1.${body}.${b64url(check)}`;
+  return `ASKA2.${body}.${b64url(check)}`;
 }
 
 export interface DecodeResult {
   ok: boolean;
   data?: SaveData;
   error?: string;
+  /** Set when a signed legacy ASKA1/8-bit save was converted to the current layout. */
+  migratedFrom?: number;
 }
 
-/** Расшифровка с проверкой подписи. Никакого «починить молча». */
+/** Verify signatures strictly; ASKA1 is read-only compatibility input and migrates on load. */
 export async function decodeSave(code: string): Promise<DecodeResult> {
   const trimmed = code.trim();
-  if (!trimmed.startsWith('ASKA1.')) {
-    return { ok: false, error: 'Это не код ASKA (нет префикса ASKA1).' };
+  const outerVersion = trimmed.startsWith('ASKA1.') ? LEGACY_FORMAT_VERSION
+    : trimmed.startsWith('ASKA2.') ? FORMAT_VERSION : 0;
+  if (!outerVersion) {
+    return { ok: false, error: 'Это не код ASKA (ожидается префикс ASKA2 или старый ASKA1).' };
   }
   const parts = trimmed.split('.');
-  if (parts.length !== 4) {
+  if (parts.length !== 4 || parts[0] !== `ASKA${outerVersion}`) {
     return { ok: false, error: 'Код повреждён: неверное число секций.' };
   }
-  const [, body, tail] = [parts[0], parts.slice(1, 3).join('.'), parts[3]];
+  const body = parts.slice(1, 3).join('.'), tail = parts[3];
   let check: Uint8Array;
   let payload: Uint8Array;
   let sign: Uint8Array;
@@ -269,27 +277,47 @@ export async function decodeSave(code: string): Promise<DecodeResult> {
   if (check.length !== checkReal.length || check.some((b, i) => b !== checkReal[i])) {
     return { ok: false, error: 'Код повреждён: контрольная сумма не совпала.' };
   }
-  const signReal = (await hmac(toBytes(SIGN_SALT), payload)).slice(0, 16);
+  const salt = outerVersion === LEGACY_FORMAT_VERSION ? LEGACY_SIGN_SALT : SIGN_SALT;
+  const signReal = (await hmac(toBytes(salt), payload)).slice(0, 16);
   if (sign.length !== signReal.length || sign.some((b, i) => b !== signReal[i])) {
     return { ok: false, error: 'Сохранение изменено: подпись не совпадает.' };
   }
   try {
-    const data = JSON.parse(new TextDecoder().decode(payload)) as SaveData;
-    if (data.v !== FORMAT_VERSION) {
-      return { ok: false, error: `Формат сохранения v${data.v} не поддерживается.` };
+    const parsed = JSON.parse(new TextDecoder().decode(payload)) as SaveData;
+    if (parsed.v !== outerVersion) {
+      return { ok: false, error: `Формат сохранения v${parsed.v} не соответствует ASKA${outerVersion}.` };
     }
-    if (!Array.isArray(data.edits) || data.edits.some((edit) =>
-      !Array.isArray(edit) || edit.length !== 4 || !validateBlockState(edit[3]).valid
-    )) {
-      return { ok: false, error: 'Сохранение содержит недопустимый BlockState.' };
+
+    let data: SaveData;
+    if (outerVersion === LEGACY_FORMAT_VERSION) {
+      if (!Array.isArray(parsed.edits) || parsed.edits.some((edit) =>
+        !Array.isArray(edit) || edit.length !== 4 || !validateLegacyBlockState(edit[3]).valid
+      )) {
+        return { ok: false, error: 'Старое сохранение содержит недопустимый 8-битный BlockState.' };
+      }
+      const edits: SaveData['edits'] = parsed.edits.map((edit) => {
+        const converted = convertLegacyBlockState(edit[3]);
+        return [edit[0], edit[1], edit[2], converted.raw];
+      });
+      data = { ...parsed, v: FORMAT_VERSION, edits };
+    } else {
+      if (!Array.isArray(parsed.edits) || parsed.edits.some((edit) =>
+        !Array.isArray(edit) || edit.length !== 4 || !validateBlockState(edit[3]).valid
+      )) {
+        return { ok: false, error: 'Сохранение содержит недопустимый Uint16 BlockState.' };
+      }
+      data = parsed;
     }
+
     if (!validBerryCooldowns(data.berryCooldowns, data.edits)) {
       return { ok: false, error: 'Сохранение содержит некорректный таймер ягодного куста.' };
     }
     if (!validFurnaces(data.furnaces, data.edits)) {
       return { ok: false, error: 'Сохранение содержит некорректное состояние печи.' };
     }
-    return { ok: true, data };
+    return outerVersion === LEGACY_FORMAT_VERSION
+      ? { ok: true, data, migratedFrom: LEGACY_FORMAT_VERSION }
+      : { ok: true, data };
   } catch {
     return { ok: false, error: 'Код повреждён: внутри не данные мира.' };
   }

@@ -66,9 +66,10 @@ export type TileName =
   | 'bark_baobab' | 'leaves_baobab' | 'bark_saxaul' | 'bark_palm' | 'palm_fronds'
   | 'yucca' | 'snow' | 'snow_grass_side' | 'ice' | 'sandstone'
   | 'cactus_top' | 'cactus_side' | 'dry_grass' | 'dead_bush' | 'lichen'
-  // Phase 5.4.5 append-only art: 7 block tiles + TeaLeaf item icon.
+  // Phase 5.4.5 append-only art: seven new block tiles plus TeaLeaf icon.
   | 'bark_magnolia' | 'leaves_magnolia' | 'tea_bush' | 'tea_leaf'
-  | 'bark_sequoia' | 'leaves_sequoia' | 'bark_rainbow' | 'leaves_rainbow';
+  | 'bark_sequoia' | 'leaves_sequoia' | 'bark_rainbow' | 'leaves_rainbow'
+  | 'plant_asian_iris' | 'plant_asian_fern' | 'plant_rainbow_bloom' | 'plant_prism_grass';
 
 export const TILE_ORDER: TileName[] = [
   'grass_top',
@@ -110,9 +111,11 @@ export const TILE_ORDER: TileName[] = [
   'bark_baobab', 'leaves_baobab', 'bark_saxaul', 'bark_palm', 'palm_fronds',
   'yucca', 'snow', 'snow_grass_side', 'ice', 'sandstone',
   'cactus_top', 'cactus_side', 'dry_grass', 'dead_bush', 'lichen',
-  // Phase 5.4.5: append-only; prior 90 UV entries remain unchanged.
+  // Phase 5.4.5: append-only; prior UV entries remain unchanged.
   'bark_magnolia', 'leaves_magnolia', 'tea_bush', 'tea_leaf',
   'bark_sequoia', 'leaves_sequoia', 'bark_rainbow', 'leaves_rainbow',
+  // Phase 5.4.5 follow-up: Asian/Rainbow ground-flora cutouts, append-only.
+  'plant_asian_iris', 'plant_asian_fern', 'plant_rainbow_bloom', 'plant_prism_grass',
 ];
 
 export interface TileRect {

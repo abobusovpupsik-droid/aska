@@ -72,7 +72,7 @@ export interface BiomeInfo {
  *
  * Hex / HSV для отчёта:
  *   temperate  #77c45a  HSV(93°, 59%, 78%)  тёплый насыщенный зелёный (смешанный лес)
- *   taiga       #3b7561  HSV(142°, 38%, 42%)  тёмный холодный сине-зелёный (хвоя)
+ *   taiga       #4a746a  приглушённый холодный зелёный (хвоя)
  *   desert      #d9a85a  HSV(39°, 64%, 85%)  тёплый жёлто-бежевый песок
  *   savanna     #b8a066  HSV(44°, 43%, 70%)  сухая жёлто-оливковая трава
  *   mountain    #788280  HSV(117°, 5%, 54%)  серый камень (overlay)
@@ -80,7 +80,7 @@ export interface BiomeInfo {
  */
 export const BIOME_TINT: Record<BiomeId, [number, number, number]> = {
   temperate: [0.46, 0.78, 0.32], // #77c45a  тёплый насыщенный зелёный (смешанный лес)
-  taiga:      [0.22, 0.46, 0.38], // #3b7561  тёмный холодный сине-зелёный (хвоя)
+  taiga:      [74 / 255, 116 / 255, 106 / 255], // #4a746a  приглушённый холодный зелёный (хвоя)
   desert:     [0.85, 0.66, 0.35], // #d9a85a  тёплый жёлто-бежевый песок
   savanna:    [0.72, 0.62, 0.40], // #b8a066  сухая жёлто-оливковая трава (саванна)
 };
@@ -105,15 +105,51 @@ function smoothRange(a: number, b: number, v: number): number {
 }
 const fract = (v: number): number => v - Math.floor(v);
 
+/** Snowline is a normalized climate/coldness score, not a world-space Y value. */
+export const SNOWLINE_BASE_OFFSET = 8;
+export const SNOWLINE_ALTITUDE_SPAN = 16;
+export function snowlineElevation(snowline: number, seaLevel = 14): number {
+  return seaLevel + SNOWLINE_BASE_OFFSET + (1 - clamp01(snowline)) * SNOWLINE_ALTITUDE_SPAN;
+}
+
+export function isAboveSnowline(height: number, snowline: number, seaLevel = 14): boolean {
+  return Number.isFinite(height) && height >= snowlineElevation(snowline, seaLevel);
+}
+
+// Keep every integer intermediate below the exact-integer range of WebGL1
+// highp floats. This avoids the large-angle sin hash, which diverged between
+// JS doubles and GPU floats (especially after regional seed salts).
+const BIOME_HASH_MODULUS = 4093;
+const BIOME_SEED_PERIOD = 8_000_000;
+const positiveModulo = (value: number, modulus: number): number => ((value % modulus) + modulus) % modulus;
+
+/** Stable seed value for float uniforms; Game seeds are signed 32-bit integers. */
+export function normalizeBiomeSeed(seed: number): number {
+  const signedSeed = Math.trunc(seed) | 0;
+  return positiveModulo(signedSeed, BIOME_SEED_PERIOD);
+}
+
 /** Smooth stateless value noise; deliberately mirrors the GLSL implementation below. */
 const HASH_CACHE = new Map<string, number>();
 /** Test/benchmark hook: reset the memoized lattice hashes without changing output. */
 export function clearBiomeNoiseCacheForTests(): void { HASH_CACHE.clear(); }
 function hashNoise(ix: number, iz: number, seed: number): number {
-  const key = `${ix},${iz},${seed}`;
+  const x = positiveModulo(ix, BIOME_HASH_MODULUS);
+  const z = positiveModulo(iz, BIOME_HASH_MODULUS);
+  const wrappedSeed = positiveModulo(Math.trunc(seed), BIOME_SEED_PERIOD);
+  const key = `${x},${z},${wrappedSeed}`;
   const hit = HASH_CACHE.get(key);
   if (hit !== undefined) return hit;
-  const value = fract(Math.sin(ix * 127.1 + iz * 311.7 + seed * 74.7) * 43758.5453123) * 2 - 1;
+
+  const lo = wrappedSeed % BIOME_HASH_MODULUS;
+  const hi = Math.floor(wrappedSeed / BIOME_HASH_MODULUS);
+  let h = positiveModulo(x * 127 + z * 311, BIOME_HASH_MODULUS);
+  h = positiveModulo(h + positiveModulo(lo * 73, BIOME_HASH_MODULUS), BIOME_HASH_MODULUS);
+  h = positiveModulo(h + positiveModulo(hi * 199, BIOME_HASH_MODULUS), BIOME_HASH_MODULUS);
+  // 4092 * 4100 = 16,777,200, still exactly representable by float32.
+  h = positiveModulo(h * (h + 8), BIOME_HASH_MODULUS);
+  h = positiveModulo(h * 251 + 13_849, BIOME_HASH_MODULUS);
+  const value = h / BIOME_HASH_MODULUS * 2 - 1;
   if (HASH_CACHE.size >= 500_000) HASH_CACHE.clear();
   HASH_CACHE.set(key, value);
   return value;
@@ -139,6 +175,7 @@ const REGION_FIELD_SALT = 545_045;
 const ASIAN_FIELD_RISE: readonly [number, number] = [0.43, 0.55];
 const ASIAN_FIELD_FALL: readonly [number, number] = [0.67, 0.77];
 const RAINBOW_FIELD_RISE: readonly [number, number] = [0.79, 0.91];
+export const RAINBOW_SPECTRUM_SPEED = 0.10;
 const ASIAN_TEMP_RISE: readonly [number, number] = [0.32, 0.44];
 const ASIAN_TEMP_FALL: readonly [number, number] = [0.67, 0.79];
 const ASIAN_MOISTURE_RISE: readonly [number, number] = [0.28, 0.48];
@@ -151,6 +188,13 @@ function regionalFieldAt(wx: number, wz: number, seed: number): number {
 
 export function rainbowWeightAt(wx: number, wz: number, seed: number): number {
   return smoothRange(RAINBOW_FIELD_RISE[0], RAINBOW_FIELD_RISE[1], regionalFieldAt(wx, wz, seed));
+}
+
+/** CPU reference for the moving three-channel Rainbow spectrum used by GLSL. */
+export function rainbowSpectrumAt(wx: number, wz: number, time: number): readonly [number, number, number] {
+  const phase = wx * 0.071 + wz * 0.053 + time * RAINBOW_SPECTRUM_SPEED;
+  const channel = (offset: number): number => 0.5 + 0.5 * Math.cos(phase + offset);
+  return [channel(0), channel(2.0943951), channel(4.1887902)];
 }
 
 function regionalWeightsFromClimate(
@@ -230,25 +274,23 @@ export function biomeAt(wx: number, wz: number, seed: number, seaLevel = 14): Bi
   ) * (1 - desertRaw);
 
   // Temperate: умеренные температуры (0.28–0.52) И умеренная влажность (0.18–0.65),
-  // плюс горячие-влажные области (>0.52 temp, >0.40 moisture) — «теплый влажный»
+  // плюс горячие-влажные области (>0.52 temp, >0.40 moisture) — «теплый влажный».
+  // A tiny floor softens otherwise-empty climate combinations before normalization.
   const temperateRaw = Math.max(
+    CLIMATE_WEIGHT_FLOOR,
     Math.pow(smoothRange(0.28, 0.52, temp) * smoothRange(0.18, 0.65, moisture), 0.8),
     smoothRange(0.55, 0.72, temp) * smoothRange(0.42, 0.65, moisture),
   );
 
-  // Нормализация. При экстремальном сочетании температуры/влажности raw
-  // профили могут все быть нулевыми; как и прежний default primary, считаем
-  // такую узкую переходную область temperate, чтобы веса всегда суммировались в 1.
+  // Нормализация. Temperate floor гарантирует ненулевую опору и устраняет
+  // жёсткий скачок fallback=1 у незакрытых комбинаций temp/moisture.
   const rawSum = taigaRaw + desertRaw + savannaRaw + temperateRaw;
-  const sum = Math.max(1e-8, rawSum);
-  const weights: Record<BiomeId, number> = rawSum <= 1e-8
-    ? { temperate: 1, taiga: 0, desert: 0, savanna: 0 }
-    : {
-        temperate: temperateRaw / sum,
-        taiga: taigaRaw / sum,
-        desert: desertRaw / sum,
-        savanna: savannaRaw / sum,
-      };
+  const weights: Record<BiomeId, number> = {
+    temperate: temperateRaw / rawSum,
+    taiga: taigaRaw / rawSum,
+    desert: desertRaw / rawSum,
+    savanna: savannaRaw / rawSum,
+  };
 
   let primary: BiomeId = 'temperate';
   for (const id of ['taiga', 'desert', 'savanna'] as const) {
@@ -415,6 +457,7 @@ const SAVANNA_TEMP_LO = 0.58;
 const SAVANNA_TEMP_HI = 0.75;
 const SAVANNA_MOISTURE_LO = 0.18;
 const SAVANNA_MOISTURE_HI = 0.40;
+const CLIMATE_WEIGHT_FLOOR = 0.02;
 const TEMPERATE_TEMP_LO = 0.28;
 const TEMPERATE_TEMP_HI = 0.52;
 const TEMPERATE_MOISTURE_LO = 0.18;
@@ -434,7 +477,20 @@ const MOUNTAIN_ELEV_HI = 42.0;
 function askeGLSLCommon(): string {
   return /* glsl */ `
 float askaHashNoise(vec2 p, float seed) {
-  return fract(sin(p.x * 127.1 + p.y * 311.7 + seed * 74.7) * 43758.5453123) * 2.0 - 1.0;
+  const float HASH_MODULUS = 4093.0;
+  const float SEED_PERIOD = 8000000.0;
+  float x = mod(floor(p.x), HASH_MODULUS);
+  float z = mod(floor(p.y), HASH_MODULUS);
+  float wrappedSeed = mod(floor(seed), SEED_PERIOD);
+  if (wrappedSeed < 0.0) wrappedSeed += SEED_PERIOD;
+  float lo = mod(wrappedSeed, HASH_MODULUS);
+  float hi = floor(wrappedSeed / HASH_MODULUS);
+  float h = mod(x * 127.0 + z * 311.0, HASH_MODULUS);
+  h = mod(h + mod(lo * 73.0, HASH_MODULUS), HASH_MODULUS);
+  h = mod(h + mod(hi * 199.0, HASH_MODULUS), HASH_MODULUS);
+  h = mod(h * (h + 8.0), HASH_MODULUS);
+  h = mod(h * 251.0 + 13849.0, HASH_MODULUS);
+  return h / HASH_MODULUS * 2.0 - 1.0;
 }
 float askaValueNoise(vec2 p, float seed) {
   vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -460,8 +516,8 @@ float askaRainbowWeight(vec2 xz, float seed) {
   return askaRamp(${RAINBOW_FIELD_RISE[0].toFixed(2)}, ${RAINBOW_FIELD_RISE[1].toFixed(2)}, askaRegionField(xz, seed));
 }
 vec3 askaRainbowSpectrum(vec2 xz, float time) {
-  float phase = dot(xz, vec2(0.071, 0.053)) + time * 0.012;
-  return clamp(vec3(0.54) + vec3(0.46) * cos(phase + vec3(0.0, 2.0943951, 4.1887902)), 0.0, 1.0);
+  float phase = dot(xz, vec2(0.071, 0.053)) + time * ${RAINBOW_SPECTRUM_SPEED.toFixed(3)};
+  return 0.5 + 0.5 * cos(phase + vec3(0.0, 2.0943951, 4.1887902));
 }
 `;
 }
@@ -486,6 +542,7 @@ export function biomeTintGlsl(): string {
   const temlo = TEMPERATE_MOISTURE_LO.toFixed(2), temhi = TEMPERATE_MOISTURE_HI.toFixed(2);
   const hlo = HOTWET_TEMP_LO.toFixed(2), hhi = HOTWET_TEMP_HI.toFixed(2);
   const hmlo = HOTWET_MOISTURE_LO.toFixed(2), hmhi = HOTWET_MOISTURE_HI.toFixed(2);
+  const bfloor = CLIMATE_WEIGHT_FLOOR.toFixed(3);
   const melo = MOUNTAIN_ELEV_LO.toFixed(2), mehi = MOUNTAIN_ELEV_HI.toFixed(2);
   const asianRiseLo = ASIAN_FIELD_RISE[0].toFixed(2), asianRiseHi = ASIAN_FIELD_RISE[1].toFixed(2);
   const asianFallLo = ASIAN_FIELD_FALL[0].toFixed(2), asianFallHi = ASIAN_FIELD_FALL[1].toFixed(2);
@@ -545,10 +602,10 @@ vec3 askaBiomeTint(vec3 wp, float seed, float seaLevel) {
   float savannaRaw = pow(savannaProduct, 0.7) * (1.0 - desertRaw);
   // Temperate: умеренные (0.28-0.52) И умеренная влажность, плюс горячие-влажные
   float temperateProduct = askaRamp(${telo}, ${tehi}, temp) * askaRamp(${temlo}, ${temhi}, moisture);
-  float temperateRaw = max(pow(temperateProduct, 0.8), askaRamp(${hlo}, ${hhi}, temp) * askaRamp(${hmlo}, ${hmhi}, moisture));
+  float temperateRaw = max(${bfloor}, max(pow(temperateProduct, 0.8), askaRamp(${hlo}, ${hhi}, temp) * askaRamp(${hmlo}, ${hmhi}, moisture)));
 
-  // Нормализованные weights; CPU falls back to temperate when every raw
-  // climate profile is zero, so tint uses the same fallback at those extremes.
+  // The small temperate floor is shared with biomeAt, keeping this normalization
+  // continuous when the other climate profiles are all near zero.
   float sum = taigaRaw + desertRaw + savannaRaw + temperateRaw;
   float wTemperate = sum > 1e-8 ? temperateRaw / sum : 1.0;
   float wTaiga     = sum > 1e-8 ? taigaRaw / sum : 0.0;

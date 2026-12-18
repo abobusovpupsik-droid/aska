@@ -1,6 +1,6 @@
 /**
  * Реестр блоков: текстурные роли граней + эмиссия света.
- * Hotbar использует HOTBAR_ORDER. BlockId ≤ 0x7f: старший бит raw byte оставлен под BlockState.
+ * Hotbar использует HOTBAR_ORDER. Raw voxel state reserves bit 15; BlockIds fit in the low 15 bits.
  */
 import type { TileName } from './TextureAtlas';
 
@@ -59,10 +59,10 @@ export const BlockId = {
   MushroomBrown: 51,
   Reed: 52,
   Clay: 53,
-  // Подшаг 5: append-only station blocks; both remain below BlockState bit 7.
+  // Подшаг 5: append-only station blocks; every base ID stays below the 15-bit state boundary.
   Workbench: 54,
   Furnace: 55,
-  // Phase 5.3 append-only IDs (56–82); BlockState reserves bit 7.
+  // Phase 5.3 append-only IDs (56–82); BlockState reserves bit 15.
   LogSpruce: 56,
   LeavesSpruce: 57,
   LogCedar: 58,
@@ -90,7 +90,7 @@ export const BlockId = {
   DryGrass: 80,
   DeadBush: 81,
   Lichen: 82,
-  // Phase 5.4 append-only IDs (83–85); BlockState reserves bit 7.
+  // Phase 5.4 append-only IDs (83–85); BlockState reserves bit 15.
   // Glass (стекло, transparent block) — отложен до 5.5: в pipeline нет
   // transparent render-pass для alpha-blend, отдельный рефакторинг рискует
   // FSR/SSGI/сортировкой; не заменяем cutout-заглушкой.
@@ -105,6 +105,11 @@ export const BlockId = {
   LeavesSequoia: 91,
   LogRainbow: 92,
   LeavesRainbow: 93,
+  // Phase 5.4.5 visual follow-up: region-exclusive crossed ground flora.
+  AsianIris: 94,
+  AsianFern: 95,
+  RainbowBloom: 96,
+  PrismGrass: 97,
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -183,8 +188,12 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.TeaBush]: { name: 'TeaBush', ruName: 'Чайный куст', tiles: T('tea_bush', 'tea_bush'), opaque: false, light: 0, cutout: true, tintable: true, crossed: true, wind: 0.32 },
   [BlockId.LogSequoia]: { name: 'LogSequoia', ruName: 'Бревно секвойи', tiles: T('log_top', 'bark_sequoia'), opaque: true, light: 0 },
   [BlockId.LeavesSequoia]: { name: 'LeavesSequoia', ruName: 'Хвоя секвойи', tiles: T('leaves_sequoia', 'leaves_sequoia'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.3 },
-  [BlockId.LogRainbow]: { name: 'LogRainbow', ruName: 'Радужный ствол', tiles: T('log_top', 'bark_rainbow'), opaque: true, light: 0, tintable: true },
+  [BlockId.LogRainbow]: { name: 'LogRainbow', ruName: 'Белый ствол Радужного дерева', tiles: T('log_top', 'bark_rainbow'), opaque: true, light: 0 },
   [BlockId.LeavesRainbow]: { name: 'LeavesRainbow', ruName: 'Радужная листва', tiles: T('leaves_rainbow', 'leaves_rainbow'), opaque: false, light: 0, cutout: true, tintable: true, wind: 0.68 },
+  [BlockId.AsianIris]: { name: 'AsianIris', ruName: 'Азиатский ирис', tiles: T('plant_asian_iris', 'plant_asian_iris'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.28 },
+  [BlockId.AsianFern]: { name: 'AsianFern', ruName: 'Азиатский папоротник', tiles: T('plant_asian_fern', 'plant_asian_fern'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.42 },
+  [BlockId.RainbowBloom]: { name: 'RainbowBloom', ruName: 'Радужный цветок', tiles: T('plant_rainbow_bloom', 'plant_rainbow_bloom'), opaque: false, light: 2, cutout: true, crossed: true, wind: 0.22 },
+  [BlockId.PrismGrass]: { name: 'PrismGrass', ruName: 'Призматическая трава', tiles: T('plant_prism_grass', 'plant_prism_grass'), opaque: false, light: 1, cutout: true, crossed: true, wind: 0.52 },
   [BlockId.Log]: { name: 'Log', ruName: 'Брёвна', tiles: T('log_top', 'log_side'), opaque: true, light: 0 },
   [BlockId.Leaves]: { name: 'Leaves', ruName: 'Листва', tiles: T('leaves_oak', 'leaves_oak'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.Planks]: { name: 'Planks', ruName: 'Доски', tiles: T('planks', 'planks'), opaque: true, light: 0 },
@@ -233,8 +242,8 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.LeavesPine]: { name: 'LeavesPine', ruName: 'Хвоя сосны', tiles: T('leaves_pine', 'leaves_pine'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
 };
 
-/** Exclusive state-bit boundary; every base BlockId must be strictly below 0x80. */
-export const MAX_BLOCK_ID = 0x7f;
+/** Exclusive high-state-bit boundary; every base BlockId must fit in 15 bits. */
+export const MAX_BLOCK_ID = 0x7fff;
 /** Хотбар: слот 8 — Светящийся камень вместо Булыжника */
 export const HOTBAR_ORDER: number[] = [
   BlockId.Grass,
@@ -255,7 +264,7 @@ export const BERRY_BUSH_IDS: ReadonlySet<number> = new Set([
 export const RESOURCE_PLANT_IDS: ReadonlySet<number> = new Set([
   ...BERRY_BUSH_IDS, BlockId.TallGrass, BlockId.FlowerPoppy, BlockId.FlowerDandelion,
   BlockId.FlowerCornflower, BlockId.FlowerChamomile, BlockId.MushroomRed, BlockId.MushroomBrown, BlockId.Reed,
-  BlockId.TeaBush,
+  BlockId.TeaBush, BlockId.AsianIris, BlockId.AsianFern, BlockId.RainbowBloom, BlockId.PrismGrass,
 ]);
 
 export function isBerryBushId(id: number): boolean { return BERRY_BUSH_IDS.has(id); }
@@ -294,6 +303,11 @@ export function isCutout(id: number): boolean {
 
 export function isCrossedPlant(id: number): boolean {
   return getBlockDef(id).crossed === true;
+}
+
+/** World collision excludes fluid and crossed resource plants from solid voxels. */
+export function isSolidForCollision(id: number): boolean {
+  return id !== BlockId.Air && id !== BlockId.Water && !isCrossedPlant(id);
 }
 
 /** Блок тинтуется цветом биома */
