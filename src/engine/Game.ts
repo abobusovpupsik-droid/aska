@@ -3,9 +3,9 @@ import { World } from '../world/World';
 import { TextureAtlas } from '../world/TextureAtlas';
 import { tileUv } from '../world/atlasLayout';
 import { TerrainGenerator } from '../world/TerrainGenerator';
-import { RENDER_RADIUS, SEED } from '../utils/constants';
+import { CHUNK_SIZE, RENDER_RADIUS, SEED } from '../utils/constants';
 import { loadSettings, applyTier, saveSettings, type GraphicsSettings } from '../game/Settings';
-import { FrameProfiler, formatStats, type FrameStats } from './FrameProfiler';
+import { FrameProfiler, formatStats, type RenderTargetMemorySource } from './FrameProfiler';
 import { FsrEasuEffect, FsrRcasEffect } from './FsrUpscaler';
 import { Fsr3Upscaler, Fsr3Pass, haltonJitter } from './Fsr3Upscaler';
 import type { SaveData } from '../game/SaveCode';
@@ -15,13 +15,16 @@ import { runMesherTests } from '../world/mesherValidation';
 import { runTerrainTests } from '../world/terrainValidation';
 import { runPhase54Tests } from '../game/phase54Tests';
 import { runPhase545Tests } from '../game/phase545Tests';
+import { runPhase546Tests } from '../game/phase546Tests';
 import { raycastVoxel, type VoxelHit } from './VoxelRaycaster';
-import { BlockId, isSolidForCollision } from '../world/BlockRegistry';
+import { BlockId, isBlastProtected, isSolidForCollision } from '../world/BlockRegistry';
 import { blockIdOf, normalizeBlockState } from '../world/BlockState';
 import { hash2D } from '../world/noise';
 import { berryHarvestOf } from '../game/berryHarvest';
 import { teaBushHarvestDrops } from '../game/teaHarvest';
+import { legacyBiomeSideDrops, phase546SupplementalDrops } from '../game/biomeResourceDrops';
 import { ChunkManager } from './ChunkManager';
+import { estimateLoadingPercent, LOADING_TIPS, MIN_MESH_READY_VISIBLE_MS, type LoadingMapColumn, type LoadingPhase, type LoadingProgressSnapshot, type WorldWarmupResult } from '../game/loadingProgress';
 import { FloraLayer } from '../world/FloraLayer';
 import { InventoryScreen } from '../game/InventoryScreen';
 import { FurnaceSystem } from '../game/Furnace';
@@ -44,6 +47,8 @@ import { LIGHTING, whiteBalanceFromKelvin } from './LightingConfig';
 import { WaterDynamics } from './WaterDynamics';
 import { WaterSurface } from './WaterSurface';
 import { WaterImpactSystem } from './WaterImpacts';
+import { BlastEffects } from './BlastEffects';
+import { TNT_MAX_ARMED, TNT_MAX_EDITS_PER_TICK, TntFuseManager, planBlastDestruction, planTntWaterImpact, tntDamageAtDistance } from '../game/Tnt';
 import {
   EffectComposer, RenderPass, EffectPass, NormalPass,
   SMAAEffect, SMAAPreset,
@@ -61,6 +66,7 @@ import { climateAt, biomeAt, normalizeBiomeSeed, isAboveSnowline } from '../worl
 import { SEA_LEVEL } from '../world/TerrainGenerator';
 import { weatherAt, WeatherParticles, type WeatherState } from './Weather';
 import { SakuraPetals } from './SakuraPetals';
+import { UI_BIOME_COLORS } from '../game/uiTheme';
 
 /**
  * Игровой цикл (Шаг 3):
@@ -287,6 +293,8 @@ export class Game {
   private cinematicPaused = false;
   /** Пропуск отрисовки: нужен только для прокачки стриминга без рендера */
   private skipRender = false;
+  /** Holds simulation and the ordinary RAF tick while the truthful loading pump owns streaming/rendering. */
+  private gameplayLoading = false;
   /** Отладка: не гонять таймлайн сцен, только поза камеры и время суток */
   private debugFree = false;
   private debugTod = 0.34;
@@ -305,6 +313,8 @@ export class Game {
    * медиану (устойчива к одиночным провалам) + 1% low по худшим кадрам.
    */
   private frameStamps: number[] = [];
+  /** Unbounded only while an explicit benchmark capture is active; stores raw wall-clock intervals. */
+  private frameCaptureSamples: number[] | null = null;
   private lastFrameStamp = 0;
   private frameTimes: number[] = [];
   /** ?bench=<scene>: накопление frame-times для scripts/bench.mjs */
@@ -314,6 +324,11 @@ export class Game {
   private water!: WaterDynamics;
   private waterSurface!: WaterSurface;
   private impacts!: WaterImpactSystem;
+  private readonly tntFuses = new TntFuseManager();
+  private blastEffects!: BlastEffects;
+  /** At most TNT_MAX_ARMED events; editLog flips immediately, loaded voxels drain in bounded batches. */
+  private blastQueue: Array<{ cells: Array<{ x: number; y: number; z: number }>; cursor: number }> = [];
+  private tntStatusEl: HTMLElement | null = null;
   private waterBucketX = 1e9;
   private waterBucketZ = 1e9;
   private editBucket: Map<string, Array<{ y: number; id: number }>> | null = null;
@@ -326,6 +341,7 @@ export class Game {
   settings: GraphicsSettings;
   /** Профилировщик кадра: время каждого прохода против бюджета */
   readonly profiler = new FrameProfiler();
+  private readonly profiledPasses = new WeakSet<object>();
   /** Откуда взялся стартовый пресет — для меню */
   settingsSource = '';
 
@@ -335,6 +351,7 @@ export class Game {
     runTerrainTests();
     runPhase54Tests();
     runPhase545Tests();
+    runPhase546Tests();
 
     // --- НАСТРОЙКИ ГРАФИКИ (Б-5) ---
     // Единый источник истины: localStorage → автоопределение по устройству.
@@ -450,6 +467,12 @@ export class Game {
     const shot = params.get('shot') ?? (benchScene === 'forest' || benchScene === 'sunset' || benchScene === 'cave' ? benchScene : null);
     const timeParam = params.get('time');
     this.drainStreaming = params.has('drain');
+    // ?cam=x,y,z,yaw,pitch is a stable profiling/visual-review pose. Keep it
+    // independent of ?cinematic so fixed-pose GPU runs do not advance an orbit.
+    const cp = (params.get('cam') ?? '').split(',').map(Number);
+    if (cp.length === 5 && cp.every((v) => Number.isFinite(v))) {
+      this.debugCamPose = [cp[0], cp[1], cp[2], cp[3], cp[4]];
+    }
     if (params.get('cinematic') === '1') {
       // Время суток по сценам: день → день → закат → закат
       this.cinematic = {
@@ -463,10 +486,6 @@ export class Game {
       // по сценам, а стык батчей совпадает с естественной сменой сцены.
       const fs0 = Number(params.get('framestart') ?? 0);
       if (Number.isFinite(fs0) && fs0 > 0) this.cinematicClock = fs0 / 60;
-      const cp = (params.get('cam') ?? '').split(',').map(Number);
-      if (cp.length === 5 && cp.every((v) => Number.isFinite(v))) {
-        this.debugCamPose = [cp[0], cp[1], cp[2], cp[3], cp[4]];
-      }
     }
     if (timeParam !== null && Number.isFinite(Number(timeParam))) {
       this.frozenTime = ((Number(timeParam) % 1) + 1) % 1;
@@ -660,10 +679,11 @@ export class Game {
       u.uImpulseStrength.value = Math.min(1.0, 0.5 + ev.energy * 0.45);
     };
     this.scene.add(this.impacts.group);
+    this.blastEffects = new BlastEffects(this.scene);
 
-    // --- Тени: three рендерит только карты глубины каскадов ---
-    this.renderer.shadowMap.enabled = true;
+    // --- Тени: применяем пресет сразу, до первого кадра/создания WebGL targets ---
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.applyShadowQuality(this.settings.shadowMapSize, this.settings.shadowCascades);
 
     // --- Постобработка (high): линейный HDR → SSGI → SSAO → TRAA → экспозиция/ACES ---
     // Рендерер не тон-мепит (NoToneMapping): ToneMappingEffect делает ACES в конце цепочки.
@@ -767,6 +787,7 @@ export class Game {
     this.overlay = document.getElementById('lock-overlay')!;
     this.statsEl = document.getElementById('stats')!;
     this.posEl = document.getElementById('pos');
+    this.tntStatusEl = document.getElementById('tnt-status');
     this.overlay.addEventListener('click', () => this.player.lock());
     this.player.controls.addEventListener('lock', () => this.overlay.classList.add('hidden'));
     this.player.controls.addEventListener('unlock', () => {
@@ -778,6 +799,7 @@ export class Game {
       if (!this.inventoryOpen) this.overlay.classList.remove('hidden');
     });
     window.addEventListener('keydown', (e) => {
+      if (this.gameplayLoading) return;
       if (e.code === 'KeyH' && !this.inventoryOpen) {
         e.preventDefault();
         document.getElementById('help-panel')?.classList.toggle('hidden');
@@ -795,9 +817,9 @@ export class Game {
     // --- Редактирование: ЛКМ — сломать, ПКМ — поставить выбранный блок ---
     this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
     this.renderer.domElement.addEventListener('mousedown', (e) => {
-      if (!this.player.isLocked || this.inventoryOpen) return;
+      if (this.gameplayLoading || !this.player.isLocked || this.inventoryOpen) return;
       if (e.button === 0) { if (!this.useSelectedWeapon()) this.startBreak(); }
-      else if (e.button === 2) { if (!this.interactStation() && !this.eatSelectedFood() && !this.useTargetBlock()) this.placeBlock(); }
+      else if (e.button === 2) { if (!this.interactStation() && !this.igniteTargetTnt() && !this.eatSelectedFood() && !this.useTargetBlock()) this.placeBlock(); }
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.cancelBreak();
@@ -864,10 +886,24 @@ export class Game {
     // is capped at 100 ms and therefore cannot be used as an FPS benchmark.
     const fpsDebug = window as unknown as {
       __askaFrameTimeReset?: () => void;
-      __askaFrameTimeSnapshot?: () => { times: number[] };
+      __askaFrameTimeSnapshot?: () => { times: number[]; captureActive: boolean };
+      __askaFrameTimeStop?: () => { times: number[] };
     };
-    fpsDebug.__askaFrameTimeReset = () => { this.frameStamps = []; this.lastFrameStamp = performance.now(); };
-    fpsDebug.__askaFrameTimeSnapshot = () => ({ times: this.frameStamps.slice() });
+    fpsDebug.__askaFrameTimeReset = () => {
+      this.frameStamps = [];
+      this.frameCaptureSamples = [];
+      this.lastFrameStamp = performance.now();
+      this.profiler.resetWindow();
+    };
+    fpsDebug.__askaFrameTimeSnapshot = () => ({
+      times: (this.frameCaptureSamples ?? this.frameStamps).slice(),
+      captureActive: this.frameCaptureSamples !== null,
+    });
+    fpsDebug.__askaFrameTimeStop = () => {
+      const times = (this.frameCaptureSamples ?? this.frameStamps).slice();
+      this.frameCaptureSamples = null;
+      return { times };
+    };
 
     // Отладочный хэндл (используется smoke-тестом для детерминированной камеры)
     (window as unknown as { __game?: Game }).__game = this;
@@ -915,7 +951,7 @@ export class Game {
       this.buildComposer();
     } else {
       this.setEffectEnabled('ssgi', next.ssgi !== 'off');
-      this.setEffectEnabled('ssao', next.ssao);
+      this.setEffectEnabled('ssao', this.effectiveSsaoEnabled(next));
     }
     this.setEffectEnabled('traa', false);
     this.setEffectEnabled('smaa', next.smaa);
@@ -976,16 +1012,7 @@ export class Game {
     // нужно снять инвентарь цепочки, где размер карты роли не играет.
     const cap = Number(new URLSearchParams(window.location.search).get('shadowmax'));
     if (Number.isFinite(cap) && cap > 0) size = Math.min(size, cap);
-    const lights = this.cascades?.lights ?? [];
-    lights.forEach((light, i) => {
-      light.castShadow = i < cascades;
-      if (i < cascades) {
-        light.shadow.mapSize.set(size, size);
-        // Старая карта должна быть выброшена, иначе three переиспользует её
-        light.shadow.map?.dispose();
-        light.shadow.map = null as never;
-      }
-    });
+    this.cascades?.setShadowQuality(size, cascades as 0 | 1 | 2);
     this.renderer.shadowMap.enabled = cascades > 0;
   }
 
@@ -1206,40 +1233,204 @@ export class Game {
     return this.pendingRenderDistance;
   }
 
-  /**
-   * ПРОГРЕВ МИРА ПЕРЕД ПОКАЗОМ (экран загрузки).
-   *
-   * Проблема, которую это решает: чанки грузятся воркером асинхронно, и если
-   * отдать игроку управление сразу, он видит пустоту и «падающие» из воздуха
-   * блоки. Поэтому мы прокручиваем тики стриминга и ЖДЁМ готовности, отдавая
-   * прогресс в UI. При этом рендер включён: игрок видит, как мир собирается.
-   *
-   * Возвращает промис, который резолвится, когда очередь пуста или истёк
-   * таймаут (чтобы на медленном диске/воркере игра всё равно запустилась).
-   */
-  async warmupWorld(onProgress: (f: number, text: string) => void, maxMs = 25000): Promise<void> {
-    const started = performance.now();
-    // Первые кадры всегда «грязные»: шейдеры компилируются, тени/SSGI
-    // накапливаются. Даём не меньше 20 тиков даже если мир уже готов.
-    let ticks = 0;
-    for (;;) {
-      // 1 тик симуляции стриминга с рендером — мир видно, как он собирается
-      this.streamingPumpForLoad();
-      ticks++;
-      const { queue } = this.streamingProgress;
-      const elapsed = performance.now() - started;
-      // Доля: 70% — очередь чанков, 30% — прогрев шейдеров/эффектов
-      const streamPart = Math.min(1, 0.7 * (1 - Math.min(1, queue / 60)));
-      const warmPart = Math.min(0.3, (ticks / 40) * 0.3);
-      onProgress(
-        Math.min(0.99, streamPart + warmPart),
-        queue > 0 ? `Загружаем чанки: осталось ${queue}` : 'Компилируем шейдеры',
-      );
-      if ((queue === 0 && ticks >= 20) || elapsed > maxMs) break;
-      // Отдаём поток браузеру: иначе UI замирает и прогресс не двигается
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
+  /** Suspend simulation and input while the loading renderer advances chunks. */
+  setGameplayLoading(loading: boolean): void {
+    this.gameplayLoading = loading;
+    this.player.setInputEnabled(!loading);
+    if (loading) {
+      this.cancelBreak();
+      document.getElementById('help-panel')?.classList.add('hidden');
+      this.overlay?.classList.add('hidden');
     }
-    onProgress(1, 'Готово');
+  }
+
+  /** Called synchronously from the Play click, before storage/worker awaits. */
+  requestPointerLockFromGesture(): Promise<boolean> {
+    try {
+      const request = this.renderer.domElement.requestPointerLock();
+      if (request && typeof request.then === 'function') {
+        return request.then(() => true).catch(() => false);
+      }
+      return Promise.resolve(document.pointerLockElement === this.renderer.domElement);
+    } catch {
+      // The non-modal in-game hint covers browsers that reject the request.
+      return Promise.resolve(false);
+    }
+  }
+
+  /**
+   * Load a frozen render-distance target using real worker/applied states.
+   * 100% is reserved for every target column being applied plus 20 actual
+   * post-ready renderer frames; a timeout can only yield partial or blocked.
+   */
+  async warmupWorld(
+    onProgress: (snapshot: LoadingProgressSnapshot) => void,
+    maxMs = 25000,
+  ): Promise<WorldWarmupResult> {
+    const started = performance.now();
+    const p = this.camera.position;
+    this.chunkManager.beginInitialLoad(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE), p.x, p.z);
+    const warmupRequired = 20;
+    let warmupFrames = 0;
+    let lastPublishedAt = -Infinity;
+    let lastPercent = 0;
+    let lastSnapshot: LoadingProgressSnapshot | null = null;
+
+    const biomeStyle: Record<LoadingMapColumn['biome'], { label: string; color: string }> = {
+      temperate: { label: 'Трава / лес', color: UI_BIOME_COLORS.temperate },
+      taiga: { label: 'Тайга', color: UI_BIOME_COLORS.taiga },
+      desert: { label: 'Пустыня', color: UI_BIOME_COLORS.desert },
+      savanna: { label: 'Саванна', color: UI_BIOME_COLORS.savanna },
+      asian: { label: 'Азиатский край', color: UI_BIOME_COLORS.asian },
+      rainbow: { label: 'Радужный край', color: UI_BIOME_COLORS.rainbow },
+      stone: { label: 'Камень', color: UI_BIOME_COLORS.stone },
+      snow: { label: 'Снег', color: UI_BIOME_COLORS.snow },
+      sand: { label: 'Песок', color: UI_BIOME_COLORS.sand },
+      water: { label: 'Вода', color: UI_BIOME_COLORS.water },
+    };
+    const biomeVisualCache = new Map<string, { biome: LoadingMapColumn['biome']; biomeLabel: string; color: string }>();
+
+    const makeSnapshot = (phaseOverride?: LoadingPhase, labelOverride?: string): LoadingProgressSnapshot => {
+      const load = this.chunkManager.getInitialLoadProgress();
+      const fullReady = load.total > 0 && load.applied === load.total && load.failed === 0;
+      const safeReady = load.safeTotal > 0 && load.safeApplied === load.safeTotal;
+      const elapsedMs = performance.now() - started;
+      let percent = estimateLoadingPercent({
+        planned: load.total,
+        pending: load.pending,
+        inflight: load.inflight,
+        workerCompleted: load.workerCompleted,
+        applied: load.applied,
+        fullReady,
+        warmupFrames,
+        warmupRequired,
+        completionConfirmed: phaseOverride === 'ready',
+      });
+      // Keep the visual estimate steady if a failed worker attempt is retried;
+      // the separate counters continue to report the real lifecycle.
+      if (phaseOverride !== 'ready') percent = Math.max(lastPercent, percent);
+      lastPercent = percent;
+
+      const phase: LoadingPhase = phaseOverride ?? (
+        load.pending + load.inflight > 0 ? 'generating'
+          : load.workerCompleted > 0 ? 'applying'
+            : fullReady ? (warmupFrames < warmupRequired ? 'warmup' : 'ready')
+              : 'generating'
+      );
+      const phaseLabel = labelOverride ?? (
+        phase === 'generating' ? `Генерация колонок · ${load.applied}/${load.total} применено`
+          : phase === 'applying' ? `Построение и применение мешей · ${load.workerCompleted} готовы к применению`
+            : phase === 'warmup' ? `Прогрев рендерера · ${Math.min(warmupFrames, warmupRequired)}/${warmupRequired} кадров`
+              : phase === 'background' ? 'Безопасная область готова · остальной мир продолжит загружаться в фоне'
+                : phase === 'error' ? 'Область появления не готова · загрузку можно повторить'
+                  : 'Готово'
+      );
+      const columns: LoadingMapColumn[] = load.columns.map((column) => {
+        const key = `${column.cx},${column.cz}`;
+        let visual = biomeVisualCache.get(key);
+        if (!visual) {
+          const wx = column.cx * CHUNK_SIZE + CHUNK_SIZE / 2;
+          const wz = column.cz * CHUNK_SIZE + CHUNK_SIZE / 2;
+          const x = Math.floor(wx), z = Math.floor(wz);
+          const sample = biomeAt(wx, wz, this.worldSeed, SEA_LEVEL);
+          const ground = this.terrain.groundHeightAt(x, z);
+          const waterTop = this.terrain.waterLevelAt(x, z);
+          const surfaceY = Math.max(ground, waterTop);
+          const surface = this.terrain.baseBlockAt(x, surfaceY, z);
+          const biome: LoadingMapColumn['biome'] = surface === BlockId.Snow || surface === BlockId.SnowGrass || surface === BlockId.Ice
+            ? 'snow'
+            : surface === BlockId.Stone || surface === BlockId.Gravel
+              ? 'stone'
+              : surface === BlockId.Sand
+                ? 'sand'
+                : surface === BlockId.Water
+                  ? 'water'
+                  : (sample.region ?? sample.primary) as LoadingMapColumn['biome'];
+          const style = biomeStyle[biome];
+          visual = { biome, biomeLabel: style.label, color: style.color };
+          biomeVisualCache.set(key, visual);
+        }
+        return { ...column, ...visual };
+      });
+      return {
+        percent,
+        phase,
+        phaseLabel,
+        planned: load.total,
+        pending: load.pending,
+        inflight: load.inflight,
+        workerCompleted: load.workerCompleted,
+        applied: load.applied,
+        failed: load.failed,
+        retries: load.retries,
+        safePlanned: load.safeTotal,
+        safeApplied: load.safeApplied,
+        warmupFrames,
+        warmupRequired,
+        fullReady,
+        safeReady,
+        columns,
+        tip: LOADING_TIPS[Math.floor(elapsedMs / 5000) % LOADING_TIPS.length],
+      };
+    };
+
+    const publish = (force = false, phase?: LoadingPhase, label?: string): LoadingProgressSnapshot => {
+      const now = performance.now();
+      const snapshot = makeSnapshot(phase, label);
+      lastSnapshot = snapshot;
+      // Publish at 10 Hz: the UI state and counters stay truthful, and a
+      // completed mesh remains visible long enough to satisfy its 120 ms dwell.
+      if (force || now - lastPublishedAt >= 100) {
+        onProgress(snapshot);
+        this.chunkManager.markInitialProgressVisible(snapshot.columns);
+        lastPublishedAt = now;
+      }
+      return snapshot;
+    };
+
+    try {
+      for (;;) {
+        this.streamingPumpForLoad();
+        const load = this.chunkManager.getInitialLoadProgress();
+        const fullReady = load.total > 0 && load.applied === load.total && load.failed === 0;
+        const safeReady = load.safeTotal > 0 && load.safeApplied === load.safeTotal;
+        warmupFrames = fullReady ? warmupFrames + 1 : 0;
+        let snapshot = publish();
+
+        if (fullReady && warmupFrames >= warmupRequired) {
+          snapshot = publish(true, 'ready', 'Готово · все начальные колонки применены, рендерер прогрет');
+          return { status: 'ready', elapsedMs: performance.now() - started, progress: snapshot };
+        }
+
+        const elapsedMs = performance.now() - started;
+        if (elapsedMs >= maxMs) {
+          if (safeReady) {
+            snapshot = publish(true, 'background', fullReady
+              ? 'Безопасная область готова · финальный прогрев продолжится в игре'
+              : 'Безопасная область готова · дальние колонки продолжат загружаться в игре');
+            if (this.chunkManager.hasInitialMeshReadyDwellPending()) {
+              // Keep the truthful mesh-ready status on screen through its full dwell
+              // before removing the loading UI on partial direct entry.
+              await new Promise<void>((resolve) => window.setTimeout(resolve, MIN_MESH_READY_VISIBLE_MS + 5));
+              continue;
+            }
+            return { status: 'partial', elapsedMs, progress: snapshot, reason: 'Initial target or warm-up exceeded the loading budget.' };
+          }
+          snapshot = publish(true, 'error', 'Область появления не готова · загрузку можно повторить');
+          return { status: 'blocked', elapsedMs, progress: snapshot, reason: 'The safe spawn ring was not applied before the loading timeout.' };
+        }
+
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const snapshot = publish(true, 'error', 'Ошибка генерации · загрузку можно повторить');
+      return { status: 'blocked', elapsedMs: performance.now() - started, progress: snapshot, reason: message };
+    } finally {
+      this.chunkManager.endInitialProgressVisibilityTracking();
+      // Keep the last truthful snapshot available to smoke/tests without keeping a DOM updater alive.
+      (window as unknown as { __askaLastLoadingProgress?: LoadingProgressSnapshot | null }).__askaLastLoadingProgress = lastSnapshot;
+    }
   }
 
   /** Один тик стриминга без пользовательского ввода (для экрана загрузки). */
@@ -1279,6 +1470,11 @@ export class Game {
       const z = Number(key.slice(last + 1));
       if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) edits.push([x, y, z, id]);
     }
+    const activeTnt = this.tntFuses.snapshot().filter(([x, y, z]) => {
+      const live = blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.TNT;
+      if (!live) this.tntFuses.cancel(x, y, z);
+      return live;
+    });
     return {
       v: 1,
       game: '0.0.1',
@@ -1296,6 +1492,8 @@ export class Game {
       edits,
       berryCooldowns: this.world.berryCooldownSnapshot(),
       furnaces: this.furnaces.snapshot(),
+      inventory: this.inventoryScreen.snapshotState(),
+      activeTnt,
       playedSec: this.playedSec,
       broken: this.brokenCount,
     };
@@ -1304,6 +1502,8 @@ export class Game {
   /** Загрузить состояние из сохранения: сид, правки, время, игрок */
   restoreSave(data: SaveData): void {
     this.worldSeed = data.seed;
+    this.terrain.reseed(data.seed);
+    this.chunkManager.setSeed(data.seed);
     this.waterSurface.uniforms.uBiomeSeed.value = normalizeBiomeSeed(data.seed);
     this.sakuraPetals?.setSeed(data.seed);
     this.worldName = data.name;
@@ -1315,6 +1515,12 @@ export class Game {
       this.world.editLog.set(`${x},${y},${z}`, normalizeBlockState(id));
     }
     this.world.restoreBerryCooldowns(data.berryCooldowns);
+    this.inventoryScreen.restoreState(data.inventory);
+    this.blastQueue.length = 0;
+    this.tntFuses.restore(
+      data.activeTnt,
+      (x, y, z) => blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.TNT,
+    );
     const validFurnaces = (data.furnaces ?? []).filter(([x, y, z]) =>
       blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.Furnace,
     );
@@ -1382,6 +1588,17 @@ export class Game {
   }
 
   /**
+   * Resolve the SSAO opt-in consistently for composer construction and the UI.
+   * Explicit URL diagnostics override saved settings; otherwise the live UI value wins.
+   */
+  private effectiveSsaoEnabled(settings: GraphicsSettings = this.settings): boolean {
+    const query = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
+    if (query === 'on' || query === '1') return true;
+    if (query === 'off' || query === '0' || query === 'false') return false;
+    return settings.ssao;
+  }
+
+  /**
    * СБОРКА ЦЕПОЧКИ ПОСТОБРАБОТКИ по текущим настройкам.
    *
    * Вынесено из конструктора, потому что состав цепочки зависит от пресета:
@@ -1438,16 +1655,19 @@ export class Game {
     const ssgiWanted = ssgiParamEarly
       ? (!ssgiRuntimeOffEarly && resolveSsgiPreset(window.location.search).enabled)
       : this.settings.ssgi !== 'off';
-    const ssaoParamEarly = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
-    const ssaoWanted = this.settings.ssao && LIGHTING.ssao.enabled && ssaoParamEarly === '';
+    const ssaoWanted = this.effectiveSsaoEnabled(this.settings);
     const traaParamEarly = (new URLSearchParams(window.location.search).get('traa') ?? '').toLowerCase();
     const traaWanted = traaParamEarly === 'on' || traaParamEarly === '1';
+    // Cost-isolation diagnostic: render the velocity/depth-normal scene pass
+    // without enabling SSGI/SSAO/TRAA. `?velocity=only` is for profiling only.
+    const velocityMode = (new URLSearchParams(window.location.search).get('velocity') ?? '').toLowerCase();
+    const velocityOnly = velocityMode === 'only' || velocityMode === 'on' || velocityMode === '1';
 
     let velocityDepthNormalPass: VelocityDepthNormalPass | null = null;
     // FSR 3.1 нужны векторы движения и глубина: без velocity-пасса
     // накопитель истории работать не может (остаётся пространственный режим).
     const fsr3Wanted = this.settings.upscaler === 'fsr3' && this.upscaleRatioOf(this.settings) < 1;
-    if (ssgiWanted || traaWanted || fsr3Wanted) {
+    if (ssgiWanted || traaWanted || fsr3Wanted || velocityOnly) {
       velocityDepthNormalPass = new VelocityDepthNormalPass(this.scene, this.camera);
       patchCutoutIntoPass(velocityDepthNormalPass);
       // Флора не участвует в перерисовке служебных буферов (см. комментарий
@@ -1542,6 +1762,7 @@ export class Game {
     const normalPass = ssaoWanted
       ? new NormalPass(this.scene, this.camera, { resolutionScale: LIGHTING.ssao.resolutionScale })
       : null;
+    if (normalPass) normalPass.name = 'normal';
     // ВОДА НЕ УЧАСТВУЕТ В NORMAL-PASS.
     // NormalPass перерисовывает сцену ради нормалей и глубины. У живой
     // поверхности воды — свой ShaderMaterial без атрибута normal, поэтому в
@@ -1562,17 +1783,12 @@ export class Game {
     this.composer.addPass(normalPass);
     }
     const { resolutionScale: _rs, ...ssaoOptions } = LIGHTING.ssao;
-    // ?ssao=off — отладка: SSAO считается по глубине сцены и накладывается
-    // поверх воды, поэтому его шум виден на поверхности, хотя к воде
-    // отношения не имеет.
-    // SSAO по умолчанию ВЫКЛЮЧЕН (см. LIGHTING.ssao.enabled): без денойза
-    // он рисует мелкий крап на воде и листве. ?ssao=on — принудительно вкл.
-    const ssaoQ = (new URLSearchParams(window.location.search).get('ssao') ?? '').toLowerCase();
-    const ssaoOn =
-      ssaoQ === 'on' || ssaoQ === '1' ||
-      (this.settings.ssao && LIGHTING.ssao.enabled && ssaoQ !== 'off' && ssaoQ !== '0');
-    if (ssaoOn) {
-      const ssaoEffect = new SSAOEffect(this.camera, normalPass!.texture, ssaoOptions);
+    // ?ssao=on/off is an explicit diagnostic override; otherwise the saved/UI
+    // setting controls the chain. The same effective value created normalPass,
+    // so SSAO can never bind a null normal texture.
+    if (ssaoWanted) {
+      if (!normalPass) throw new Error('SSAO requested without its required NormalPass');
+      const ssaoEffect = new SSAOEffect(this.camera, normalPass.texture, ssaoOptions);
       this.ssaoPass = new EffectPass(this.camera, ssaoEffect);
       this.composer.addPass(this.ssaoPass);
     }
@@ -1656,6 +1872,95 @@ export class Game {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** Assign a stable CPU/GPU label to every pass, including the ordinary composer path. */
+  private instrumentComposerPasses(): void {
+    for (const pass of this.composer?.passes ?? []) {
+      const key = pass as object;
+      if (this.profiledPasses.has(key)) continue;
+      const profiled = pass as unknown as {
+        name?: string;
+        effects?: Array<{ constructor?: { name?: string } }>;
+        render: (...args: Parameters<typeof pass.render>) => ReturnType<typeof pass.render>;
+      };
+      const effectNames = (profiled.effects ?? [])
+        .map((effect) => effect.constructor?.name?.replace(/Effect$/, '').toLowerCase())
+        .filter((name): name is string => !!name);
+      const label = profiled.name && profiled.name !== 'EffectPass'
+        ? profiled.name
+        : effectNames.join('+') || profiled.name || pass.constructor.name || 'pass';
+      const profileName = `fx:${label}`;
+      const original = profiled.render.bind(pass);
+      profiled.render = ((...args: Parameters<typeof pass.render>) =>
+        this.profiler.measure(profileName, () => original(...args))) as typeof profiled.render;
+      this.profiledPasses.add(key);
+    }
+  }
+
+  /** Best-effort target inventory. The estimate stays explicitly partial because libraries own hidden buffers. */
+  private profileRenderTargets(): RenderTargetMemorySource[] {
+    const sources: RenderTargetMemorySource[] = [];
+    const seen = new WeakSet<object>();
+    let visited = 0;
+    const targetKey = /render.?target|target|buffer|pass|effect|ssgi|svgf|history|accum|texture|pyramid|^t[A-Z]/i;
+    const visit = (value: unknown, name: string, depth: number): void => {
+      if (!value || typeof value !== 'object' || depth > 6 || visited > 1200) return;
+      const object = value as Record<string, unknown>;
+      const targetLike = Number.isFinite(object.width) && Number.isFinite(object.height)
+        && (object.isWebGLRenderTarget === true || object.isWebGLCubeRenderTarget === true
+          || !!object.texture || Array.isArray(object.textures) || !!object.depthTexture);
+      if (targetLike) {
+        sources.push({ name, target: value });
+        return;
+      }
+      if (seen.has(value)) return;
+      seen.add(value);
+      visited++;
+      if (Array.isArray(value)) {
+        value.slice(0, 128).forEach((child, index) => visit(child, `${name}[${index}]`, depth + 1));
+        return;
+      }
+      let descriptors: PropertyDescriptorMap;
+      try { descriptors = Object.getOwnPropertyDescriptors(value); } catch { return; }
+      for (const [key, descriptor] of Object.entries(descriptors)) {
+        if (!targetKey.test(key) || !('value' in descriptor)) continue;
+        visit(descriptor.value, `${name}.${key}`, depth + 1);
+      }
+    };
+
+    visit(this.composer, 'composer', 0);
+    visit(this.sceneRT, 'sceneRT', 0);
+    visit(this.refractRT, 'refractionRT', 0);
+    visit(this.envRT, 'environmentRT', 0);
+    visit(this.skyCubeRT, 'skyCubeRT', 0);
+    visit(this.fsr3Reactive, 'fsr3Reactive', 0);
+    for (let i = 0; i < (this.cascades?.lights.length ?? 0); i++) {
+      visit(this.cascades.lights[i].shadow.map, `shadowCascade${i}`, 0);
+    }
+    return sources;
+  }
+
+  /** Public profile metadata; GPU/renderer identity is optional and never inferred from CPU timings. */
+  private rendererDiagnostics(): Record<string, unknown> {
+    const gl = this.renderer.getContext();
+    const safeParameter = (parameter: number): unknown => {
+      try { return gl.getParameter(parameter); } catch { return null; }
+    };
+    type DebugRendererInfo = { UNMASKED_VENDOR_WEBGL: number; UNMASKED_RENDERER_WEBGL: number };
+    let debugInfo: DebugRendererInfo | null = null;
+    try { debugInfo = gl.getExtension('WEBGL_debug_renderer_info') as unknown as DebugRendererInfo | null; } catch { /* optional extension */ }
+    return {
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : null,
+      webglVersion: safeParameter(gl.VERSION),
+      shadingLanguageVersion: safeParameter(gl.SHADING_LANGUAGE_VERSION),
+      vendor: safeParameter(gl.VENDOR),
+      renderer: safeParameter(gl.RENDERER),
+      unmaskedVendor: debugInfo ? safeParameter(debugInfo.UNMASKED_VENDOR_WEBGL) : null,
+      unmaskedRenderer: debugInfo ? safeParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : null,
+      drawingBuffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
+      contextAttributes: gl.getContextAttributes?.() ?? null,
+    };
+  }
+
   /**
    * Прогон цепочки композера. Обычный путь — `composer.render()`.
    * С пониженным буфером (FSR) проходим пассы сами: композер всегда
@@ -1664,6 +1969,7 @@ export class Game {
    * выводил картинку на экран.
    */
   private renderComposer(): void {
+    this.instrumentComposerPasses();
     // С FSR 3.1 сцену рисуем в буфер размера рендера, а поднимает картинку
     // сам апскейлер (последний проход, пишет в экран). sceneRT для этого не
     // нужен: размер буферов композера уже уменьшен в relayout().
@@ -1708,18 +2014,9 @@ export class Game {
       // FSR 1 и FSR 3.1 пишут прямо в экран — остальные проходы в буферы
       const isFsr = pass.name === 'fsr' || pass.name === 'fsr3';
       if (isFsr) this.renderer.setRenderTarget(prevTarget);
-      // Имя прохода у EffectPass всегда "EffectPass" — для отчёта подставляем
-      // имена эффектов (ssgi/smaa/tonemap/fsr), иначе все эффекты сливаются.
-      const label = (() => {
-        const eff = (pass as unknown as { effects?: Array<{ constructor: { name: string } }> }).effects;
-        if (!eff?.length) return pass.name || 'pass';
-        return eff
-          .map((e) => e.constructor.name.replace(/Effect$/, '').toLowerCase())
-          .join('+');
-      })();
-      this.profiler.measure(`fx:${pass.name === 'EffectPass' ? label : pass.name || 'pass'}`, () => {
-        pass.render(this.renderer, inputBuffer, outputBuffer, this.lastDt, false);
-      });
+      // Pass.render is wrapped once above, so this manual FSR route and the
+      // ordinary EffectComposer.render() route report identical per-pass rows.
+      pass.render(this.renderer, inputBuffer, outputBuffer, this.lastDt, false);
       const p = pass as unknown as { needsSwap: boolean };
       if (p.needsSwap) {
         const tmp = inputBuffer;
@@ -2331,6 +2628,7 @@ export class Game {
         }
         // Блок уничтожен → превращается в выпавший предмет
         this.world.setBlockWorld(hit.x, hit.y, hit.z, BlockId.Air);
+        if (id === BlockId.TNT) this.tntFuses.cancel(hit.x, hit.y, hit.z);
         // Блок → предмет: камень даёт булыжник, руда — уголь/руду, трава — землю
         const seed = this.world.getSeed();
         const dropId = miningDropOfBlock(id, this.inventoryScreen.inventory.getSelected()?.id ?? null);
@@ -2345,43 +2643,13 @@ export class Game {
         } else if (dropId !== null && plantSeedDrops) {
           this.drops.spawn(dropId, pos, py, pz, 1);
         }
-        // Phase 5.4: побочные дропы с хвойных, саванны, пустыни (детерминированные, hash2D).
-        // Побочные дропы — только ДОБАВИТЕЛЬНЫЕ, без дублей базового дропа.
-        const r = hash2D(hit.x, hit.z, seed ^ hit.y);
-        // Хвойные (сосна/BarkPine, кедр/LogCedar, ель/LogSpruce, пихта/LogFir, лиственница/LogLarch):
-        // смола (30%) + хвоя (80%, 1–2). Шишка (40%, 1–2) — только кедр и сосна, НЕ ель.
-        if (id === BlockId.LogSpruce || id === BlockId.LogFir || id === BlockId.LogLarch ||
-            id === BlockId.LogCedar || id === BlockId.BarkPine) {
-          if (r < 0.30) this.drops.spawn(MaterialItemId.Resin, pos, py, pz, 1);
-          if (r < 0.80) this.drops.spawn(MaterialItemId.PineNeedle, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z, seed ^ hit.y) & 1));
+        // The accepted Phase 5.4 rates live in a pure helper and retain their exact
+        // same seed/threshold/count expressions; new 5.4.6 resource yields are additive.
+        for (const bonus of legacyBiomeSideDrops(id, hit.x, hit.y, hit.z, seed)) {
+          this.drops.spawn(bonus.id, pos, py, pz, bonus.count);
         }
-        if (id === BlockId.LogCedar || id === BlockId.BarkPine) {
-          if (r < 0.40) this.drops.spawn(MaterialItemId.Cone, pos, py, pz, 1 + (hash2D(hit.x, hit.z + 1, seed ^ hit.y) & 1));
-        }
-        // Баобаб: баобабовый плод (35%, 1–2)
-        if (id === BlockId.LogBaobab) {
-          if (r < 0.35) this.drops.spawn(MaterialItemId.BaobabFruit, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z, seed ^ hit.y) & 1));
-        }
-        // Пальма: финик (50%, 2–4) + пальмовое волокно (60%, 1–3)
-        if (id === BlockId.LogPalm) {
-          if (r < 0.50) this.drops.spawn(MaterialItemId.Date, pos, py, pz, 2 + (hash2D(hit.x, hit.z + 1, seed ^ hit.y) & 3));
-          if (r < 0.60) this.drops.spawn(MaterialItemId.PalmFiber, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z + 1, seed ^ hit.y) & 2));
-        }
-        // Юкка: юкка-волокно (50%, 1–2)
-        if (id === BlockId.Yucca) {
-          if (r < 0.50) this.drops.spawn(MaterialItemId.YuccaFiber, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z, seed ^ hit.y) & 1));
-        }
-        // Кактус: кактусовая мякоть (40%, 1–2)
-        if (id === BlockId.Cactus) {
-          if (r < 0.40) this.drops.spawn(MaterialItemId.CactusFlesh, pos, py, pz, 1 + (hash2D(hit.x, hit.z + 1, seed ^ hit.y) & 1));
-        }
-        // Сухая трава: сено (50%, 1–2)
-        if (id === BlockId.DryGrass) {
-          if (r < 0.50) this.drops.spawn(MaterialItemId.Hay, pos, py, pz, 1 + (hash2D(hit.x + 1, hit.z + 1, seed ^ hit.y) & 1));
-        }
-        // Мёртвый куст: палки (40%, 1–2)
-        if (id === BlockId.DeadBush) {
-          if (r < 0.40) this.drops.spawn(MaterialItemId.Stick, pos, py, pz, 1 + (hash2D(hit.x + 2, hit.z, seed ^ hit.y) & 1));
+        for (const bonus of phase546SupplementalDrops(id, hit.x, hit.y, hit.z, seed)) {
+          this.drops.spawn(bonus.id, pos, py, pz, bonus.count);
         }
         // Износ инструмента: −1 за блок (листва и трава бесплатны)
         if (costsDurability(id)) {
@@ -2440,6 +2708,84 @@ export class Game {
   /** Debug/test API: exact same action path as the primary mouse button. */
   debugUseSelectedWeapon(): boolean { return this.useSelectedWeapon(); }
   debugApplyDamage(raw: number): number { return this.player.applyDamage(raw); }
+
+  /** ПКМ с факелом/смоляным факелом запускает один сохранённый 3-секундный фитиль. */
+  private igniteTargetTnt(): boolean {
+    const hit = this.currentHit;
+    if (!hit || blockIdOf(this.world.getBlockWorld(hit.x, hit.y, hit.z)) !== BlockId.TNT) return false;
+    const selected = this.inventoryScreen.inventory.getSelected();
+    if (!selected || (selected.id !== BlockId.Torch && selected.id !== BlockId.ResinTorch)) return false;
+    if (this.tntFuses.size + this.blastQueue.length < TNT_MAX_ARMED) {
+      this.tntFuses.ignite(hit.x, hit.y, hit.z, selected.id);
+    }
+    this.refreshTntStatus();
+    return true; // consume repeated clicks too; a lit fuse is never duplicated
+  }
+
+  private refreshTntStatus(): void {
+    const el = this.tntStatusEl;
+    if (!el) return;
+    const hit = this.currentHit;
+    if (!hit || blockIdOf(this.world.getBlockWorld(hit.x, hit.y, hit.z)) !== BlockId.TNT) {
+      el.classList.add('hidden');
+      el.dataset.armed = 'false';
+      return;
+    }
+    const remaining = this.tntFuses.remainingMsAt(hit.x, hit.y, hit.z);
+    el.classList.remove('hidden');
+    el.dataset.armed = String(remaining !== null);
+    el.textContent = remaining === null
+      ? 'ДИНАМИТ · ПКМ с факелом или смоляным факелом'
+      : `ДИНАМИТ · ВЗРЫВ ЧЕРЕЗ ${(remaining / 1000).toFixed(1)} с`;
+  }
+
+  private detonateTnt(x: number, y: number, z: number): void {
+    const center = { x: x + 0.5, y: y + 0.5, z: z + 0.5 };
+    const cells = planBlastDestruction(
+      center,
+      (bx, by, bz) => blockIdOf(this.world.getBlockWorld(bx, by, bz)),
+      (id) => isBlastProtected(id),
+    );
+    // Flip the sparse world journal immediately, so queries and save snapshots
+    // see the completed result while loaded chunk voxels drain in bounded work.
+    for (const cell of cells) {
+      this.world.editLog.set(`${cell.x},${cell.y},${cell.z}`, BlockId.Air);
+      if (cell.id === BlockId.TNT) this.tntFuses.cancel(cell.x, cell.y, cell.z); // no chain reaction
+      if (cell.id === BlockId.Furnace) this.furnaces.remove(cell.x, cell.y, cell.z);
+    }
+    this.editBucket = null;
+    this.editBucketSize = -1;
+    if (cells.length) this.blastQueue.push({ cells: cells.map(({ x: bx, y: by, z: bz }) => ({ x: bx, y: by, z: bz })), cursor: 0 });
+
+    this.blastEffects.spawn(center, this.worldSeed);
+    this.player.applyDamage(tntDamageAtDistance(this.player.position.distanceTo(new THREE.Vector3(center.x, center.y, center.z))));
+    this.triggerTntWaterImpact(center);
+    this.refreshTntStatus();
+  }
+
+  private triggerTntWaterImpact(center: { x: number; y: number; z: number }): void {
+    const impact = planTntWaterImpact(
+      center,
+      (x, z) => this.getWaterColumn(x, z),
+      (x, z) => this.water.surfaceHeightAt(x, z) ?? 0,
+    );
+    if (impact) this.impacts.triggerImpact(impact.x, impact.y, impact.z, impact.energy, 2.1, 'dynamite');
+  }
+
+  private processBlastBatch(): void {
+    let budget = TNT_MAX_EDITS_PER_TICK;
+    while (budget > 0 && this.blastQueue.length > 0) {
+      const batch = this.blastQueue[0];
+      while (budget > 0 && batch.cursor < batch.cells.length) {
+        const cell = batch.cells[batch.cursor++];
+        // The Air edit was journaled at detonation; this applies it to loaded
+        // voxels/light and sends the normal worker-backed remesh request.
+        this.world.setBlockWorld(cell.x, cell.y, cell.z, BlockId.Air);
+        budget--;
+      }
+      if (batch.cursor >= batch.cells.length) this.blastQueue.shift();
+    }
+  }
 
   /** Right-click station interaction; only the actual raycast target may consume use. */
   private interactStation(): boolean {
@@ -2512,6 +2858,7 @@ export class Game {
     // а кадр выдаётся детерминированно через window.__askaRecordStep(dt)
     // (scripts/record-water.mjs: фиксированный шаг симуляции + скриншоты).
     const tick = (dt: number) => {
+      if (this.gameplayLoading) return; // warmupWorld owns the sole streaming/render pump
       this.profiler.frameStart();
       this.lastDt = dt;
       // Счётчики draw calls копятся за кадр целиком (autoReset выключен)
@@ -2522,6 +2869,7 @@ export class Game {
         const ms = stamp - this.lastFrameStamp;
         this.frameStamps.push(ms);
         if (this.frameStamps.length > 120) this.frameStamps.shift();
+        if (this.frameCaptureSamples) this.frameCaptureSamples.push(ms);
         // Скользящее среднее по последним 30 кадрам — быстрый и устойчивый
         // индикатор «нам сейчас тяжело» для адаптивных решений (печка env,
         // пропуск препасса преломления).
@@ -2627,7 +2975,8 @@ export class Game {
       const tod = computeTimeOfDay(this.dayTime);
       applyTimeOfDay(this.lighting, tod);
       this.lighting.uSunIntensity.value *= 1 - weather.cloud * 0.20;
-      this.profiler.measure('shadows', () => this.cascades.update(this.camera, tod.sunDir));
+      // CSM CPU bounds/texel-snapping only; shadow-map GPU draw is inside fx:main.
+      this.profiler.measure('cascades:update', () => this.cascades.update(this.camera, tod.sunDir), { gpu: false });
       this.skyDome.update(this.camera.position, this.elapsed);
       this.envTimer += dt;
       // Низкие: печём редко (раз в 8 с), высокие — раз в 1.5 с. Солнечный
@@ -2641,7 +2990,7 @@ export class Game {
       ) {
         this.envTimer = 0;
         this.envSunDir.copy(tod.sunDir);
-        this.updateEnvironment(this.envRT === null);
+        this.profiler.measure('environmentBake', () => this.updateEnvironment(this.envRT === null));
       }
       // Теневые карты появляются после первого теневого прохода — подхватываем
       const map0 = this.cascades.lights[0].shadow.map?.texture ?? null;
@@ -2659,6 +3008,11 @@ export class Game {
       }
 
       this.player.update(dt);
+      this.tntFuses.tick(
+        dt * 1000,
+        (x, y, z) => blockIdOf(this.world.getBlockWorld(x, y, z)) === BlockId.TNT,
+        (x, y, z) => this.detonateTnt(x, y, z),
+      );
 
       // --- Динамика воды: пересборка области у игрока + шаг SWE + зеркало + всплески ---
       {
@@ -2673,6 +3027,7 @@ export class Game {
         this.water.update(dt);
         this.waterSurface.update(dt, this.camera);
         this.impacts.update(dt);
+        this.blastEffects.update(dt);
       }
 
       // Стриминг чанков вокруг игрока
@@ -2686,11 +3041,14 @@ export class Game {
         this.chunkManager.flushLod();
       }
 
+      // Drain explosion edits with a hard per-frame cap before applying worker meshes.
+      this.processBlastBatch();
       // Готовые меши правок применяем с бюджетом: пачка ответов воркера не
       // должна съесть кадр (свап геометрии дешёвый, но не бесплатный).
       this.world.flushEdits(2);
 
       this.updateRaycast();
+      this.refreshTntStatus();
       this.updateBreaking(dt);
 
       // Физика и подбор выпавших предметов
@@ -2736,7 +3094,8 @@ export class Game {
       // Джиттер — последним перед рендером: камера уже посчитана, матрицы
       // обновлены, и никакой другой код не перезапишет проекцию.
       this.applyJitter();
-      this.profiler.measure('composer', () => this.renderComposer());
+      // Aggregate CPU wall time only; named pass wrappers inside own independent GPU queries.
+      this.profiler.measure('composer:aggregate', () => this.renderComposer(), { gpu: false });
       // Отладка тестов: держим прочитанный кадр в поле, чтобы проверить, что
       // FSR 3.1 выдаёт картинку, а не чёрный экран.
       if ((window as unknown as { __askaReadPixels?: boolean }).__askaReadPixels) {
@@ -2801,11 +3160,40 @@ export class Game {
       const st = this.profiler.snapshot(
         { render: this.renderer.info.render, memory: this.renderer.info.memory, programs: this.renderer.info.programs },
         budgetMs,
+        this.profileRenderTargets(),
+        false, // library-owned effect/shadow buffers may not all be exposed
       );
-      return { ...st, text: formatStats(st) };
+      const hooks = window as unknown as { __askaRaster?: () => unknown; __askaChain?: () => unknown };
+      return {
+        ...st,
+        text: formatStats(st),
+        settings: { ...this.settings },
+        effectiveSettings: {
+          ...this.settings,
+          ssao: this.effectiveSsaoEnabled(this.settings),
+          shadowMapSize: this.cascades.lights[0]?.shadow.mapSize.x ?? this.settings.shadowMapSize,
+          shadowCascades: this.cascades.lights.filter((light) => light.castShadow).length as 0 | 1 | 2,
+        },
+        chain: hooks.__askaChain?.() ?? null,
+        raster: hooks.__askaRaster?.() ?? null,
+        renderer: this.rendererDiagnostics(),
+        gpuQuerySupport: this.profiler.gpuDiagnostics,
+      };
     };
+    // Lightweight per-frame renderer counter hook for the target profile harness.
+    // renderer.info is reset once at tick start, so these fields cover all passes
+    // of the most recently completed frame when sampled from requestAnimationFrame.
+    (window as unknown as { __askaCounters?: () => { drawCalls: number; triangles: number; points: number; lines: number } }).__askaCounters = () => ({
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      points: this.renderer.info.render.points,
+      lines: this.renderer.info.render.lines,
+    });
     // Текущие настройки графики — чтобы отчёт печатал реальные значения пресета
-    (window as unknown as { __askaSettings?: () => GraphicsSettings }).__askaSettings = () => ({ ...this.settings });
+    (window as unknown as { __askaSettings?: () => GraphicsSettings & { effectiveSsao?: boolean } }).__askaSettings = () => ({
+      ...this.settings,
+      effectiveSsao: this.effectiveSsaoEnabled(this.settings),
+    });
     // Реальная раскладка: холст (полное разрешение) против буфера сцены (FSR)
     (window as unknown as { __askaRaster?: () => unknown }).__askaRaster = () => ({
       canvas: [this.renderer.domElement.width, this.renderer.domElement.height],
@@ -2827,8 +3215,30 @@ export class Game {
       tier: this.settings.tier,
       passes: (this.composer as unknown as { passes?: { name?: string; constructor: { name: string } }[] } | null)
         ?.passes?.map((p) => p.name || p.constructor.name) ?? [],
+      velocity: !!(this.composer as unknown as { passes?: { name?: string }[] } | null)
+        ?.passes?.some((pass) => pass.name === 'velocity'),
+      velocityOnlyDiagnostic: (() => {
+        const mode = (new URLSearchParams(window.location.search).get('velocity') ?? '').toLowerCase();
+        return mode === 'only' || mode === 'on' || mode === '1';
+      })(),
+      shadowPreset: {
+        requestedMapSize: this.settings.shadowMapSize,
+        requestedCascades: this.settings.shadowCascades,
+        effectiveMapSize: this.cascades.lights[0]?.shadow.mapSize.x ?? null,
+        activeCascades: this.cascades.lights.filter((light) => light.castShadow).length,
+      },
+      shadowTargets: this.cascades.lights.map((light, index) => ({
+        cascade: index,
+        active: light.castShadow,
+        configuredSize: [light.shadow.mapSize.x, light.shadow.mapSize.y],
+        allocatedSize: light.shadow.map ? [light.shadow.map.width, light.shadow.map.height] : null,
+      })),
       ssgi: !!this.ssgiEffect,
       ssao: !!this.ssaoPass,
+      ssaoEnabled: this.ssaoPass?.enabled ?? false,
+      ssaoEffectiveSetting: this.effectiveSsaoEnabled(this.settings),
+      normalPass: (this.composer as unknown as { passes?: { name?: string }[] } | null)
+        ?.passes?.some((pass) => pass.name === 'normal') ?? false,
       fsr: !!this.fsrPass,
       fsr3: !!this.fsr3Pass,
       // Проходы апскейлера — именами из спецификации FSR 3.1
@@ -3237,6 +3647,9 @@ export class Game {
     this.drops.dispose();
     this.crack.dispose();
     this.impacts.dispose();
+    this.blastEffects.dispose();
+    this.tntFuses.clear();
+    this.blastQueue.length = 0;
     this.sakuraPetals?.dispose();
     this.waterSurface.dispose();
     this.composer?.dispose();
@@ -3245,6 +3658,7 @@ export class Game {
     this.refractDepth?.dispose();
     this.envRT?.dispose();
     this.pmrem?.dispose();
+    this.profiler.dispose();
     this.renderer.dispose();
   }
 }

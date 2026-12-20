@@ -69,7 +69,17 @@ export type TileName =
   // Phase 5.4.5 append-only art: seven new block tiles plus TeaLeaf icon.
   | 'bark_magnolia' | 'leaves_magnolia' | 'tea_bush' | 'tea_leaf'
   | 'bark_sequoia' | 'leaves_sequoia' | 'bark_rainbow' | 'leaves_rainbow'
-  | 'plant_asian_iris' | 'plant_asian_fern' | 'plant_rainbow_bloom' | 'plant_prism_grass';
+  | 'plant_asian_iris' | 'plant_asian_fern' | 'plant_rainbow_bloom' | 'plant_prism_grass'
+  // Phase 5.4.6 append-only block and material art.
+  | 'tnt' | 'bedrock' | 'sakura_screen' | 'prism_decor'
+  | 'green_tea' | 'sakura_petal' | 'prism_pollen'
+  // Phase 5.4.6 content expansion: decor, lights, regional plants, materials, food and bronze armor.
+  | 'sakura_floor' | 'prism_tile' | 'tea_crate' | 'pine_crate' | 'palm_mat'
+  | 'baobab_totem' | 'clay_pot' | 'sakura_lantern' | 'prism_lamp'
+  | 'plant_blueberry' | 'plant_mint' | 'plant_aloe' | 'plant_saffron'
+  | 'blueberry' | 'mint_leaf' | 'aloe_gel' | 'saffron' | 'pine_pitch'
+  | 'blueberry_jam' | 'mint_tea' | 'aloe_drink' | 'saffron_stew' | 'prism_candy'
+  | 'bronze_helmet' | 'bronze_chestplate' | 'bronze_leggings' | 'bronze_boots';
 
 export const TILE_ORDER: TileName[] = [
   'grass_top',
@@ -116,6 +126,15 @@ export const TILE_ORDER: TileName[] = [
   'bark_sequoia', 'leaves_sequoia', 'bark_rainbow', 'leaves_rainbow',
   // Phase 5.4.5 follow-up: Asian/Rainbow ground-flora cutouts, append-only.
   'plant_asian_iris', 'plant_asian_fern', 'plant_rainbow_bloom', 'plant_prism_grass',
+  // Phase 5.4.6: TNT, protected stone, opaque decor and resource icons.
+  'tnt', 'bedrock', 'sakura_screen', 'prism_decor', 'green_tea', 'sakura_petal', 'prism_pollen',
+  // Phase 5.4.6 content expansion; append-only preserves every UV above.
+  'sakura_floor', 'prism_tile', 'tea_crate', 'pine_crate', 'palm_mat',
+  'baobab_totem', 'clay_pot', 'sakura_lantern', 'prism_lamp',
+  'plant_blueberry', 'plant_mint', 'plant_aloe', 'plant_saffron',
+  'blueberry', 'mint_leaf', 'aloe_gel', 'saffron', 'pine_pitch',
+  'blueberry_jam', 'mint_tea', 'aloe_drink', 'saffron_stew', 'prism_candy',
+  'bronze_helmet', 'bronze_chestplate', 'bronze_leggings', 'bronze_boots',
 ];
 
 export interface TileRect {

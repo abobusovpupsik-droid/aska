@@ -1,0 +1,45 @@
+{
+  "phase": "5.4.6 screenshot 02 surface trace",
+  "userLocalDate": "2026-12-07",
+  "status": "PASS: pale world surfaces are normal generated terrain; no renderer/generation artifact",
+  "screenshot": {
+    "file": "screenshots/02-placed-new-blocks-and-plants.png",
+    "sha256": "a7462b821f6ad8375dc582738045e15a63f7f380f4277937c4b2bc2d18a5d530",
+    "seed": 1,
+    "viewport": "1440×900 @ DPR 1",
+    "camera": { "x": 20, "y": 43.62, "z": 53 },
+    "viewTarget": { "x": 29, "y": 33, "z": 65 },
+    "cameraFovDegrees": 75
+  },
+  "traceMethod": "Project representative screenshot pixels along the capture camera's perspective rays, then sample TerrainGenerator(1).groundHeightAt/baseBlockAt in the intersected voxel column. Camera aim uses the same x/y/z target passed to setCamera() by scripts/phase546-evidence.mjs.",
+  "paleSurfaceSamples": [
+    {
+      "visualRegion": "broad warm-white lower-right foreground shelf",
+      "pixel": { "x": 1200, "y": 700 },
+      "voxel": { "x": 16, "y": 31, "z": 67 },
+      "blockId": 4,
+      "block": "Sand",
+      "waterLevelAtColumn": -1,
+      "classification": "natural seed-1 Sand surface; outside QA showcase footprint"
+    },
+    {
+      "visualRegion": "cool-white distant plateau behind the showcase",
+      "pixel": { "x": 1023, "y": 216 },
+      "voxel": { "x": 26, "y": 39, "z": 84 },
+      "blockId": 75,
+      "block": "Snow",
+      "waterLevelAtColumn": -1,
+      "classification": "natural seed-1 mountain snow surface; snowline elevation 38"
+    }
+  ],
+  "showcaseFixture": {
+    "footprintX": [24, 34],
+    "footprintZ": [62, 68],
+    "planksTopY": 32,
+    "planksBlockId": 7,
+    "footingBlockId": 2,
+    "fixtureSource": "temporary unsaved in-memory QA deck stamped by scripts/phase546-evidence.mjs",
+    "clearedNaturalTreeVoxels": 1238
+  },
+  "conclusion": "The large pale lower-right shelf is generated Sand (ID 4); the separate distant white plateau is generated Snow (ID 75). Both are outside the distinct Planks QA deck as sampled. No correction or recapture is warranted."
+}

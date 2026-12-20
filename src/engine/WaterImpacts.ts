@@ -35,11 +35,12 @@ interface TrackedImpact {
   energyScale: number;
 }
 
-const PARTICLE_CAP = 384;
+const PARTICLE_CAP = 256;
 
 export class WaterImpactSystem {
   readonly group = new THREE.Group();
   onImpact: ((e: WaterImpactEvent) => void) | null = null;
+  private disposed = false;
 
   private spheres: TrackedImpact[] = [];
   private readonly sphereGeo = new THREE.SphereGeometry(0.38, 14, 10);
@@ -111,8 +112,23 @@ export class WaterImpactSystem {
     }
   }
 
+  get activeSphereCount(): number { return this.spheres.length; }
+  get liveParticleCount(): number { return this.pLife.reduce((count, life) => count + (life > 0 ? 1 : 0), 0); }
+  get particleCapacity(): number { return PARTICLE_CAP; }
+
+  /** Trigger a bounded impact immediately (used by a detonation touching water). */
+  triggerImpact(x: number, y: number, z: number, energy: number, radius: number, source: WaterImpactSource): void {
+    if (this.disposed) return;
+    const safeEnergy = THREE.MathUtils.clamp(Number.isFinite(energy) ? energy : 0, 0, 1.8);
+    const safeRadius = THREE.MathUtils.clamp(Number.isFinite(radius) ? radius : 0, 0.1, 5);
+    const speed = safeEnergy * 24;
+    this.onImpact?.({ x, y, z, speed, energy: safeEnergy, radius: safeRadius, source });
+    this.spawnSplash(x, y, z, safeEnergy, safeRadius);
+  }
+
   /** Создать падающую сферу-импульс (ключ T — отладка; стрелы/динамит позже) */
   spawnSphere(origin: THREE.Vector3, velocity: THREE.Vector3, source: WaterImpactSource = 'debug-sphere'): void {
+    if (this.disposed) return;
     const mesh = new THREE.Mesh(this.sphereGeo, this.sphereMat);
     mesh.position.copy(origin);
     mesh.castShadow = false;
@@ -128,6 +144,7 @@ export class WaterImpactSystem {
   }
 
   update(dt: number): void {
+    if (this.disposed) return;
     this.updateSpheres(dt);
     this.updateParticles(dt);
   }
@@ -224,11 +241,16 @@ export class WaterImpactSystem {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.onImpact = null;
     this.sphereGeo.dispose();
     this.sphereMat.dispose();
     this.pGeo.dispose();
     this.pMat.dispose();
     for (const s of this.spheres) this.group.remove(s.mesh);
     this.spheres.length = 0;
+    this.group.clear();
+    this.group.removeFromParent();
   }
 }

@@ -95,11 +95,13 @@ for (const ore of ORE_DEFINITIONS) {
 check('один и тот же seed даёт одинаковый блок', gen.blockAt(17, 20, -31) === new TerrainGenerator(SEED).blockAt(17, 20, -31));
 
 // Seeded seam witness: a sulfur vein crosses X=-64, exactly between adjacent chunks.
-const left = gen.fillChunk(-3, 0, -75, new Uint16Array(CHUNK_SIZE ** 3));
-const right = gen.fillChunk(-2, 0, -75, new Uint16Array(CHUNK_SIZE ** 3));
-const zWorld = -2392;
-const zLocal = zWorld - (-75 * CHUNK_SIZE);
-const y = 0;
+// y=0 is now reserved for the accepted, generated Bedrock layer (ID 99).
+const boundaryChunkZ = -73;
+const left = gen.fillChunk(-3, 0, boundaryChunkZ, new Uint16Array(CHUNK_SIZE ** 3));
+const right = gen.fillChunk(-2, 0, boundaryChunkZ, new Uint16Array(CHUNK_SIZE ** 3));
+const zWorld = -2336;
+const zLocal = zWorld - (boundaryChunkZ * CHUNK_SIZE);
+const y = 2;
 const leftId = left[31 + CHUNK_SIZE * zLocal + CHUNK_SIZE * CHUNK_SIZE * y];
 const rightId = right[0 + CHUNK_SIZE * zLocal + CHUNK_SIZE * CHUNK_SIZE * y];
 check('жила не обрывается на границе чанков X=-64', leftId === BlockId.SulfurOre && rightId === BlockId.SulfurOre);

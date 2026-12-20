@@ -1,0 +1,61 @@
+{
+  "phase": "5.4.6",
+  "auditDateLocal": "2026-12-07",
+  "rootsScanned": [
+    "docs/qa",
+    "screenshots"
+  ],
+  "mediaExtensions": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".mp4",
+    ".webm",
+    ".mov",
+    ".avi",
+    ".mkv"
+  ],
+  "result": "PASS",
+  "counts": {
+    "currentMedia": 40,
+    "acceptedPhase545VisualAcceptance": 11,
+    "acceptedPhase546VisualReview": 9,
+    "ignoredTemporaryPhase546AttemptMedia": 20,
+    "stalePhase53AttemptMedia": 0,
+    "stalePhase54AttemptMedia": 0,
+    "stalePhase545AttemptMedia": 0,
+    "mediaOutsideApprovedEvidence": 20,
+    "screenshotsDirectoryMedia": 0
+  },
+  "acceptedPhase546Breakdown": {
+    "inventoryAndHotbarReview": 5,
+    "loadingProgressLowHighReview": 2,
+    "loadingSandWorkerFlowReview": 2
+  },
+  "approvedEvidence": [
+    "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/",
+    "docs/qa/phase-5-4-6/visual-review-2026-12-19/",
+    "docs/qa/phase-5-4-6/loading-progress-visual-2026-12-07/",
+    "docs/qa/phase-5-4-6/loading-sand-visual-2026-12-07/"
+  ],
+  "temporaryCaptureDirectoriesIgnored": [
+    "docs/qa/phase-5-4-6/visual-attempt-*/",
+    "docs/qa/phase-5-4-6/*-attempt-*/"
+  ],
+  "stalePriorPhaseAttemptsPresent": [],
+  "screenshotsDirectory": {
+    "exists": true,
+    "containsFiles": false,
+    "ignoredBy": ".gitignore: screenshots/"
+  },
+  "acceptedPhase545HashesVerifiedAgainst": "docs/qa/phase-5-4-6/cleanup-media-manifest-2026-12-18.json",
+  "acceptedPhase545HashesMatched": 11,
+  "previousAudit": {
+    "path": "docs/qa/phase-5-4-6/cleanup-media-audit-2026-12-19.json",
+    "mediaCountAtThatAudit": 32,
+    "note": "The previous audit preceded the four loading-capture attempt PNGs now archived in ignored directories and the two newly accepted Low/High loading-progress screenshots."
+  },
+  "note": "Follow-up count after loading-sand review is 40 media files: 11 accepted Phase 5.4.5 images, 9 accepted Phase 5.4.6 review images (5 inventory/hotbar, 2 loading-progress, 2 loading-sand worker-flow), and 20 older Phase 5.4.6 attempt images confined to ignored directories. All 11 accepted Phase 5.4.5 hashes match the cleanup manifest. No stale Phase 5.3/5.4/5.4.5 attempt media was found; screenshots/ is empty. The 2 loading-sand images are visual-flow evidence only, not Stage E lifecycle acceptance."
+}

@@ -1,0 +1,532 @@
+{
+  "phase": "5.4.6 complete evidence/media refresh",
+  "userLocalDate": "2026-12-07",
+  "generatedAtUTC": "2026-12-20T15:34:48.518Z",
+  "result": "PASS",
+  "version": "0.0.0.6",
+  "mediaRoots": [
+    "docs/qa",
+    "screenshots"
+  ],
+  "mediaCounts": {
+    "totalCurrent": 54,
+    "acceptedPhase545": 11,
+    "acceptedPhase546": 23,
+    "acceptedPhase546Breakdown": {
+      "priorInventoryHotbarReview": 5,
+      "loadingProgressLowHigh": 2,
+      "loadingSandLowHigh": 2,
+      "stageEMeshReadyLowHigh": 2,
+      "stageEFullReadyLowHigh": 2,
+      "freshStageFAndGRun": 10
+    },
+    "ignoredTemporaryPhase546Attempts": 20,
+    "unclassified": 0,
+    "rootScreenshotsDirectoryMedia": 0
+  },
+  "phase545HashAudit": {
+    "manifest": "docs/qa/phase-5-4-6/cleanup-media-manifest-2026-12-18.json",
+    "expected": 11,
+    "matched": 11,
+    "hashes": [
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/01-river-bank-channel.png",
+        "bytes": 560994,
+        "sha256": "dee56a2a0013f6db19f397826508fb7df791a541892605968b0112c6ae21fe20"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/02-non-mountain-slope.png",
+        "bytes": 555231,
+        "sha256": "89a6c5b8dba484c14c7e166d83d6afc7140b7bc04181b129a2c03827cb36789c"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/03-mountain-stone-slope.png",
+        "bytes": 592434,
+        "sha256": "074c4dd16615a783278ff193a27dc741e03c3e8b74b26237bab6535d46bcfbdb"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/04-asian-cutout-flora-tea-bush.png",
+        "bytes": 620839,
+        "sha256": "6dfb8f81aba1c1c58a5832bfbba34d89faa1e59ebe856759185568fe4fcc3535"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-asian-magnolia-sakura.png",
+        "bytes": 622484,
+        "sha256": "497a4179b165684e6e6b6d18010a4c836cf37498f06f87035e3e95788d2ce4ae"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-0.png",
+        "bytes": 894845,
+        "sha256": "441e390fc934d55ccdb0fcd2e8c0d6eea143841c41dc54473db5ef94d3a1032e"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-8.png",
+        "bytes": 906322,
+        "sha256": "798f06220b35f327656562a192724cfdd07e24045a6491cb4652163c8e73cd10"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/06-rainbow-white-trunk-ground-flora.png",
+        "bytes": 827266,
+        "sha256": "04e2de01330f7ed9506a88779fbee88acae73edce3fa0630ece6737c93e79cef"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/07-rainbow-pond-two-cell-sand-banks.png",
+        "bytes": 215424,
+        "sha256": "d253647f3601f763ee2f71f566ac0b8f5c1273c6bc348b263c3c755e92acca0e"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/08-smooth-asian-transition.png",
+        "bytes": 511397,
+        "sha256": "b32fa3e54d3ba0a94897963900ae5af3a5a89942784662a0b10792f4fc642acd"
+      },
+      {
+        "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/09-smooth-rainbow-transition.png",
+        "bytes": 681606,
+        "sha256": "ed0da6b3392f3bfc3ef9ae0cef07ce0089413c0cfae48f82322c812449b40fe7"
+      }
+    ]
+  },
+  "currentPhase546Evidence": {
+    "report": "docs/qa/phase-5-4-6/screenshots/capture-report.json",
+    "freshPngs": 10,
+    "distinctPngHashes": 10,
+    "hashes": [
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/01-new-inventory-hotbar-tooltip.png",
+        "bytes": 1036473,
+        "sha256": "080679526d3e4623e4e61c37ba0bd3704bd42ce9bc850f6d7666943b1cede493"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/02-placed-new-blocks-and-plants.png",
+        "bytes": 1922564,
+        "sha256": "a7462b821f6ad8375dc582738045e15a63f7f380f4277937c4b2bc2d18a5d530"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/03-recipe-book-selected-green-tea.png",
+        "bytes": 657531,
+        "sha256": "47a8d509f0ad869701a0740233c18d72bfc9b734e7a3f08983bae58217b4122b"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/04-recipe-book-2x2-green-tea-autofill.png",
+        "bytes": 1065871,
+        "sha256": "7311b590b98cb110f1e8dbd9b8343f3006f8a03d1e3c22bbf06ed5e5bcc91468"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/05-recipe-book-selected-tnt.png",
+        "bytes": 749987,
+        "sha256": "1e38ed35d97665b0a3d6836a8491a9b81c05a650a9cd97f97c09c5afa23b25c8"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/06-recipe-book-3x3-tnt-autofill.png",
+        "bytes": 1129803,
+        "sha256": "25cee95490bd594145a15529bb6c671f605cdb96176f221c4357a33b964dad7e"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/07-recipe-book-selected-furnace.png",
+        "bytes": 740031,
+        "sha256": "6b8a591cd2ac2077774517cb346d8b933c7bd5f1fa214f6609f32fc4e061b834"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/08-recipe-book-furnace-autofill.png",
+        "bytes": 1132121,
+        "sha256": "c07f39aeeb32a8304c065fa1890717a5247c95d3ed8ab4a661b24815d21afa1f"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/09-tnt-water-surface-blast.png",
+        "bytes": 1770055,
+        "sha256": "885f431d03f819b947f21859cf488c076bd4aac474ffdea91578c5053764e0e1"
+      },
+      {
+        "path": "docs/qa/phase-5-4-6/screenshots/10-tnt-air-crater-no-drops.png",
+        "bytes": 1555573,
+        "sha256": "d5600d73097005c921645932b057e36c4a65a6a928cb8f84e5639c5277b68c53"
+      }
+    ],
+    "browserErrors": [],
+    "stageF": {
+      "legacyRates": 8,
+      "supplementalRates": 6,
+      "samplesPerRate": 2048,
+      "allWithin2_5PercentagePoints": true,
+      "genericFourPlanksRecipes": 16
+    },
+    "stageG": {
+      "waterColumnsPreserved": 29,
+      "impactEvents": 1,
+      "torchRetained": true,
+      "bedrockId": 99,
+      "dropsSpawned": 0,
+      "airFuseMs": 3000,
+      "craterAirVoxels": 208,
+      "airDropsSpawned": 0,
+      "stressDetonations": 100,
+      "deniedAudioAttempts": 100,
+      "geometriesTexturesProgramsStable": true,
+      "browserErrors": []
+    }
+  },
+  "screenshot09SurfaceAudit": {
+    "report": "docs/qa/phase-5-4-6/stage-g-snow-surface-validation-2026-12-07.json",
+    "classification": "natural seed-1 mountain Snow (ID 75)",
+    "mountainWeight": 0.772962008334526,
+    "independentFormulaDelta": 0,
+    "screenshotHashMatches": true
+  },
+  "stageDGalleryAudit": {
+    "report": "docs/qa/phase-5-4-6/stage-d-ui-review-2026-12-07/capture-report.json",
+    "gallery": "docs/qa/phase-5-4-6/stage-d-ui-review-2026-12-07/gallery.html",
+    "captureRecords": 16,
+    "embeddedImages": 16,
+    "uniqueHashes": 14,
+    "explainedDuplicatePairs": [
+      {
+        "files": [
+          "05-settings-ultra.png",
+          "10-pause-settings.png"
+        ],
+        "sha256": "3fe8bd497b4707a790fbe2decab1e00e67493948ac8de7fe09cb4b9af2f85b79"
+      },
+      {
+        "files": [
+          "03-full-slot-tooltip.png",
+          "04-inventory-hotbar-row.png"
+        ],
+        "sha256": "6f198826ce0998f9986fca126e7da6b1cfff6bc6bb253985e6b66e62b4858c1c"
+      }
+    ],
+    "allEmbeddedImageHashesMatchReport": true,
+    "agentVisualReview": "PASS — all 16 embedded gallery records were directly opened and visually reviewed; 14 unique hashes, duplicate pairs confirmed as documented.",
+    "reviewedRecords": 16,
+    "reviewedUniquePixelHashes": 14,
+    "humanVisualSignoff": "OPEN — user review remains required.",
+    "targetDeviceVisualAcceptance": "OPEN — sandbox imagery does not stand in for GTX 1050 / RX 9070 XT validation.",
+    "stagingArtifactsRemaining": false
+  },
+  "mediaPolicy": "Screenshots are retained only under approved QA evidence directories; Stage D gallery images are inline data URIs and do not add loose media files.",
+  "mediaFiles": [
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/01-river-bank-channel.png",
+      "bytes": 560994,
+      "sha256": "dee56a2a0013f6db19f397826508fb7df791a541892605968b0112c6ae21fe20",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/02-non-mountain-slope.png",
+      "bytes": 555231,
+      "sha256": "89a6c5b8dba484c14c7e166d83d6afc7140b7bc04181b129a2c03827cb36789c",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/03-mountain-stone-slope.png",
+      "bytes": 592434,
+      "sha256": "074c4dd16615a783278ff193a27dc741e03c3e8b74b26237bab6535d46bcfbdb",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/04-asian-cutout-flora-tea-bush.png",
+      "bytes": 620839,
+      "sha256": "6dfb8f81aba1c1c58a5832bfbba34d89faa1e59ebe856759185568fe4fcc3535",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-asian-magnolia-sakura.png",
+      "bytes": 622484,
+      "sha256": "497a4179b165684e6e6b6d18010a4c836cf37498f06f87035e3e95788d2ce4ae",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-0.png",
+      "bytes": 894845,
+      "sha256": "441e390fc934d55ccdb0fcd2e8c0d6eea143841c41dc54473db5ef94d3a1032e",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-8.png",
+      "bytes": 906322,
+      "sha256": "798f06220b35f327656562a192724cfdd07e24045a6491cb4652163c8e73cd10",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/06-rainbow-white-trunk-ground-flora.png",
+      "bytes": 827266,
+      "sha256": "04e2de01330f7ed9506a88779fbee88acae73edce3fa0630ece6737c93e79cef",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/07-rainbow-pond-two-cell-sand-banks.png",
+      "bytes": 215424,
+      "sha256": "d253647f3601f763ee2f71f566ac0b8f5c1273c6bc348b263c3c755e92acca0e",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/08-smooth-asian-transition.png",
+      "bytes": 511397,
+      "sha256": "b32fa3e54d3ba0a94897963900ae5af3a5a89942784662a0b10792f4fc642acd",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/09-smooth-rainbow-transition.png",
+      "bytes": 681606,
+      "sha256": "ed0da6b3392f3bfc3ef9ae0cef07ce0089413c0cfae48f82322c812449b40fe7",
+      "classification": "accepted-phase-5.4.5"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/loading-progress-visual-2026-12-07/high-loading-progress.png",
+      "bytes": 56921,
+      "sha256": "2e891ef14116a92d4843ee3315e4795b3360aa84b03b960a14126f19fb883260",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/loading-progress-visual-2026-12-07/low-loading-progress.png",
+      "bytes": 59989,
+      "sha256": "3094762cbe34e728cd336165a3934ac93986882bcff003a73fddc895e9c5f3c5",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/loading-sand-visual-2026-12-07/high-loading-sand.png",
+      "bytes": 58670,
+      "sha256": "26abf1e53ae17cd163a1667a04610ae022fa387720987bc2748ab09c0c07fd58",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/loading-sand-visual-2026-12-07/low-loading-sand.png",
+      "bytes": 58730,
+      "sha256": "5ca8480dee9693fba204d29004bbfc6318a5567d1f9bc7370d4f958d24cd04be",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/01-new-inventory-hotbar-tooltip.png",
+      "bytes": 1036473,
+      "sha256": "080679526d3e4623e4e61c37ba0bd3704bd42ce9bc850f6d7666943b1cede493",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/02-placed-new-blocks-and-plants.png",
+      "bytes": 1922564,
+      "sha256": "a7462b821f6ad8375dc582738045e15a63f7f380f4277937c4b2bc2d18a5d530",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/03-recipe-book-selected-green-tea.png",
+      "bytes": 657531,
+      "sha256": "47a8d509f0ad869701a0740233c18d72bfc9b734e7a3f08983bae58217b4122b",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/04-recipe-book-2x2-green-tea-autofill.png",
+      "bytes": 1065871,
+      "sha256": "7311b590b98cb110f1e8dbd9b8343f3006f8a03d1e3c22bbf06ed5e5bcc91468",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/05-recipe-book-selected-tnt.png",
+      "bytes": 749987,
+      "sha256": "1e38ed35d97665b0a3d6836a8491a9b81c05a650a9cd97f97c09c5afa23b25c8",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/06-recipe-book-3x3-tnt-autofill.png",
+      "bytes": 1129803,
+      "sha256": "25cee95490bd594145a15529bb6c671f605cdb96176f221c4357a33b964dad7e",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/07-recipe-book-selected-furnace.png",
+      "bytes": 740031,
+      "sha256": "6b8a591cd2ac2077774517cb346d8b933c7bd5f1fa214f6609f32fc4e061b834",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/08-recipe-book-furnace-autofill.png",
+      "bytes": 1132121,
+      "sha256": "c07f39aeeb32a8304c065fa1890717a5247c95d3ed8ab4a661b24815d21afa1f",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/09-tnt-water-surface-blast.png",
+      "bytes": 1770055,
+      "sha256": "885f431d03f819b947f21859cf488c076bd4aac474ffdea91578c5053764e0e1",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/screenshots/10-tnt-air-crater-no-drops.png",
+      "bytes": 1555573,
+      "sha256": "d5600d73097005c921645932b057e36c4a65a6a928cb8f84e5639c5277b68c53",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-capture-proof-2026-12-07/high-loading-capture.png",
+      "bytes": 59903,
+      "sha256": "aaedea85ea5b742464fbc063485dd99a2057e9cb520f249b21d67342269ce900",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-capture-proof-2026-12-07/low-loading-capture.png",
+      "bytes": 56448,
+      "sha256": "79fa95eb8da57491c5b0f20b45ce19ae3fdb46cdc44d4495dd049df6b930eda8",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-full-ready-captures-2026-12-07/high-full-ready-capture.png",
+      "bytes": 62786,
+      "sha256": "da6111ac6bc49847e3c73910ad3a5f5363d8d62fa76e093bf8f932aacc0f1c4e",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-full-ready-captures-2026-12-07/low-full-ready-capture.png",
+      "bytes": 62774,
+      "sha256": "99cb5682de56ab6911d0af5863fda4bab5614098bece43c30b9843f290528612",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-after-first-readable-pass/01-inventory-empty.png",
+      "bytes": 23067,
+      "sha256": "db1c05b37063cd8dd88328a4875ade7ccdb12886449cd2c55963408d5ec25744",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-after-first-readable-pass/02-inventory-keyboard-focus-empty-slot.png",
+      "bytes": 24087,
+      "sha256": "b289ff91ab8a707148cf1fdb3a804906828e47ac2adbb8f8dab4220fa81e10f6",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-after-first-readable-pass/03-inventory-full-slot-tooltip.png",
+      "bytes": 29158,
+      "sha256": "fd81e971e1125cfd2f30d53efd5ed88582ec0e98682ab031f8d5b333725f9fe5",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-after-first-readable-pass/04-inventory-hotbar-row.png",
+      "bytes": 29158,
+      "sha256": "fd81e971e1125cfd2f30d53efd5ed88582ec0e98682ab031f8d5b333725f9fe5",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-after-first-readable-pass/05-hotbar-hud.png",
+      "bytes": 12570,
+      "sha256": "58ca563e8a8db77ff5f4d080e6856b302ff08f8290a52703b3583192d15fea23",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-inventory-hotbar-active-fix/01-inventory-empty.png",
+      "bytes": 23892,
+      "sha256": "70cd4e3cb2d71d5ded3f0b31b35b18e714ac8c21cf0aa7273ab9216a4f19b684",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-inventory-hotbar-active-fix/02-keyboard-focus-empty-slot.png",
+      "bytes": 24913,
+      "sha256": "da53d5c01891a4df8b55038ff80f6733dbdcf7b6e65e8deea22aefca0f4baab5",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-inventory-hotbar-active-fix/03-full-slot-tooltip.png",
+      "bytes": 30241,
+      "sha256": "a020b787ce810b7e07dd443c522540989103cd7cd200ea39fe6230e4e08c276a",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-inventory-hotbar-active-fix/04-inventory-hotbar-row.png",
+      "bytes": 30241,
+      "sha256": "a020b787ce810b7e07dd443c522540989103cd7cd200ea39fe6230e4e08c276a",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-loading-legend-fix/high-loading-progress.png",
+      "bytes": 49724,
+      "sha256": "d63751fabfb2649d0ce85cef7e4db139f6fcf093e7f924aa5c1228e25233387d",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-loading-legend-fix/low-loading-progress.png",
+      "bytes": 50162,
+      "sha256": "f0a167a943c8d24b1b73819decbe41a0e80ce44ef4638ae0c659af3f5eae6d3a",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-loading-progress-estimate-label-fix/high-loading-progress.png",
+      "bytes": 59596,
+      "sha256": "8045226a61ecf13486d1d81d428069aaa396ebf76480e964e62dc3628119fa05",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-loading-progress-estimate-label-fix/low-loading-progress.png",
+      "bytes": 59316,
+      "sha256": "57fa87d0998268b96b15dfef7effdf536854c112bb582632abc13e61cc166f51",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-readability-fix/01-inventory-empty.png",
+      "bytes": 41992,
+      "sha256": "663aa8a8e6a8402de5d70b77d0298a6ab227b463bc8db87c7019b797d57366a7",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-readability-fix/02-inventory-keyboard-focus-empty-slot.png",
+      "bytes": 160545,
+      "sha256": "95d6fb38896445776d615ad7b8937c211985e5b7e219cb72bff4f9fc8cd5f9e8",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-tooltip-placement-fix/01-inventory-empty.png",
+      "bytes": 23483,
+      "sha256": "4ad301d2ca4fc9645b592af6d9728fe6341bd5d83baf6c95fdc183e43fb2cfd4",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-tooltip-placement-fix/02-keyboard-focus-empty-slot.png",
+      "bytes": 24493,
+      "sha256": "72ac81ea4f8148df5c26eaa695c2c7ffabad302cba268b5f5485347e8567a3e8",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-tooltip-placement-fix/03-full-slot-tooltip.png",
+      "bytes": 30378,
+      "sha256": "dc64fba75ad41b44bf57cfdc46d6f3e47f0091c63ea56086f1ca4f3f40fda470",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-tooltip-placement-fix/04-inventory-hotbar-row.png",
+      "bytes": 30378,
+      "sha256": "dc64fba75ad41b44bf57cfdc46d6f3e47f0091c63ea56086f1ca4f3f40fda470",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-attempt-before-tooltip-placement-fix/05-hotbar-hud-scene.png",
+      "bytes": 226108,
+      "sha256": "0bf9de3f405b117a374d4f2ce19416ead14145094637bb076c38b15815e11938",
+      "classification": "ignored-temporary-attempt"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-review-2026-12-19/01-inventory-empty.png",
+      "bytes": 25439,
+      "sha256": "671bfd56dcd266b1111f450fa6b20c9c05b75204b4f8b6a8ad0c42c67679e40e",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-review-2026-12-19/02-keyboard-focus-empty-slot.png",
+      "bytes": 26444,
+      "sha256": "b6b02d4a5c4a0f55c6a1a9f1793cfd7716288edc63e4724f2e138d349deab605",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-review-2026-12-19/03-full-slot-tooltip.png",
+      "bytes": 31722,
+      "sha256": "6f198826ce0998f9986fca126e7da6b1cfff6bc6bb253985e6b66e62b4858c1c",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-review-2026-12-19/04-inventory-hotbar-row.png",
+      "bytes": 31722,
+      "sha256": "6f198826ce0998f9986fca126e7da6b1cfff6bc6bb253985e6b66e62b4858c1c",
+      "classification": "accepted-phase-5.4.6"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/visual-review-2026-12-19/05-hotbar-hud-scene.png",
+      "bytes": 226430,
+      "sha256": "ab099a5f2fd89fd7126f6c3aa6649d24170bbce96440296440f018a8221818a5",
+      "classification": "accepted-phase-5.4.6"
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "captureDateLocal": "2026-12-07",
+  "tier": "low",
+  "captureKind": "Headless Chromium + SwiftShader; actual initial load lifecycle; not target-GPU performance evidence",
+  "viewport": [
+    1280,
+    800
+  ],
+  "devicePixelRatio": 1,
+  "seed": 1,
+  "timeoutMs": 40000,
+  "observedState": "terminal",
+  "liveSnapshot": {
+    "percent": "",
+    "phase": "background",
+    "stage": "",
+    "counters": {},
+    "cells": [],
+    "sand": null
+  },
+  "meshReadySnapshot": null,
+  "meshReadyScreenshot": null,
+  "appliedSnapshot": null,
+  "appliedScreenshot": null,
+  "meshReadyDwellRecords": [],
+  "visibleDwellPass": false,
+  "final": {
+    "state": "PLAYING",
+    "menuOpen": false,
+    "loadingLayoutCount": 0,
+    "lockOverlayHidden": true,
+    "pointerHintVisible": true,
+    "hudVisible": true,
+    "progress": {
+      "percent": 20,
+      "phase": "background",
+      "phaseLabel": "Безопасная область готова · дальние колонки продолжат загружаться в игре",
+      "planned": 9,
+      "pending": 4,
+      "inflight": 4,
+      "workerCompleted": 0,
+      "applied": 1,
+      "failed": 0,
+      "retries": 0,
+      "safePlanned": 1,
+      "safeApplied": 1,
+      "warmupFrames": 0,
+      "warmupRequired": 20,
+      "fullReady": false,
+      "safeReady": true,
+      "columns": [
+        {
+          "cx": -1,
+          "cz": 1,
+          "state": "generating",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": -1,
+          "cz": 2,
+          "state": "generating",
+          "biome": "stone",
+          "biomeLabel": "Камень",
+          "color": "#788280"
+        },
+        {
+          "cx": -1,
+          "cz": 3,
+          "state": "generating",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        },
+        {
+          "cx": 0,
+          "cz": 1,
+          "state": "generating",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": 0,
+          "cz": 2,
+          "state": "applied",
+          "biome": "water",
+          "biomeLabel": "Вода",
+          "color": "#5e97b4"
+        },
+        {
+          "cx": 0,
+          "cz": 3,
+          "state": "pending",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        },
+        {
+          "cx": 1,
+          "cz": 1,
+          "state": "pending",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": 1,
+          "cz": 2,
+          "state": "pending",
+          "biome": "stone",
+          "biomeLabel": "Камень",
+          "color": "#788280"
+        },
+        {
+          "cx": 1,
+          "cz": 3,
+          "state": "pending",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        }
+      ],
+      "tip": "Подсказка: Esc открывает паузу; из неё можно сохранить мир."
+    },
+    "transitions": [
+      {
+        "key": "-1,1",
+        "state": "generating",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "0,1",
+        "state": "pending",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "1,1",
+        "state": "pending",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "-1,2",
+        "state": "generating",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "0,2",
+        "state": "generating",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "1,2",
+        "state": "pending",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "-1,3",
+        "state": "generating",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "0,3",
+        "state": "pending",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "1,3",
+        "state": "pending",
+        "at": 24831.200000001118
+      },
+      {
+        "key": "0,1",
+        "state": "generating",
+        "at": 54469.09999999963
+      },
+      {
+        "key": "0,2",
+        "state": "applied",
+        "at": 54469.09999999963
+      }
+    ]
+  },
+  "browserErrors": [],
+  "result": {
+    "directEntry": true,
+    "noBlockingOverlay": true,
+    "pointerLockFallback": true,
+    "truthful100": false,
+    "partialTimeoutBelow100": true
+  }
+}

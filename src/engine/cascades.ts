@@ -54,6 +54,18 @@ export class SunCascades {
     }
   }
 
+  /** Apply one preset's map size and active cascade count, dropping stale GPU targets. */
+  setShadowQuality(mapSize: number, cascadeCount: 0 | 1 | 2): void {
+    const size = Math.max(1, Math.floor(mapSize));
+    for (let i = 0; i < this.lights.length; i++) {
+      const light = this.lights[i];
+      light.castShadow = i < cascadeCount;
+      light.shadow.mapSize.set(size, size);
+      light.shadow.map?.dispose();
+      light.shadow.map = null;
+    }
+  }
+
   /** Добавляет оба света (и их target) в сцену */
   addToScene(scene: THREE.Scene): void {
     for (const light of this.lights) {
@@ -81,7 +93,9 @@ export class SunCascades {
 
     for (let i = 0; i < this.lights.length; i++) {
       const [near, far] = this.planes[i];
-      const mapSize = CASCADES[i].mapSize;
+      // Texel snapping must use the active preset's actual map size, not the
+      // hard-coded module defaults (4096/2048), or Low gets unstable shadow texels.
+      const mapSize = Math.max(1, this.lights[i].shadow.mapSize.x);
 
       // Углы среза конуса видимости в camera-space → world-space
       const corners = this.frustumSliceCorners(camera, near, far, tanHalfFov);

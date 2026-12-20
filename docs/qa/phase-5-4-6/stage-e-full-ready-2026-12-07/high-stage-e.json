@@ -1,0 +1,578 @@
+{
+  "captureDateLocal": "2026-12-07",
+  "tier": "high",
+  "captureOnly": false,
+  "requireFullReady": true,
+  "warmupTimeoutOverrideMs": 300000,
+  "captureKind": "Headless Chromium + SwiftShader; actual initial load lifecycle; no capture-time clock hold; not target-GPU performance evidence",
+  "viewport": [
+    1280,
+    800
+  ],
+  "devicePixelRatio": 1,
+  "seed": 1,
+  "timeoutMs": 300000,
+  "observedState": "mesh-ready",
+  "liveSnapshot": {
+    "percent": "18%",
+    "phase": "generating",
+    "stage": "Генерация колонок · 0/9 применено",
+    "counters": {
+      "planned": "9",
+      "pending": "4",
+      "inflight": "4",
+      "workerCompleted": "1",
+      "applied": "0/9",
+      "failed": "0",
+      "retries": "0",
+      "safe": "0/1"
+    },
+    "cells": [
+      {
+        "cx": -1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 2,
+        "biome": "water",
+        "biomeLabel": "Вода",
+        "color": "#5e97b4",
+        "state": "mesh-ready"
+      },
+      {
+        "cx": 1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      },
+      {
+        "cx": 1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      }
+    ],
+    "sand": {
+      "applied": "0",
+      "settledColumns": "0",
+      "generating": "4",
+      "meshReady": "1",
+      "particles": "82",
+      "flowGrains": "38",
+      "settledGrains": "0",
+      "running": "true",
+      "disposed": "false",
+      "phase": "generating",
+      "ariaLabel": "Начальные колонки: 4 в очереди, 4 в worker, 1 mesh готовы, 0 применено, 0 ошибок. Постоянный песчаный слой показывает только применённые колонки."
+    }
+  },
+  "screenshotState": null,
+  "screenshotSnapshot": null,
+  "capturedScreenshot": null,
+  "captureClockResume": null,
+  "meshReadySnapshot": null,
+  "meshReadyScreenshot": null,
+  "appliedSnapshot": null,
+  "appliedScreenshot": null,
+  "meshReadyDwellRecords": [
+    {
+      "key": "0,2",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 42539,
+      "endedAt": 69040.69999999925,
+      "visibleDwellMs": 26501.699999999255
+    },
+    {
+      "key": "-1,1",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 77061.39999999851,
+      "endedAt": 85619.39999999851,
+      "visibleDwellMs": 8558
+    },
+    {
+      "key": "-1,2",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 77061.39999999851,
+      "endedAt": 85619.39999999851,
+      "visibleDwellMs": 8558
+    },
+    {
+      "key": "-1,3",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 85619.39999999851,
+      "endedAt": 93848.19999999925,
+      "visibleDwellMs": 8228.800000000745
+    },
+    {
+      "key": "0,1",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 93848.19999999925,
+      "endedAt": 111238.89999999851,
+      "visibleDwellMs": 17390.699999999255
+    },
+    {
+      "key": "0,3",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 111238.89999999851,
+      "endedAt": 127977.5,
+      "visibleDwellMs": 16738.60000000149
+    },
+    {
+      "key": "1,1",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 127977.5,
+      "endedAt": 140683.80000000075,
+      "visibleDwellMs": 12706.300000000745
+    },
+    {
+      "key": "1,2",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 127977.5,
+      "endedAt": 140683.80000000075,
+      "visibleDwellMs": 12706.300000000745
+    },
+    {
+      "key": "1,3",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 140683.80000000075,
+      "endedAt": 146225.8999999985,
+      "visibleDwellMs": 5542.099999997765
+    }
+  ],
+  "visibleDwellPass": true,
+  "final": {
+    "state": "PLAYING",
+    "menuOpen": false,
+    "loadingLayoutCount": 0,
+    "lockOverlayHidden": true,
+    "pointerHintVisible": true,
+    "hudVisible": true,
+    "progress": {
+      "percent": 100,
+      "phase": "ready",
+      "phaseLabel": "Готово · все начальные колонки применены, рендерер прогрет",
+      "planned": 9,
+      "pending": 0,
+      "inflight": 0,
+      "workerCompleted": 0,
+      "applied": 9,
+      "failed": 0,
+      "retries": 0,
+      "safePlanned": 1,
+      "safeApplied": 1,
+      "warmupFrames": 20,
+      "warmupRequired": 20,
+      "fullReady": true,
+      "safeReady": true,
+      "columns": [
+        {
+          "cx": -1,
+          "cz": 1,
+          "state": "applied",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": -1,
+          "cz": 2,
+          "state": "applied",
+          "biome": "stone",
+          "biomeLabel": "Камень",
+          "color": "#788280"
+        },
+        {
+          "cx": -1,
+          "cz": 3,
+          "state": "applied",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        },
+        {
+          "cx": 0,
+          "cz": 1,
+          "state": "applied",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": 0,
+          "cz": 2,
+          "state": "applied",
+          "biome": "water",
+          "biomeLabel": "Вода",
+          "color": "#5e97b4"
+        },
+        {
+          "cx": 0,
+          "cz": 3,
+          "state": "applied",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        },
+        {
+          "cx": 1,
+          "cz": 1,
+          "state": "applied",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": 1,
+          "cz": 2,
+          "state": "applied",
+          "biome": "stone",
+          "biomeLabel": "Камень",
+          "color": "#788280"
+        },
+        {
+          "cx": 1,
+          "cz": 3,
+          "state": "applied",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        }
+      ],
+      "tip": "Подсказка: Space — прыжок, Ctrl — бег, F — полёт."
+    },
+    "transitions": [
+      {
+        "key": "-1,1",
+        "state": "generating",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "state": "pending",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "1,1",
+        "state": "pending",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "-1,2",
+        "state": "generating",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "state": "generating",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "1,2",
+        "state": "pending",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "-1,3",
+        "state": "generating",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "0,3",
+        "state": "pending",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "1,3",
+        "state": "pending",
+        "at": 23515.099999997765,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "state": "generating",
+        "at": 42539,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "state": "mesh-ready",
+        "at": 42539,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 42539,
+        "endedAt": 69040.69999999925,
+        "visibleDwellMs": 26501.699999999255
+      },
+      {
+        "key": "0,2",
+        "state": "applied",
+        "at": 69040.69999999925,
+        "visible": true
+      },
+      {
+        "key": "-1,1",
+        "state": "mesh-ready",
+        "at": 77061.39999999851,
+        "visible": true
+      },
+      {
+        "key": "1,1",
+        "state": "generating",
+        "at": 77061.39999999851,
+        "visible": true
+      },
+      {
+        "key": "-1,2",
+        "state": "mesh-ready",
+        "at": 77061.39999999851,
+        "visible": true
+      },
+      {
+        "key": "0,3",
+        "state": "generating",
+        "at": 77061.39999999851,
+        "visible": true
+      },
+      {
+        "key": "-1,1",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 77061.39999999851,
+        "endedAt": 85619.39999999851,
+        "visibleDwellMs": 8558
+      },
+      {
+        "key": "-1,1",
+        "state": "applied",
+        "at": 85619.39999999851,
+        "visible": true
+      },
+      {
+        "key": "-1,2",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 77061.39999999851,
+        "endedAt": 85619.39999999851,
+        "visibleDwellMs": 8558
+      },
+      {
+        "key": "-1,2",
+        "state": "applied",
+        "at": 85619.39999999851,
+        "visible": true
+      },
+      {
+        "key": "1,2",
+        "state": "generating",
+        "at": 85619.39999999851,
+        "visible": true
+      },
+      {
+        "key": "-1,3",
+        "state": "mesh-ready",
+        "at": 85619.39999999851,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "state": "mesh-ready",
+        "at": 93848.19999999925,
+        "visible": true
+      },
+      {
+        "key": "-1,3",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 85619.39999999851,
+        "endedAt": 93848.19999999925,
+        "visibleDwellMs": 8228.800000000745
+      },
+      {
+        "key": "-1,3",
+        "state": "applied",
+        "at": 93848.19999999925,
+        "visible": true
+      },
+      {
+        "key": "1,3",
+        "state": "generating",
+        "at": 93848.19999999925,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 93848.19999999925,
+        "endedAt": 111238.89999999851,
+        "visibleDwellMs": 17390.699999999255
+      },
+      {
+        "key": "0,1",
+        "state": "applied",
+        "at": 111238.89999999851,
+        "visible": true
+      },
+      {
+        "key": "0,3",
+        "state": "mesh-ready",
+        "at": 111238.89999999851,
+        "visible": true
+      },
+      {
+        "key": "1,1",
+        "state": "mesh-ready",
+        "at": 127977.5,
+        "visible": true
+      },
+      {
+        "key": "1,2",
+        "state": "mesh-ready",
+        "at": 127977.5,
+        "visible": true
+      },
+      {
+        "key": "0,3",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 111238.89999999851,
+        "endedAt": 127977.5,
+        "visibleDwellMs": 16738.60000000149
+      },
+      {
+        "key": "0,3",
+        "state": "applied",
+        "at": 127977.5,
+        "visible": true
+      },
+      {
+        "key": "1,1",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 127977.5,
+        "endedAt": 140683.80000000075,
+        "visibleDwellMs": 12706.300000000745
+      },
+      {
+        "key": "1,1",
+        "state": "applied",
+        "at": 140683.80000000075,
+        "visible": true
+      },
+      {
+        "key": "1,2",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 127977.5,
+        "endedAt": 140683.80000000075,
+        "visibleDwellMs": 12706.300000000745
+      },
+      {
+        "key": "1,2",
+        "state": "applied",
+        "at": 140683.80000000075,
+        "visible": true
+      },
+      {
+        "key": "1,3",
+        "state": "mesh-ready",
+        "at": 140683.80000000075,
+        "visible": true
+      },
+      {
+        "key": "1,3",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 140683.80000000075,
+        "endedAt": 146225.8999999985,
+        "visibleDwellMs": 5542.099999997765
+      },
+      {
+        "key": "1,3",
+        "state": "applied",
+        "at": 146225.8999999985,
+        "visible": true
+      }
+    ]
+  },
+  "browserErrors": [],
+  "result": {
+    "directEntry": true,
+    "noBlockingOverlay": true,
+    "pointerLockFallback": true,
+    "truthful100": true,
+    "fullTargetReady": true,
+    "rendererWarmupComplete": true,
+    "partialTimeoutBelow100": false
+  }
+}

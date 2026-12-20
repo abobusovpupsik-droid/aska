@@ -1,0 +1,66 @@
+{
+  "captureDateLocal": "2026-12-07",
+  "captureKind": "UI layout capture; headless Chromium + SwiftShader; actual in-app loading state; not target-GPU or headed-browser performance evidence",
+  "tier": "low",
+  "viewport": [
+    1280,
+    800
+  ],
+  "devicePixelRatio": 1,
+  "screenshot": "low-loading-progress.png",
+  "loadingSnapshot": {
+    "percent": "10%",
+    "phase": "generating",
+    "stage": "Генерация колонок · 0/9 применено",
+    "counters": {
+      "planned": "9",
+      "pending": "5",
+      "inflight": "4",
+      "workerCompleted": "0",
+      "applied": "0/9",
+      "failed": "0",
+      "retries": "0",
+      "safe": "0/1"
+    },
+    "cells": [
+      {
+        "state": "generating",
+        "biome": "Пустыня"
+      },
+      {
+        "state": "generating",
+        "biome": "Лес"
+      },
+      {
+        "state": "generating",
+        "biome": "Лес"
+      },
+      {
+        "state": "pending",
+        "biome": "Пустыня"
+      },
+      {
+        "state": "generating",
+        "biome": "Пустыня"
+      },
+      {
+        "state": "pending",
+        "biome": "Лес"
+      },
+      {
+        "state": "pending",
+        "biome": "Пустыня"
+      },
+      {
+        "state": "pending",
+        "biome": "Лес"
+      },
+      {
+        "state": "pending",
+        "biome": "Лес"
+      }
+    ],
+    "hotkeys": "WASD — движение · Space — прыжок · Ctrl — бег · F — полёт\nE — инвентарь · ЛКМ/ПКМ — добыча/использование · 1–9/колесо — слот\nEsc — пауза · H — справка"
+  },
+  "browserErrors": []
+}

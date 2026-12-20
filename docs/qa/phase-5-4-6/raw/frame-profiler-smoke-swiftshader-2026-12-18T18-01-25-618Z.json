@@ -1,0 +1,436 @@
+{
+  "phase": "5.4.6",
+  "capturedAt": "2026-12-18T18:01:25.618Z",
+  "captureClock": "Node host UTC (Arena user-local date is maintained separately in the QA README)",
+  "sourceCommit": "9be2f3b677d02c0078755ab9cfa6b2aad09bc98b",
+  "sourceDirty": true,
+  "version": "0.0.0.5-7",
+  "captureKind": "headless Chromium + SwiftShader; harness correctness only, never target-GPU performance acceptance",
+  "viewport": [
+    800,
+    600
+  ],
+  "initialUrlQuery": "?autostart=1&radius=1&ssgi=off&light=low&precip=0",
+  "checks": {
+    "runtimeReady": true,
+    "chunksDrained": true,
+    "frameProfilerOrdinaryComposerAndMetadata": true,
+    "ssaoQueryAndUiWiring": true,
+    "inventoryEmpty": true,
+    "helpOpen": true,
+    "helpClosed": true,
+    "browserErrors": [],
+    "selfTestLogs": [
+      "[WORLD TESTS] OVERALL: PASS",
+      "[TERRAIN TEST] OVERALL: PASS",
+      "[5.4 TESTS] OVERALL: PASS",
+      "[5.4.5 TESTS] OVERALL: PASS"
+    ],
+    "result": "PASS"
+  },
+  "profiler": {
+    "frameMs": 748.9000000001397,
+    "frameMeanMs": 894.6499999999993,
+    "frameP95Ms": 2207.8000000000466,
+    "frameLow1Ms": 4380,
+    "fps": 1.335291761249584,
+    "averageFps": 1.1177555468619023,
+    "low1Fps": 0.228310502283105,
+    "validFrameCount": 68,
+    "budgetMs": 33.3,
+    "passes": [
+      {
+        "name": "composer:aggregate",
+        "cpu": 71.50869565217526,
+        "gpu": null,
+        "calls": 69,
+        "gpuSamples": 0,
+        "gpuDropped": 0
+      },
+      {
+        "name": "fx:main",
+        "cpu": 69.19710144929358,
+        "gpu": 1111.3744835555556,
+        "calls": 69,
+        "gpuSamples": 45,
+        "gpuDropped": 0
+      },
+      {
+        "name": "environmentBake",
+        "cpu": 3,
+        "gpu": 475.151256,
+        "calls": 1,
+        "gpuSamples": 1,
+        "gpuDropped": 0
+      },
+      {
+        "name": "fx:smaa",
+        "cpu": 1.3289855072524506,
+        "gpu": 191.82334726666667,
+        "calls": 69,
+        "gpuSamples": 45,
+        "gpuDropped": 0
+      },
+      {
+        "name": "fx:exposure+colorgrading+tonemapping",
+        "cpu": 0.8884057970818781,
+        "gpu": 46.87835031111111,
+        "calls": 69,
+        "gpuSamples": 45,
+        "gpuDropped": 0
+      },
+      {
+        "name": "shadows",
+        "cpu": 0.09710144927131309,
+        "gpu": 0.0009987608695652176,
+        "calls": 69,
+        "gpuSamples": 46,
+        "gpuDropped": 0
+      }
+    ],
+    "drawCalls": 58,
+    "triangles": 157992,
+    "geometries": 39,
+    "textures": 19,
+    "programs": 15,
+    "gpuTimingAvailable": true,
+    "gpuPendingQueries": 95,
+    "gpuValidSamples": 182,
+    "gpuDroppedSamples": 0,
+    "renderTargetMemoryEstimateMB": 184.85678227742514,
+    "renderTargetMemoryEstimateComplete": false,
+    "renderTargetMemoryDetails": [
+      {
+        "name": "composer.inputBuffer",
+        "width": 800,
+        "height": 600,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 3840000,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.outputBuffer",
+        "width": 800,
+        "height": 600,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 3840000,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.copyPass.renderTarget",
+        "width": 1,
+        "height": 1,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 4,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.depthRenderTarget",
+        "width": 800,
+        "height": 600,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 3840000,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.passes[1].effects[2].renderTargetLuminance",
+        "width": 256,
+        "height": 256,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 349525,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.passes[1].effects[2].adaptiveLuminancePass.renderTargetPrevious",
+        "width": 1,
+        "height": 1,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 4,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.passes[1].effects[2].adaptiveLuminancePass.renderTargetAdapted",
+        "width": 1,
+        "height": 1,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 4,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.passes[2].effects[0].renderTargetEdges",
+        "width": 800,
+        "height": 600,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 1920000,
+        "status": "estimated"
+      },
+      {
+        "name": "composer.passes[2].effects[0].renderTargetWeights",
+        "width": 800,
+        "height": 600,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 1920000,
+        "status": "estimated"
+      },
+      {
+        "name": "environmentRT",
+        "width": 768,
+        "height": 1024,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 9437184,
+        "status": "estimated"
+      },
+      {
+        "name": "skyCubeRT",
+        "width": 128,
+        "height": 128,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 917504,
+        "status": "estimated"
+      },
+      {
+        "name": "shadowCascade0",
+        "width": 4096,
+        "height": 4096,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 134217728,
+        "status": "estimated"
+      },
+      {
+        "name": "shadowCascade1",
+        "width": 2048,
+        "height": 2048,
+        "colorAttachments": 1,
+        "samples": 0,
+        "estimatedBytes": 33554432,
+        "status": "estimated"
+      }
+    ],
+    "text": "FPS 1.1 average / 1.3 median · mean 894.65 ms · median 748.90 ms · p95 2207.80 ms · 1% low 0.2 FPS (4380.00 ms) · frames 68 · budget 33.3 ms · draw 58 · tri 157 992 · geo 39 · tex 19 · programs 15\nGPU queries 182 valid / 0 dropped / 95 pending\nrender-target estimate ≈184.86 MiB (partial)\n  composer:aggregate           71.51 ms CPU · GPU n/a · 69 calls / 0 dropped · 215% ████████████████████\n  fx:main                      69.20 ms CPU · 1111.37 ms GPU (45 valid) · 69 calls / 0 dropped · 208% ████████████████████\n  environmentBake              3.00 ms CPU · 475.15 ms GPU (1 valid) · 1 calls / 0 dropped · 9% ████\n  fx:smaa                      1.33 ms CPU · 191.82 ms GPU (45 valid) · 69 calls / 0 dropped · 4% ██\n  fx:exposure+colorgrading+tonemapping 0.89 ms CPU · 46.88 ms GPU (45 valid) · 69 calls / 0 dropped · 3% █\n  shadows                      0.10 ms CPU · 0.00 ms GPU (46 valid) · 69 calls / 0 dropped · 0% ",
+    "settings": {
+      "renderDistance": 3,
+      "renderScale": 1,
+      "ssgi": "off",
+      "ssao": false,
+      "smaa": true,
+      "upscaler": "off",
+      "upscaleRatio": 1,
+      "floraDensity": 0.45,
+      "shadowCascades": 1,
+      "shadowMapSize": 1024,
+      "waterReflections": false,
+      "waterRefraction": false,
+      "waterQuality": 1,
+      "clouds": true,
+      "pbr": 1,
+      "hdr": false,
+      "tier": "low"
+    },
+    "effectiveSettings": {
+      "renderDistance": 3,
+      "renderScale": 1,
+      "ssgi": "off",
+      "ssao": false,
+      "smaa": true,
+      "upscaler": "off",
+      "upscaleRatio": 1,
+      "floraDensity": 0.45,
+      "shadowCascades": 1,
+      "shadowMapSize": 1024,
+      "waterReflections": false,
+      "waterRefraction": false,
+      "waterQuality": 1,
+      "clouds": true,
+      "pbr": 1,
+      "hdr": false,
+      "tier": "low"
+    },
+    "chain": {
+      "tier": "low",
+      "passes": [
+        "main",
+        "EffectPass",
+        "EffectPass"
+      ],
+      "ssgi": false,
+      "ssao": false,
+      "ssaoEnabled": false,
+      "ssaoEffectiveSetting": false,
+      "normalPass": false,
+      "fsr": false,
+      "fsr3": false,
+      "fsr3Passes": [],
+      "fsr3Sizes": null,
+      "jitter": [
+        0,
+        0
+      ],
+      "traa": false,
+      "hdr": false,
+      "refraction": false,
+      "reflections": false
+    },
+    "raster": {
+      "canvas": [
+        800,
+        600
+      ],
+      "scene": null,
+      "composer": [
+        800,
+        600
+      ],
+      "fsr": false,
+      "ratio": 1,
+      "renderScale": 1
+    },
+    "renderer": {
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "webglVersion": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "shadingLanguageVersion": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+      "vendor": "WebKit",
+      "renderer": "WebKit WebGL",
+      "unmaskedVendor": "Google Inc. (Google)",
+      "unmaskedRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "drawingBuffer": [
+        800,
+        600
+      ],
+      "contextAttributes": {
+        "alpha": true,
+        "antialias": true,
+        "depth": true,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": true,
+        "stencil": false,
+        "xrCompatible": false
+      }
+    },
+    "gpuQuerySupport": {
+      "available": true,
+      "extension": "EXT_disjoint_timer_query_webgl2",
+      "pending": 95
+    }
+  },
+  "ssao": {
+    "forcedOn": {
+      "tier": "low",
+      "passes": [
+        "main",
+        "normal",
+        "EffectPass",
+        "EffectPass",
+        "EffectPass"
+      ],
+      "ssgi": false,
+      "ssao": true,
+      "ssaoEnabled": true,
+      "ssaoEffectiveSetting": true,
+      "normalPass": true,
+      "fsr": false,
+      "fsr3": false,
+      "fsr3Passes": [],
+      "fsr3Sizes": null,
+      "jitter": [
+        0,
+        0
+      ],
+      "traa": false,
+      "hdr": false,
+      "refraction": false,
+      "reflections": false
+    },
+    "forcedOff": {
+      "tier": "low",
+      "passes": [
+        "main",
+        "EffectPass",
+        "EffectPass"
+      ],
+      "ssgi": false,
+      "ssao": false,
+      "ssaoEnabled": false,
+      "ssaoEffectiveSetting": false,
+      "normalPass": false,
+      "fsr": false,
+      "fsr3": false,
+      "fsr3Passes": [],
+      "fsr3Sizes": null,
+      "jitter": [
+        0,
+        0
+      ],
+      "traa": false,
+      "hdr": false,
+      "refraction": false,
+      "reflections": false
+    },
+    "uiOn": {
+      "tier": "low",
+      "passes": [
+        "main",
+        "normal",
+        "EffectPass",
+        "EffectPass",
+        "EffectPass"
+      ],
+      "ssgi": false,
+      "ssao": true,
+      "ssaoEnabled": true,
+      "ssaoEffectiveSetting": true,
+      "normalPass": true,
+      "fsr": false,
+      "fsr3": false,
+      "fsr3Passes": [],
+      "fsr3Sizes": null,
+      "jitter": [
+        0,
+        0
+      ],
+      "traa": false,
+      "hdr": false,
+      "refraction": false,
+      "reflections": false
+    },
+    "uiOff": {
+      "tier": "low",
+      "passes": [
+        "main",
+        "EffectPass",
+        "EffectPass"
+      ],
+      "ssgi": false,
+      "ssao": false,
+      "ssaoEnabled": false,
+      "ssaoEffectiveSetting": false,
+      "normalPass": false,
+      "fsr": false,
+      "fsr3": false,
+      "fsr3Passes": [],
+      "fsr3Sizes": null,
+      "jitter": [
+        0,
+        0
+      ],
+      "traa": false,
+      "hdr": false,
+      "refraction": false,
+      "reflections": false
+    }
+  }
+}

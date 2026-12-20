@@ -44,6 +44,7 @@ export class PlayerController {
   private velocity = new THREE.Vector3();
   private solid: SolidQuery = () => false;
   private waterQuery: SolidQuery = () => false;
+  private inputEnabled = true;
 
   /** Ходьба (false) или полёт (true). F переключает. */
   flying = false;
@@ -63,6 +64,7 @@ export class PlayerController {
     this.controls = new PointerLockControls(camera, domElement);
 
     window.addEventListener('keydown', (e) => {
+      if (!this.inputEnabled) return;
       if (e.code === 'KeyF' && !e.repeat) {
         this.flying = !this.flying;
         if (this.flying) this.grounded = true; // в полёте не «падаем» при выходе
@@ -85,6 +87,11 @@ export class PlayerController {
 
   lock(): void {
     this.controls.lock();
+  }
+
+  setInputEnabled(enabled: boolean): void {
+    this.inputEnabled = enabled;
+    if (!enabled) this.keys.clear();
   }
 
   /**
@@ -155,7 +162,7 @@ export class PlayerController {
   }
 
   update(dt: number): void {
-    if (!this.controls.isLocked) return;
+    if (!this.inputEnabled || !this.controls.isLocked) return;
     dt = Math.min(dt, 0.05); // защита от «прыжка на 3 блока» после фриза
 
     const pos = this.position;

@@ -3,6 +3,7 @@ import { CHUNK_SIZE, RENDER_RADIUS } from '../utils/constants';
 import { World } from '../world/World';
 import type { GenerateResponse, WorkerEdit } from '../worker/terrain.worker';
 import type { FloraLayer } from '../world/FloraLayer';
+import { isMeshReadyDwellComplete, type LoadingColumnState } from '../game/loadingProgress';
 
 /**
  * ChunkManager — стриминг мира КОЛОННАМИ (Шаг 4).
@@ -22,11 +23,53 @@ interface PendingColumn {
   dist: number;
 }
 
+interface CompletedColumn {
+  response: GenerateResponse;
+  receivedAt: number;
+  initialProgressVisibleAt?: number;
+}
+
+export interface InitialLoadColumn {
+  cx: number;
+  cz: number;
+  state: LoadingColumnState;
+}
+
+export interface InitialLoadProgress {
+  centerCx: number;
+  centerCz: number;
+  radius: number;
+  total: number;
+  pending: number;
+  inflight: number;
+  workerCompleted: number;
+  applied: number;
+  failed: number;
+  retries: number;
+  safeTotal: number;
+  safeApplied: number;
+  columns: InitialLoadColumn[];
+}
+
+const MAX_COLUMN_ATTEMPTS = 3;
+
 export class ChunkManager {
   private worker: Worker;
   private world: World;
   private seed: number;
   private radius: number;
+
+  /** Fast state lookup for the queued worker lifecycle. */
+  private pendingKeys = new Set<string>();
+  private completedKeys = new Set<string>();
+  private attempts = new Map<string, number>();
+  private terminalFailures = new Set<string>();
+  private initialTargets: Array<{ cx: number; cz: number }> = [];
+  private initialTargetKeys = new Set<string>();
+  private initialProgressVisibilityTracking = false;
+  private initialCenterCx = 0;
+  private initialCenterCz = 0;
+  private initialSafeTargetKeys = new Set<string>();
 
   /**
    * НАПРАВЛЕНИЕ ДВИЖЕНИЯ И ВЗГЛЯДА (Б-7).
@@ -45,7 +88,7 @@ export class ChunkManager {
 
   private pending: PendingColumn[] = [];
   private inflight = new Set<string>();
-  private completed: GenerateResponse[] = [];
+  private completed: CompletedColumn[] = [];
   private requested = new Set<string>();
   /** Подлесок. Необязателен: без него мир работает как раньше (голая земля). */
   flora: FloraLayer | null = null;
@@ -59,19 +102,169 @@ export class ChunkManager {
     this.seed = seed;
     // Мягкий кламп: пользовательский ?radius= может превышать дефолт (до 8)
     this.radius = Math.max(1, Math.min(8, Math.floor(radius)));
-    this.worker = new Worker(
-      new URL('../worker/terrain.worker.ts', import.meta.url),
-      { type: 'module' },
-    );
-    this.worker.onmessage = (e: MessageEvent<GenerateResponse>) => {
+    this.worker = this.createWorker();
+  }
+
+  private createWorker(): Worker {
+    const worker = new Worker(new URL('../worker/terrain.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<GenerateResponse>) => {
       const res = e.data;
       if (res?.type !== 'column') return;
-      this.inflight.delete(`${res.cx},${res.cz}`);
-      this.completed.push(res);
+      const key = `${res.cx},${res.cz}`;
+      this.inflight.delete(key);
+      this.terminalFailures.delete(key);
+      this.completedKeys.add(key);
+      this.completed.push({ response: res, receivedAt: performance.now() });
     };
-    this.worker.onerror = (e) => {
-      console.error('[ChunkManager] worker error:', e.message);
+    worker.onerror = (e) => this.handleWorkerError(worker, e);
+    return worker;
+  }
+
+  private handleWorkerError(worker: Worker, event: ErrorEvent): void {
+    if (worker !== this.worker) return; // ignore a worker that was reset/reseeded
+    console.error('[ChunkManager] worker error:', event.message);
+    for (const key of this.inflight) {
+      const attempts = this.attempts.get(key) ?? 1;
+      if (attempts >= MAX_COLUMN_ATTEMPTS) this.terminalFailures.add(key);
+      this.requested.delete(key);
+    }
+    this.inflight.clear();
+    worker.terminate();
+    this.worker = this.createWorker();
+  }
+
+  get renderRadius(): number {
+    return this.radius;
+  }
+
+  /** Freeze the original render-distance square for truthful load progress. */
+  beginInitialLoad(centerCx: number, centerCz: number, playerX: number, playerZ: number): void {
+    this.initialCenterCx = centerCx;
+    this.initialCenterCz = centerCz;
+    this.initialTargets = [];
+    this.initialTargetKeys.clear();
+    this.initialProgressVisibilityTracking = true;
+    this.initialSafeTargetKeys.clear();
+    for (const completed of this.completed) completed.initialProgressVisibleAt = undefined;
+    const targetKeys = new Set<string>();
+    for (let dx = -this.radius; dx <= this.radius; dx++) {
+      for (let dz = -this.radius; dz <= this.radius; dz++) {
+        const target = { cx: centerCx + dx, cz: centerCz + dz };
+        const key = `${target.cx},${target.cz}`;
+        this.initialTargets.push(target);
+        this.initialTargetKeys.add(key);
+        targetKeys.add(key);
+      }
+    }
+    // The safe spawn set is the exact set of columns intersected by the
+    // player's collision footprint, including cross-boundary neighbors.
+    const halfWidth = 0.31;
+    const minCx = Math.floor((playerX - halfWidth) / CHUNK_SIZE);
+    const maxCx = Math.floor((playerX + halfWidth) / CHUNK_SIZE);
+    const minCz = Math.floor((playerZ - halfWidth) / CHUNK_SIZE);
+    const maxCz = Math.floor((playerZ + halfWidth) / CHUNK_SIZE);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const key = `${cx},${cz}`;
+        if (targetKeys.has(key)) this.initialSafeTargetKeys.add(key);
+      }
+    }
+  }
+
+  /** Record when initial worker-completed columns are actually published to the loading UI. */
+  markInitialProgressVisible(columns: readonly InitialLoadColumn[]): void {
+    if (!this.initialProgressVisibilityTracking) return;
+    const readyByKey = new Map(this.completed.map((column) => [
+      `${column.response.cx},${column.response.cz}`,
+      column,
+    ]));
+    const now = performance.now();
+    for (const column of columns) {
+      if (column.state !== 'mesh-ready') continue;
+      const key = `${column.cx},${column.cz}`;
+      if (!this.initialTargetKeys.has(key)) continue;
+      const ready = readyByKey.get(key);
+      if (ready && ready.initialProgressVisibleAt === undefined) ready.initialProgressVisibleAt = now;
+    }
+  }
+
+  /** True while a published initial mesh-ready state still needs its 120 ms visible dwell. */
+  hasInitialMeshReadyDwellPending(): boolean {
+    if (!this.initialProgressVisibilityTracking) return false;
+    const now = performance.now();
+    return this.completed.some((column) => {
+      const key = `${column.response.cx},${column.response.cz}`;
+      if (!this.initialTargetKeys.has(key)) return false;
+      return !isMeshReadyDwellComplete(column.initialProgressVisibleAt, now);
+    });
+  }
+
+  /** End the loading-only visibility hold; background streaming may resume normally. */
+  endInitialProgressVisibilityTracking(): void {
+    this.initialProgressVisibilityTracking = false;
+  }
+
+  /** Snapshot of actual queued, worker-complete, applied and failed target columns. */
+  getInitialLoadProgress(): InitialLoadProgress {
+    const columns: InitialLoadColumn[] = [];
+    let pending = 0;
+    let inflight = 0;
+    let workerCompleted = 0;
+    let applied = 0;
+    let failed = 0;
+    let retries = 0;
+    let safeTotal = 0;
+    let safeApplied = 0;
+    for (const target of this.initialTargets) {
+      const key = `${target.cx},${target.cz}`;
+      let state: LoadingColumnState;
+      if (this.world.hasColumn(target.cx, target.cz)) {
+        state = 'applied';
+        applied++;
+      } else if (this.completedKeys.has(key)) {
+        state = 'mesh-ready';
+        workerCompleted++;
+      } else if (this.inflight.has(key)) {
+        state = 'generating';
+        inflight++;
+      } else if (this.pendingKeys.has(key)) {
+        state = 'pending';
+        pending++;
+      } else if (this.terminalFailures.has(key)) {
+        state = 'failed';
+        failed++;
+      } else {
+        // Target may not have reached the streaming scheduler yet.
+        state = 'pending';
+        pending++;
+      }
+      if (this.initialSafeTargetKeys.has(key)) {
+        safeTotal++;
+        if (state === 'applied') safeApplied++;
+      }
+      retries += Math.max(0, (this.attempts.get(key) ?? 0) - 1);
+      columns.push({ ...target, state });
+    }
+    return {
+      centerCx: this.initialCenterCx,
+      centerCz: this.initialCenterCz,
+      radius: this.radius,
+      total: this.initialTargets.length,
+      pending,
+      inflight,
+      workerCompleted,
+      applied,
+      failed,
+      retries,
+      safeTotal,
+      safeApplied,
+      columns,
     };
+  }
+
+  /** Update the world seed before a save restore; resetRequested restarts workers. */
+  setSeed(seed: number): void {
+    this.seed = seed;
   }
 
   /**
@@ -155,10 +348,12 @@ export class ChunkManager {
     this.pending = this.pending.filter(
       (p) => Math.max(Math.abs(p.cx - pcx), Math.abs(p.cz - pcz)) <= this.radius,
     );
+    this.pendingKeys = new Set(this.pending.map((p) => `${p.cx},${p.cz}`));
     if (this.pending.length !== before) {
       const keep = new Set<string>([
-        ...this.pending.map((p) => `${p.cx},${p.cz}`),
+        ...this.pendingKeys,
         ...this.inflight,
+        ...this.completedKeys,
         ...this.world.columnKeys(),
       ]);
       for (const key of this.requested) {
@@ -189,7 +384,8 @@ export class ChunkManager {
         const cx = pcx + dx;
         const cz = pcz + dz;
         const key = `${cx},${cz}`;
-        if (this.world.hasColumn(cx, cz) || this.requested.has(key) || this.inflight.has(key)) {
+        if (this.world.hasColumn(cx, cz) || this.requested.has(key) || this.inflight.has(key)
+          || this.completedKeys.has(key) || this.terminalFailures.has(key)) {
           continue;
         }
         const score = this.priority(cx, cz, pcx, pcz);
@@ -197,6 +393,7 @@ export class ChunkManager {
         // это предзагрузка по курсу, а не расширение мира во все стороны.
         if (cheb > R && score > R - 0.5) continue;
         this.pending.push({ cx, cz, dist: score });
+        this.pendingKeys.add(key);
         this.requested.add(key);
       }
     }
@@ -207,13 +404,22 @@ export class ChunkManager {
     // 3) Отправка в воркер до лимита inflight
     while (this.inflight.size < MAX_INFLIGHT && this.pending.length > 0) {
       const next = this.pending.shift()!;
+      this.pendingKeys.delete(`${next.cx},${next.cz}`);
       this.requestColumn(next);
     }
 
-    // 4) Применение готовых колонн (по одной за кадр)
+    // 4) Apply completed worker meshes with a bounded per-frame budget.
     let applied = 0;
     while (applied < MAX_APPLY_PER_FRAME && this.completed.length > 0) {
-      const res = this.completed.shift()!;
+      const ready = this.completed[0];
+      const key = `${ready.response.cx},${ready.response.cz}`;
+      const now = performance.now();
+      if (this.initialProgressVisibilityTracking && this.initialTargetKeys.has(key)) {
+        if (!isMeshReadyDwellComplete(ready.initialProgressVisibleAt, now)) break;
+      } else if (!isMeshReadyDwellComplete(ready.receivedAt, now)) break;
+      this.completed.shift();
+      const res = ready.response;
+      this.completedKeys.delete(`${res.cx},${res.cz}`);
       this.applyColumn(res);
       applied++;
     }
@@ -241,23 +447,35 @@ export class ChunkManager {
     this.pending = this.pending.filter(
       (p) => Math.max(Math.abs(p.cx), Math.abs(p.cz)) <= this.radius * 2,
     );
+    this.pendingKeys = new Set(this.pending.map((p) => `${p.cx},${p.cz}`));
   }
 
-  /** Забыть поставленные в очередь запросы (после полной перезагрузки мира) */
+  /** Reset the worker epoch so stale replies cannot apply after a save restore/reseed. */
   resetRequested(): void {
+    this.worker.terminate();
     this.pending = [];
+    this.pendingKeys.clear();
+    this.inflight.clear();
     this.completed = [];
+    this.completedKeys.clear();
     this.requested.clear();
-    // inflight не трогаем: ответы на летящие запросы придут и будут проигнорированы
+    this.attempts.clear();
+    this.terminalFailures.clear();
+    this.initialTargets = [];
+    this.initialTargetKeys.clear();
+    this.initialProgressVisibilityTracking = false;
+    this.initialSafeTargetKeys.clear();
+    this.worker = this.createWorker();
   }
 
   get queueSize(): number {
-    return this.pending.length + this.inflight.size;
+    return this.pending.length + this.inflight.size + this.completed.length;
   }
 
   private requestColumn(p: PendingColumn): void {
     const { cx, cz } = p;
     const key = `${cx},${cz}`;
+    this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1);
     const edits: WorkerEdit[] = this.world.editsForBounds(
       cx * CHUNK_SIZE - 1, -10, cz * CHUNK_SIZE - 1,
       cx * CHUNK_SIZE + CHUNK_SIZE, 100, cz * CHUNK_SIZE + CHUNK_SIZE,
@@ -310,8 +528,14 @@ export class ChunkManager {
   dispose(): void {
     this.worker.terminate();
     this.pending = [];
+    this.pendingKeys.clear();
     this.inflight.clear();
     this.completed = [];
+    this.completedKeys.clear();
     this.requested.clear();
+    this.initialTargets = [];
+    this.initialTargetKeys.clear();
+    this.initialProgressVisibilityTracking = false;
+    this.initialSafeTargetKeys.clear();
   }
 }

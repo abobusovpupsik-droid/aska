@@ -4,7 +4,7 @@
  * touches DOM, Three.js, or mutable game state.
  */
 import { BlockId } from '../world/BlockRegistry';
-import { hasItemTag, MaterialItemId, ToolItemId, type ItemTag } from './items';
+import { EquipmentItemId, hasItemTag, MaterialItemId, ToolItemId, type ItemTag } from './items';
 import { Inventory, type ItemStack, type Slot } from './Inventory';
 
 export interface Ingredient {
@@ -68,6 +68,12 @@ export const RECIPES: readonly Recipe[] = [
   { key: 'hay_block', station: 'hand', out: { id: BlockId.HayBlock, count: 1 }, shapeless: [exact(MaterialItemId.Hay, 4)] },
   // Пальмовая кровля: 4 листья пальмы → 1 кровля (блок-декор)
   { key: 'palm_roof', station: 'hand', out: { id: BlockId.PalmRoof, count: 1 }, shapeless: [exact(BlockId.LeavesPalm, 4)] },
+  // Phase 5.4.6 regional material loops; all three recipes are shapeless hand crafts.
+  { key: 'green_tea', station: 'hand', out: { id: MaterialItemId.GreenTea, count: 1 }, shapeless: [exact(MaterialItemId.TeaLeaf, 3)] },
+  { key: 'sakura_screen', station: 'hand', out: { id: BlockId.SakuraScreen, count: 1 }, shapeless: [exact(MaterialItemId.SakuraPetal, 2), exact(BlockId.Planks)] },
+  { key: 'prism_decor', station: 'hand', out: { id: BlockId.PrismDecor, count: 1 }, shapeless: [exact(MaterialItemId.PrismPollen, 2), exact(BlockId.Planks)] },
+  // Approved exact 3×3 cross/diagonal TNT layout: gunpowder cross, sand corners.
+  { key: 'tnt', station: 'workbench', out: { id: BlockId.TNT, count: 1 }, shape: ['SPS', 'PPP', 'SPS'], keyMap: { 'S': exact(BlockId.Sand), 'P': exact(MaterialItemId.Gunpowder) }, mirrored: false },
   { key: 'sticks_from_planks', station: 'hand', out: { id: MaterialItemId.Stick, count: 4 }, shape: ['#', '#'], keyMap: { '#': tag('planks') } },
   { key: 'wood_pickaxe', station: 'workbench', out: { id: ToolItemId.WoodPickaxe, count: 1 }, shape: ['###', ' | ', ' | '], keyMap: { '#': tag('planks'), '|': exact(MaterialItemId.Stick) } },
   { key: 'wood_axe', station: 'workbench', out: { id: ToolItemId.WoodAxe, count: 1 }, shape: ['##', '#|', ' |'], keyMap: { '#': tag('planks'), '|': exact(MaterialItemId.Stick) } },
@@ -81,6 +87,28 @@ export const RECIPES: readonly Recipe[] = [
   { key: 'workbench', station: 'hand', out: { id: BlockId.Workbench, count: 1 }, shape: ['##', '##'], keyMap: { '#': tag('planks') } },
   { key: 'furnace', station: 'workbench', out: { id: BlockId.Furnace, count: 1 }, shape: ['###', '# #', '###'], keyMap: { '#': exact(BlockId.Cobble) } },
   { key: 'torches_from_coal', station: 'hand', out: { id: BlockId.Torch, count: 4 }, shape: ['#', '|'], keyMap: { '#': exact(MaterialItemId.Coal), '|': exact(MaterialItemId.Stick) } },
+  // Phase 5.4.6 content expansion; these recipes are appended after all legacy rows.
+  { key: 'pine_pitch', station: 'hand', out: { id: MaterialItemId.PinePitch, count: 1 }, shapeless: [exact(MaterialItemId.Resin), exact(MaterialItemId.PineNeedle)] },
+  { key: 'blueberry_jam', station: 'hand', out: { id: MaterialItemId.BlueberryJam, count: 1 }, shapeless: [exact(MaterialItemId.Blueberry, 2), exact(MaterialItemId.Date)] },
+  { key: 'mint_tea', station: 'hand', out: { id: MaterialItemId.MintTea, count: 1 }, shapeless: [exact(MaterialItemId.GreenTea), exact(MaterialItemId.MintLeaf, 2)] },
+  { key: 'aloe_drink', station: 'hand', out: { id: MaterialItemId.AloeDrink, count: 1 }, shapeless: [exact(MaterialItemId.AloeGel), exact(MaterialItemId.CactusFlesh), exact(MaterialItemId.GreenTea)] },
+  { key: 'saffron_stew', station: 'hand', out: { id: MaterialItemId.SaffronStew, count: 1 }, shapeless: [exact(MaterialItemId.Saffron), exact(MaterialItemId.BaobabFruit), exact(MaterialItemId.CookedMeat)] },
+  { key: 'prism_candy', station: 'hand', out: { id: MaterialItemId.PrismCandy, count: 1 }, shapeless: [exact(MaterialItemId.PrismPollen), exact(MaterialItemId.BlueberryJam)] },
+  { key: 'sakura_floor', station: 'hand', out: { id: BlockId.SakuraFloor, count: 1 }, shapeless: [exact(MaterialItemId.SakuraPetal, 2), exact(BlockId.Planks, 2), exact(BlockId.Sand)] },
+  { key: 'prism_tile', station: 'hand', out: { id: BlockId.PrismTile, count: 1 }, shapeless: [exact(MaterialItemId.PrismPollen, 2), exact(BlockId.Sand, 2)] },
+  { key: 'tea_crate', station: 'hand', out: { id: BlockId.TeaCrate, count: 1 }, shapeless: [exact(MaterialItemId.TeaLeaf, 2), exact(BlockId.Planks, 2)] },
+  { key: 'pine_crate', station: 'hand', out: { id: BlockId.PineCrate, count: 1 }, shapeless: [exact(MaterialItemId.PineNeedle, 2), exact(BlockId.Planks, 2)] },
+  { key: 'palm_mat', station: 'hand', out: { id: BlockId.PalmMat, count: 1 }, shapeless: [exact(MaterialItemId.PalmFiber, 2), exact(MaterialItemId.Hay)] },
+  { key: 'baobab_totem', station: 'hand', out: { id: BlockId.BaobabTotem, count: 1 }, shapeless: [exact(BlockId.LogBaobab), exact(MaterialItemId.BaobabFruit)] },
+  { key: 'clay_pot', station: 'hand', out: { id: BlockId.ClayPot, count: 1 }, shapeless: [exact(MaterialItemId.Clay, 3)] },
+  { key: 'sakura_lantern', station: 'hand', out: { id: BlockId.SakuraLantern, count: 1 }, shapeless: [exact(BlockId.SakuraScreen), exact(MaterialItemId.PinePitch)] },
+  { key: 'prism_lamp', station: 'hand', out: { id: BlockId.PrismLamp, count: 1 }, shapeless: [exact(BlockId.PrismDecor), exact(MaterialItemId.PinePitch)] },
+  { key: 'bronze_helmet', station: 'workbench', out: { id: EquipmentItemId.BronzeHelmet, count: 1 }, shape: ['BBB', 'B B'], keyMap: { B: exact(MaterialItemId.BronzeIngot) } },
+  { key: 'bronze_chestplate', station: 'workbench', out: { id: EquipmentItemId.BronzeChestplate, count: 1 }, shape: ['B B', 'BBB', 'BBB'], keyMap: { B: exact(MaterialItemId.BronzeIngot) } },
+  { key: 'bronze_leggings', station: 'workbench', out: { id: EquipmentItemId.BronzeLeggings, count: 1 }, shape: ['BBB', 'B B', 'B B'], keyMap: { B: exact(MaterialItemId.BronzeIngot) } },
+  { key: 'bronze_boots', station: 'workbench', out: { id: EquipmentItemId.BronzeBoots, count: 1 }, shape: ['B B', 'B B'], keyMap: { B: exact(MaterialItemId.BronzeIngot) } },
+  // Approved survival alloy path: 3 smelted copper ingots + 1 tin ingot → 4 bronze ingots at the Workbench.
+  { key: 'bronze_ingot_alloy', station: 'workbench', out: { id: MaterialItemId.BronzeIngot, count: 4 }, shapeless: [exact(MaterialItemId.CopperIngot, 3), exact(MaterialItemId.TinIngot, 1)] },
 ];
 
 export const SMELT_RECIPES: readonly SmeltRecipe[] = [

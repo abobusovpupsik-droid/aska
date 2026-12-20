@@ -20,6 +20,14 @@ export interface ItemStack {
 
 export type Slot = ItemStack | null;
 export type SlotArea = 'hotbar' | 'main' | 'armor';
+export interface InventorySnapshot {
+  hotbar: Slot[];
+  main: Slot[];
+  craft: Slot[];
+  armor: Slot[];
+  selected: number;
+  cursor: Slot;
+}
 export const ARMOR_SLOT_ORDER: readonly ArmorSlot[] = ['head', 'chest', 'legs', 'feet'];
 
 export const HOTBAR_SIZE = 9;
@@ -69,6 +77,28 @@ export class Inventory {
   readonly craft: Slot[] = new Array(CRAFT_SIZE).fill(null);
   readonly armor: Slot[] = new Array(ARMOR_SLOT_ORDER.length).fill(null);
   selected = 0;
+
+  snapshot(cursor: Slot = null): InventorySnapshot {
+    const copy = (slots: readonly Slot[]): Slot[] => slots.map(cloneStack);
+    return {
+      hotbar: copy(this.hotbar), main: copy(this.main), craft: copy(this.craft), armor: copy(this.armor),
+      selected: this.selected, cursor: cloneStack(cursor),
+    };
+  }
+
+  restore(snapshot?: InventorySnapshot): Slot {
+    const restoreArea = (target: Slot[], source: readonly Slot[] | undefined): void => {
+      target.fill(null);
+      if (!Array.isArray(source)) return;
+      for (let i = 0; i < Math.min(target.length, source.length); i++) target[i] = cloneStack(source[i]);
+    };
+    restoreArea(this.hotbar, snapshot?.hotbar);
+    restoreArea(this.main, snapshot?.main);
+    restoreArea(this.craft, snapshot?.craft);
+    restoreArea(this.armor, snapshot?.armor);
+    this.setSelected(snapshot && Number.isInteger(snapshot.selected) ? snapshot.selected : 0);
+    return cloneStack(snapshot?.cursor ?? null);
+  }
 
   getSlot(area: SlotArea, index: number): Slot {
     const slots = area === 'hotbar' ? this.hotbar : area === 'armor' ? this.armor : this.main;

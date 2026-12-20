@@ -1,0 +1,77 @@
+{
+  "phase": "5.4.6",
+  "auditDateLocal": "2026-12-07",
+  "rootsScanned": [
+    "docs/qa",
+    "screenshots"
+  ],
+  "mediaExtensions": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".mp4",
+    ".webm",
+    ".mov",
+    ".avi",
+    ".mkv"
+  ],
+  "result": "PASS",
+  "counts": {
+    "currentMedia": 42,
+    "acceptedPhase545VisualAcceptance": 11,
+    "acceptedPhase546VisualReview": 11,
+    "ignoredTemporaryPhase546AttemptMedia": 20,
+    "stalePhase53AttemptMedia": 0,
+    "stalePhase54AttemptMedia": 0,
+    "stalePhase545AttemptMedia": 0,
+    "mediaOutsideApprovedEvidence": 20,
+    "screenshotsDirectoryMedia": 0
+  },
+  "acceptedPhase546Breakdown": {
+    "inventoryAndHotbarReview": 5,
+    "loadingProgressLowHighReview": 2,
+    "loadingSandWorkerFlowReview": 2,
+    "stageEMeshReadyLowHighCapture": 2
+  },
+  "approvedEvidence": [
+    "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/",
+    "docs/qa/phase-5-4-6/visual-review-2026-12-19/",
+    "docs/qa/phase-5-4-6/loading-progress-visual-2026-12-07/",
+    "docs/qa/phase-5-4-6/loading-sand-visual-2026-12-07/",
+    "docs/qa/phase-5-4-6/stage-e-capture-proof-2026-12-07/"
+  ],
+  "temporaryCaptureDirectoriesIgnored": [
+    "docs/qa/phase-5-4-6/visual-attempt-*/",
+    "docs/qa/phase-5-4-6/*-attempt-*/"
+  ],
+  "stalePriorPhaseAttemptsPresent": [],
+  "screenshotsDirectory": {
+    "exists": true,
+    "containsFiles": false,
+    "ignoredBy": ".gitignore: screenshots/"
+  },
+  "acceptedPhase545HashesVerifiedAgainst": "docs/qa/phase-5-4-6/cleanup-media-manifest-2026-12-18.json",
+  "acceptedPhase545HashesMatched": 11,
+  "newStageECaptures": [
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-capture-proof-2026-12-07/low-loading-capture.png",
+      "tier": "low",
+      "sha256": "79fa95eb8da57491c5b0f20b45ce19ae3fdb46cdc44d4495dd049df6b930eda8",
+      "captureMode": "headless Chromium + SwiftShader; performance.now held only for screenshot stability"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-capture-proof-2026-12-07/high-loading-capture.png",
+      "tier": "high",
+      "sha256": "aaedea85ea5b742464fbc063485dd99a2057e9cb520f249b21d67342269ce900",
+      "captureMode": "headless Chromium + SwiftShader; performance.now held only for screenshot stability"
+    }
+  ],
+  "previousAudit": {
+    "path": "docs/qa/phase-5-4-6/media-audit-after-loading-visual-2026-12-07.json",
+    "mediaCountAtThatAudit": 40,
+    "note": "This follow-up adds the two actual Low/High mesh-ready loading captures and removes only failed, superseded capture attempts from the current workspace."
+  },
+  "note": "Current inventory: 42 media files = 11 accepted Phase 5.4.5 images, 11 Phase 5.4.6 review captures (5 inventory/hotbar, 2 loading-progress, 2 loading-sand worker-flow, 2 Stage E mesh-ready), and 20 older Phase 5.4.6 attempt images confined to ignored attempt directories. The Stage E captures are genuine runtime UI states, not mockups; capture-only mode pauses performance.now only during screenshots and is not a natural loading-latency or target-GPU measurement. Final user visual sign-off remains open. No stale Phase 5.3/5.4/5.4.5 media was found; screenshots/ is empty; all 11 accepted Phase 5.4.5 hashes match the cleanup manifest."
+}

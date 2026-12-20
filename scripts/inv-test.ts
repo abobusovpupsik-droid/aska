@@ -151,6 +151,7 @@ function recipeToGrid(r: (typeof RECIPES)[number]): (null | { id: number; count:
     if (ingredient.id !== undefined) return ingredient.id;
     if (ingredient.tag === 'planks') return BlockId.Planks;
     if (ingredient.tag === 'stone_material') return BlockId.Cobble;
+    if (ingredient.tag === 'fiber') return MaterialItemId.PalmFiber;
     throw new Error(`No test fixture for tag ${ingredient.tag}`);
   };
   if (r.shape) {

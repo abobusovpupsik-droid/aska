@@ -1,0 +1,55 @@
+{
+  "phase": "5.4.6",
+  "sourceCommit": "9be2f3b677d02c0078755ab9cfa6b2aad09bc98b",
+  "sourceVersion": "0.0.0.5-7",
+  "seed": 1,
+  "canonicalCapture": {
+    "browser": "headed Chromium (version/driver to be recorded on target hardware)",
+    "viewport": [1920, 1080],
+    "devicePixelRatio": 1,
+    "vsync": "off",
+    "camera": "static for steady-state runs; no orbit or movement during capture",
+    "warmup": "wait until the initial target is applied/ready, compile/warm shaders, then start the >=60 s frame window"
+  },
+  "scenes": {
+    "forest": {
+      "description": "Taiga forest canopy, seed-1 tree cluster; full flora enabled for perf captures.",
+      "camera": { "x": -13170, "y": 22.7, "z": -10990, "yawRad": -1.781, "pitchRad": 0.338 },
+      "lookAt": { "x": -13142, "y": 32.8, "z": -10984 },
+      "groundAtCamera": 21,
+      "biome": "taiga",
+      "terrainEvidence": {
+        "targetTree": { "x": -13142, "z": -10984, "kind": "pine", "baseY": 22, "trunkHeight": 13, "crownCenterY": 32.8 },
+        "nearbyTreeCentersWithin192x192SampleWindow": 11,
+        "sampleWindow": { "center": [-13102, -11032], "radius": 96, "step": 8 }
+      }
+    },
+    "water": {
+      "description": "Seed-1 ocean/shore boundary; camera on dry east bank looking west over water.",
+      "camera": { "x": 3264, "y": 16.7, "z": -3264, "yawRad": 1.570796, "pitchRad": -0.084 },
+      "lookAt": { "x": 3232, "y": 14, "z": -3264 },
+      "groundAtCamera": 15,
+      "waterAtCamera": -1,
+      "waterTarget": { "x": 3232, "z": -3264, "ground": 11, "waterTop": 14, "waterBlock": "Water" },
+      "terrainEvidence": {
+        "localGrid": { "center": [3232, -3264], "radius": 32, "step": 8 },
+        "waterCells": 39,
+        "landCells": 42,
+        "note": "Grid classification from current TerrainGenerator(1).heightAt; shoreline and water were rechecked with waterLevelAt at the camera/target cells."
+      }
+    },
+    "cave": {
+      "description": "Seed-1 cave fixture carved deterministically by the existing debug scene path; Glowrock target.",
+      "camera": { "x": 13.5, "y": 14.6, "z": 16.5, "yawRad": -1.494, "pitchRad": 0.061 },
+      "lookAt": { "x": 20, "y": 15, "z": 16 },
+      "groundAtTerrainCenter": 20,
+      "carvedVolume": { "x": [12, 20], "y": [13, 16], "z": [12, 20] },
+      "glowrock": [20, 15, 16]
+    }
+  },
+  "validation": {
+    "generatorStaticProbe": "PASS: seed-1 terrain/biome/water/tree/cave fixture values recorded from current source.",
+    "liveRenderScreenshot": "PENDING: this sandbox has no /dev/dri, DISPLAY, or WAYLAND_DISPLAY; coordinates must still be visually checked in the game harness before hardware acceptance.",
+    "targetGpuProfile": "BLOCKED: no physical GTX 1050 laptop or RX 9070 XT is exposed to this workspace. Do not substitute SwiftShader for either target."
+  }
+}

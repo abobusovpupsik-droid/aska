@@ -1,0 +1,338 @@
+{
+  "captureDateLocal": "2026-12-07",
+  "tier": "low",
+  "captureOnly": false,
+  "captureKind": "Headless Chromium + SwiftShader; actual initial load lifecycle; performance clock held only during mesh-ready screenshot capture; not target-GPU performance evidence",
+  "viewport": [
+    1280,
+    800
+  ],
+  "devicePixelRatio": 1,
+  "seed": 1,
+  "timeoutMs": 40000,
+  "observedState": "mesh-ready",
+  "liveSnapshot": {
+    "percent": "18%",
+    "phase": "generating",
+    "stage": "Генерация колонок · 0/9 применено",
+    "counters": {
+      "planned": "9",
+      "pending": "4",
+      "inflight": "4",
+      "workerCompleted": "1",
+      "applied": "0/9",
+      "failed": "0",
+      "retries": "0",
+      "safe": "0/1"
+    },
+    "cells": [
+      {
+        "cx": -1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 2,
+        "biome": "water",
+        "biomeLabel": "Вода",
+        "color": "#5e97b4",
+        "state": "mesh-ready"
+      },
+      {
+        "cx": 1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      },
+      {
+        "cx": 1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      }
+    ],
+    "sand": {
+      "applied": "0",
+      "settledColumns": "0",
+      "generating": "4",
+      "meshReady": "1",
+      "particles": "128",
+      "flowGrains": "38",
+      "settledGrains": "0",
+      "running": "true",
+      "disposed": "false",
+      "phase": "generating",
+      "ariaLabel": "Начальные колонки: 4 в очереди, 4 в worker, 1 mesh готовы, 0 применено, 0 ошибок. Постоянный песчаный слой показывает только применённые колонки."
+    }
+  },
+  "screenshotState": "removed-or-playing",
+  "screenshotSnapshot": {
+    "percent": "",
+    "phase": "background",
+    "stage": "",
+    "counters": {},
+    "cells": [],
+    "sand": null
+  },
+  "capturedScreenshot": null,
+  "captureClockResume": {
+    "wasFrozen": false,
+    "performanceNow": 81197.19999999925
+  },
+  "meshReadySnapshot": null,
+  "meshReadyScreenshot": null,
+  "appliedSnapshot": null,
+  "appliedScreenshot": null,
+  "meshReadyDwellRecords": [
+    {
+      "key": "0,2",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 40935.89999999851,
+      "endedAt": 55218,
+      "visibleDwellMs": 14282.10000000149
+    }
+  ],
+  "visibleDwellPass": true,
+  "final": {
+    "state": "PLAYING",
+    "menuOpen": false,
+    "loadingLayoutCount": 0,
+    "lockOverlayHidden": true,
+    "pointerHintVisible": true,
+    "hudVisible": true,
+    "progress": {
+      "percent": 20,
+      "phase": "background",
+      "phaseLabel": "Безопасная область готова · дальние колонки продолжат загружаться в игре",
+      "planned": 9,
+      "pending": 4,
+      "inflight": 4,
+      "workerCompleted": 0,
+      "applied": 1,
+      "failed": 0,
+      "retries": 0,
+      "safePlanned": 1,
+      "safeApplied": 1,
+      "warmupFrames": 0,
+      "warmupRequired": 20,
+      "fullReady": false,
+      "safeReady": true,
+      "columns": [
+        {
+          "cx": -1,
+          "cz": 1,
+          "state": "generating",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": -1,
+          "cz": 2,
+          "state": "generating",
+          "biome": "stone",
+          "biomeLabel": "Камень",
+          "color": "#788280"
+        },
+        {
+          "cx": -1,
+          "cz": 3,
+          "state": "generating",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        },
+        {
+          "cx": 0,
+          "cz": 1,
+          "state": "generating",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": 0,
+          "cz": 2,
+          "state": "applied",
+          "biome": "water",
+          "biomeLabel": "Вода",
+          "color": "#5e97b4"
+        },
+        {
+          "cx": 0,
+          "cz": 3,
+          "state": "pending",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        },
+        {
+          "cx": 1,
+          "cz": 1,
+          "state": "pending",
+          "biome": "desert",
+          "biomeLabel": "Пустыня",
+          "color": "#d9a85a"
+        },
+        {
+          "cx": 1,
+          "cz": 2,
+          "state": "pending",
+          "biome": "stone",
+          "biomeLabel": "Камень",
+          "color": "#788280"
+        },
+        {
+          "cx": 1,
+          "cz": 3,
+          "state": "pending",
+          "biome": "snow",
+          "biomeLabel": "Снег",
+          "color": "#e8eef2"
+        }
+      ],
+      "tip": "Подсказка: Esc открывает паузу; из неё можно сохранить мир."
+    },
+    "transitions": [
+      {
+        "key": "-1,1",
+        "state": "generating",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "state": "pending",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "1,1",
+        "state": "pending",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "-1,2",
+        "state": "generating",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "state": "generating",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "1,2",
+        "state": "pending",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "-1,3",
+        "state": "generating",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "0,3",
+        "state": "pending",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "1,3",
+        "state": "pending",
+        "at": 26053.89999999851,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "state": "generating",
+        "at": 40935.89999999851,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "state": "mesh-ready",
+        "at": 40935.89999999851,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 40935.89999999851,
+        "endedAt": 55218,
+        "visibleDwellMs": 14282.10000000149
+      },
+      {
+        "key": "0,2",
+        "state": "applied",
+        "at": 55218,
+        "visible": true
+      }
+    ]
+  },
+  "browserErrors": [],
+  "result": {
+    "directEntry": true,
+    "noBlockingOverlay": true,
+    "pointerLockFallback": true,
+    "truthful100": false,
+    "partialTimeoutBelow100": true
+  },
+  "captureRetained": false,
+  "reportNote": "The Playwright screenshot was taken after the loading DOM had been removed and was discarded as non-loading visual evidence; this report retains the live-state, natural transition/dwell, and direct-entry assertions only."
+}

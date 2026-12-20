@@ -110,6 +110,24 @@ export const BlockId = {
   AsianFern: 95,
   RainbowBloom: 96,
   PrismGrass: 97,
+  // Phase 5.4.6 append-only ledger; Glass=86 remains reserved.
+  TNT: 98,
+  Bedrock: 99,
+  SakuraScreen: 100,
+  PrismDecor: 101,
+  SakuraFloor: 102,
+  PrismTile: 103,
+  TeaCrate: 104,
+  PineCrate: 105,
+  PalmMat: 106,
+  BaobabTotem: 107,
+  ClayPot: 108,
+  SakuraLantern: 109,
+  PrismLamp: 110,
+  BlueberryBush: 111,
+  MintPatch: 112,
+  AloeVera: 113,
+  SaffronFlower: 114,
 } as const;
 
 export type BlockIdValue = (typeof BlockId)[keyof typeof BlockId];
@@ -194,6 +212,24 @@ const BLOCKS: Record<number, BlockDef> = {
   [BlockId.AsianFern]: { name: 'AsianFern', ruName: 'Азиатский папоротник', tiles: T('plant_asian_fern', 'plant_asian_fern'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.42 },
   [BlockId.RainbowBloom]: { name: 'RainbowBloom', ruName: 'Радужный цветок', tiles: T('plant_rainbow_bloom', 'plant_rainbow_bloom'), opaque: false, light: 2, cutout: true, crossed: true, wind: 0.22 },
   [BlockId.PrismGrass]: { name: 'PrismGrass', ruName: 'Призматическая трава', tiles: T('plant_prism_grass', 'plant_prism_grass'), opaque: false, light: 1, cutout: true, crossed: true, wind: 0.52 },
+  // Phase 5.4.6 solid blocks: no transparent render path is introduced.
+  [BlockId.TNT]: { name: 'TNT', ruName: 'Динамит', tiles: T('tnt', 'tnt'), opaque: true, light: 0 },
+  [BlockId.Bedrock]: { name: 'Bedrock', ruName: 'Коренная порода', tiles: T('bedrock', 'bedrock'), opaque: true, light: 0 },
+  [BlockId.SakuraScreen]: { name: 'SakuraScreen', ruName: 'Ширма сакуры', tiles: T('sakura_screen', 'sakura_screen'), opaque: true, light: 0 },
+  [BlockId.PrismDecor]: { name: 'PrismDecor', ruName: 'Призматический декор', tiles: T('prism_decor', 'prism_decor'), opaque: true, light: 0 },
+  [BlockId.SakuraFloor]: { name: 'SakuraFloor', ruName: 'Паркет сакуры', tiles: T('sakura_floor', 'sakura_floor'), opaque: true, light: 0 },
+  [BlockId.PrismTile]: { name: 'PrismTile', ruName: 'Призматическая плитка', tiles: T('prism_tile', 'prism_tile'), opaque: true, light: 0 },
+  [BlockId.TeaCrate]: { name: 'TeaCrate', ruName: 'Чайный ящик', tiles: T('tea_crate', 'tea_crate'), opaque: true, light: 0 },
+  [BlockId.PineCrate]: { name: 'PineCrate', ruName: 'Хвойный ящик', tiles: T('pine_crate', 'pine_crate'), opaque: true, light: 0 },
+  [BlockId.PalmMat]: { name: 'PalmMat', ruName: 'Циновка из пальмовых листьев', tiles: T('palm_mat', 'palm_mat'), opaque: true, light: 0 },
+  [BlockId.BaobabTotem]: { name: 'BaobabTotem', ruName: 'Баобабовый тотем', tiles: T('baobab_totem', 'baobab_totem'), opaque: true, light: 0 },
+  [BlockId.ClayPot]: { name: 'ClayPot', ruName: 'Глиняный горшок', tiles: T('clay_pot', 'clay_pot'), opaque: true, light: 0 },
+  [BlockId.SakuraLantern]: { name: 'SakuraLantern', ruName: 'Фонарь сакуры', tiles: T('sakura_lantern', 'sakura_lantern'), opaque: true, light: 14 },
+  [BlockId.PrismLamp]: { name: 'PrismLamp', ruName: 'Призматический светильник', tiles: T('prism_lamp', 'prism_lamp'), opaque: true, light: 15 },
+  [BlockId.BlueberryBush]: { name: 'BlueberryBush', ruName: 'Черничный куст', tiles: T('plant_blueberry', 'plant_blueberry'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.6 },
+  [BlockId.MintPatch]: { name: 'MintPatch', ruName: 'Мятная трава', tiles: T('plant_mint', 'plant_mint'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.45 },
+  [BlockId.AloeVera]: { name: 'AloeVera', ruName: 'Алоэ', tiles: T('plant_aloe', 'plant_aloe'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.2 },
+  [BlockId.SaffronFlower]: { name: 'SaffronFlower', ruName: 'Шафрановый цветок', tiles: T('plant_saffron', 'plant_saffron'), opaque: false, light: 0, cutout: true, crossed: true, wind: 0.3 },
   [BlockId.Log]: { name: 'Log', ruName: 'Брёвна', tiles: T('log_top', 'log_side'), opaque: true, light: 0 },
   [BlockId.Leaves]: { name: 'Leaves', ruName: 'Листва', tiles: T('leaves_oak', 'leaves_oak'), opaque: false, light: 0, cutout: true, tintable: true, wind: 1 },
   [BlockId.Planks]: { name: 'Planks', ruName: 'Доски', tiles: T('planks', 'planks'), opaque: true, light: 0 },
@@ -265,10 +301,14 @@ export const RESOURCE_PLANT_IDS: ReadonlySet<number> = new Set([
   ...BERRY_BUSH_IDS, BlockId.TallGrass, BlockId.FlowerPoppy, BlockId.FlowerDandelion,
   BlockId.FlowerCornflower, BlockId.FlowerChamomile, BlockId.MushroomRed, BlockId.MushroomBrown, BlockId.Reed,
   BlockId.TeaBush, BlockId.AsianIris, BlockId.AsianFern, BlockId.RainbowBloom, BlockId.PrismGrass,
+  BlockId.BlueberryBush, BlockId.MintPatch, BlockId.AloeVera, BlockId.SaffronFlower,
 ]);
 
 export function isBerryBushId(id: number): boolean { return BERRY_BUSH_IDS.has(id); }
 export function isKnownBlockId(id: number): boolean { return Object.prototype.hasOwnProperty.call(BLOCKS, id); }
+
+/** Blocks the explosion planner must never edit, regardless of radius or water. */
+export function isBlastProtected(id: number): boolean { return id === BlockId.Bedrock; }
 
 export function getBlockDef(id: number): BlockDef {
   return BLOCKS[id] ?? BLOCKS[BlockId.Air];

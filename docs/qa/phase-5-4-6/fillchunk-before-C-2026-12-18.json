@@ -1,0 +1,855 @@
+{
+  "phase": "5.4.6",
+  "capturedAt": "2026-12-18T19:38:41.015Z",
+  "captureClock": "Node host UTC system clock; not Arena user-local date",
+  "baselineVersion": "0.0.0.5-7",
+  "sourceCommit": "9be2f3b677d02c0078755ab9cfa6b2aad09bc98b",
+  "seed": 1,
+  "chunkSize": 32,
+  "coordinateSet": [
+    {
+      "cx": -6,
+      "cy": 0,
+      "cz": -6
+    },
+    {
+      "cx": -6,
+      "cy": 0,
+      "cz": -3
+    },
+    {
+      "cx": -6,
+      "cy": 0,
+      "cz": 0
+    },
+    {
+      "cx": -6,
+      "cy": 0,
+      "cz": 3
+    },
+    {
+      "cx": -6,
+      "cy": 0,
+      "cz": 6
+    },
+    {
+      "cx": -3,
+      "cy": 0,
+      "cz": -6
+    },
+    {
+      "cx": -3,
+      "cy": 0,
+      "cz": -3
+    },
+    {
+      "cx": -3,
+      "cy": 0,
+      "cz": 0
+    },
+    {
+      "cx": -3,
+      "cy": 0,
+      "cz": 3
+    },
+    {
+      "cx": -3,
+      "cy": 0,
+      "cz": 6
+    },
+    {
+      "cx": 0,
+      "cy": 0,
+      "cz": -6
+    },
+    {
+      "cx": 0,
+      "cy": 0,
+      "cz": -3
+    },
+    {
+      "cx": 0,
+      "cy": 0,
+      "cz": 0
+    },
+    {
+      "cx": 0,
+      "cy": 0,
+      "cz": 3
+    },
+    {
+      "cx": 0,
+      "cy": 0,
+      "cz": 6
+    },
+    {
+      "cx": 3,
+      "cy": 0,
+      "cz": -6
+    },
+    {
+      "cx": 3,
+      "cy": 0,
+      "cz": -3
+    },
+    {
+      "cx": 3,
+      "cy": 0,
+      "cz": 0
+    },
+    {
+      "cx": 3,
+      "cy": 0,
+      "cz": 3
+    },
+    {
+      "cx": 3,
+      "cy": 0,
+      "cz": 6
+    },
+    {
+      "cx": 6,
+      "cy": 0,
+      "cz": -6
+    },
+    {
+      "cx": 6,
+      "cy": 0,
+      "cz": -3
+    },
+    {
+      "cx": 6,
+      "cy": 0,
+      "cz": 0
+    },
+    {
+      "cx": 6,
+      "cy": 0,
+      "cz": 3
+    },
+    {
+      "cx": 6,
+      "cy": 0,
+      "cz": 6
+    }
+  ],
+  "protocol": {
+    "runs": 3,
+    "perRunCoordinates": 25,
+    "cold": "Fresh TerrainGenerator per coordinate, clearBiomeNoiseCacheForTests, one fillChunk into a fresh Uint16Array.",
+    "warmUncached": "Same generator/cell after invalidateRecentChunkForTests; column/noise caches retained, completed-chunk result invalidated.",
+    "cacheHit": "Immediate third fill on the same generator; reported separately and never substituted for uncached-warm generation.",
+    "percentile": "Nearest-rank-like floor index floor((n-1)*q), consistent for before/after; raw timings retained."
+  },
+  "runtime": {
+    "node": "v20.20.2",
+    "platform": "linux-x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+    "cpuCount": 2,
+    "note": "CPU generator baseline only; this does not represent GTX 1050 or RX 9070 XT GPU performance."
+  },
+  "summary": {
+    "cold": {
+      "samples": 75,
+      "meanMs": 94.88620465333337,
+      "medianMs": 93.54557599999953,
+      "p95Ms": 132.40848600000027,
+      "minMs": 60.26610800000071,
+      "maxMs": 203.62133900000003
+    },
+    "warmUncached": {
+      "samples": 75,
+      "meanMs": 9.262154906666643,
+      "medianMs": 7.819443000000319,
+      "p95Ms": 18.105191999999988,
+      "minMs": 5.792302000000291,
+      "maxMs": 32.857640999999944
+    },
+    "cachedHit": {
+      "samples": 75,
+      "meanMs": 0.016137240000011842,
+      "medianMs": 0.013066999999864493,
+      "p95Ms": 0.03895300000021962,
+      "minMs": 0.008090999999694759,
+      "maxMs": 0.09146000000009735
+    }
+  },
+  "outputPath": "docs/qa/phase-5-4-6/fillchunk-before-C-2026-12-18.json",
+  "raw": [
+    {
+      "run": 1,
+      "cx": -6,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 203.62133900000003,
+      "warmUncachedMs": 32.857640999999944,
+      "cachedHitMs": 0.09146000000009735
+    },
+    {
+      "run": 1,
+      "cx": -6,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 149.362394,
+      "warmUncachedMs": 18.017697,
+      "cachedHitMs": 0.04418799999996281
+    },
+    {
+      "run": 1,
+      "cx": -6,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 122.11279400000001,
+      "warmUncachedMs": 19.31173000000001,
+      "cachedHitMs": 0.044000999999980195
+    },
+    {
+      "run": 1,
+      "cx": -6,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 117.5876679999999,
+      "warmUncachedMs": 7.9679479999999785,
+      "cachedHitMs": 0.01661699999999655
+    },
+    {
+      "run": 1,
+      "cx": -6,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 66.93921400000022,
+      "warmUncachedMs": 6.491505999999845,
+      "cachedHitMs": 0.013917999999875974
+    },
+    {
+      "run": 1,
+      "cx": -3,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 84.2329380000001,
+      "warmUncachedMs": 18.105191999999988,
+      "cachedHitMs": 0.013762000000042462
+    },
+    {
+      "run": 1,
+      "cx": -3,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 109.23664499999995,
+      "warmUncachedMs": 7.231724999999869,
+      "cachedHitMs": 0.016061000000036074
+    },
+    {
+      "run": 1,
+      "cx": -3,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 88.7035719999999,
+      "warmUncachedMs": 6.2706530000000384,
+      "cachedHitMs": 0.01637099999993552
+    },
+    {
+      "run": 1,
+      "cx": -3,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 101.20669700000008,
+      "warmUncachedMs": 14.38730099999998,
+      "cachedHitMs": 0.014128999999911684
+    },
+    {
+      "run": 1,
+      "cx": -3,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 80.2341019999999,
+      "warmUncachedMs": 7.071349000000055,
+      "cachedHitMs": 0.02095499999995809
+    },
+    {
+      "run": 1,
+      "cx": 0,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 78.87365599999998,
+      "warmUncachedMs": 16.816769000000022,
+      "cachedHitMs": 0.013099000000011074
+    },
+    {
+      "run": 1,
+      "cx": 0,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 113.22353799999996,
+      "warmUncachedMs": 6.769588999999996,
+      "cachedHitMs": 0.013058000000000902
+    },
+    {
+      "run": 1,
+      "cx": 0,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 65.74272700000006,
+      "warmUncachedMs": 6.282193000000007,
+      "cachedHitMs": 0.015010000000074797
+    },
+    {
+      "run": 1,
+      "cx": 0,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 109.07576999999992,
+      "warmUncachedMs": 7.033694000000196,
+      "cachedHitMs": 0.013092000000142434
+    },
+    {
+      "run": 1,
+      "cx": 0,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 61.06451900000002,
+      "warmUncachedMs": 6.831582999999682,
+      "cachedHitMs": 0.01564699999971708
+    },
+    {
+      "run": 1,
+      "cx": 3,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 60.86716400000023,
+      "warmUncachedMs": 5.792302000000291,
+      "cachedHitMs": 0.011632999999619642
+    },
+    {
+      "run": 1,
+      "cx": 3,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 98.99972200000002,
+      "warmUncachedMs": 8.511441999999988,
+      "cachedHitMs": 0.013761000000158674
+    },
+    {
+      "run": 1,
+      "cx": 3,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 71.67774700000018,
+      "warmUncachedMs": 7.198542999999972,
+      "cachedHitMs": 0.014811999999892578
+    },
+    {
+      "run": 1,
+      "cx": 3,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 65.55357999999978,
+      "warmUncachedMs": 6.439151000000038,
+      "cachedHitMs": 0.013950000000022555
+    },
+    {
+      "run": 1,
+      "cx": 3,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 85.47570300000007,
+      "warmUncachedMs": 7.452673000000232,
+      "cachedHitMs": 0.011684999999943102
+    },
+    {
+      "run": 1,
+      "cx": 6,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 101.90130200000021,
+      "warmUncachedMs": 9.367373999999927,
+      "cachedHitMs": 0.016164000000117085
+    },
+    {
+      "run": 1,
+      "cx": 6,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 104.34561199999962,
+      "warmUncachedMs": 7.904524000000038,
+      "cachedHitMs": 0.013644999999996799
+    },
+    {
+      "run": 1,
+      "cx": 6,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 72.10937100000001,
+      "warmUncachedMs": 8.773796999999831,
+      "cachedHitMs": 0.04835999999977503
+    },
+    {
+      "run": 1,
+      "cx": 6,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 96.20386499999995,
+      "warmUncachedMs": 7.5811799999996765,
+      "cachedHitMs": 0.012710999999853811
+    },
+    {
+      "run": 1,
+      "cx": 6,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 94.81104800000003,
+      "warmUncachedMs": 10.572999999999865,
+      "cachedHitMs": 0.012560000000121363
+    },
+    {
+      "run": 2,
+      "cx": -6,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 122.79379400000016,
+      "warmUncachedMs": 8.095530000000053,
+      "cachedHitMs": 0.012459999999919091
+    },
+    {
+      "run": 2,
+      "cx": -6,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 116.03830900000003,
+      "warmUncachedMs": 6.993956999999682,
+      "cachedHitMs": 0.013883000000078027
+    },
+    {
+      "run": 2,
+      "cx": -6,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 94.03151400000024,
+      "warmUncachedMs": 10.149612000000161,
+      "cachedHitMs": 0.015441999999893596
+    },
+    {
+      "run": 2,
+      "cx": -6,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 100.56613700000025,
+      "warmUncachedMs": 11.592591000000084,
+      "cachedHitMs": 0.013915999999881024
+    },
+    {
+      "run": 2,
+      "cx": -6,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 85.89556300000004,
+      "warmUncachedMs": 9.453173999999763,
+      "cachedHitMs": 0.015038000000004104
+    },
+    {
+      "run": 2,
+      "cx": -3,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 103.45701699999972,
+      "warmUncachedMs": 9.794690000000173,
+      "cachedHitMs": 0.016578000000208704
+    },
+    {
+      "run": 2,
+      "cx": -3,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 117.86412100000007,
+      "warmUncachedMs": 11.177856000000247,
+      "cachedHitMs": 0.013118000000304164
+    },
+    {
+      "run": 2,
+      "cx": -3,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 89.50525900000002,
+      "warmUncachedMs": 7.474513999999999,
+      "cachedHitMs": 0.013908000000355969
+    },
+    {
+      "run": 2,
+      "cx": -3,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 117.21833699999979,
+      "warmUncachedMs": 8.367158000000018,
+      "cachedHitMs": 0.012618999999631342
+    },
+    {
+      "run": 2,
+      "cx": -3,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 84.8780969999998,
+      "warmUncachedMs": 7.5824179999999615,
+      "cachedHitMs": 0.013457000000016706
+    },
+    {
+      "run": 2,
+      "cx": 0,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 82.88852299999962,
+      "warmUncachedMs": 7.025319999999738,
+      "cachedHitMs": 0.013066999999864493
+    },
+    {
+      "run": 2,
+      "cx": 0,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 116.68757699999969,
+      "warmUncachedMs": 7.026420999999573,
+      "cachedHitMs": 0.011426999999457621
+    },
+    {
+      "run": 2,
+      "cx": 0,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 83.75086199999987,
+      "warmUncachedMs": 8.925185000000056,
+      "cachedHitMs": 0.03895300000021962
+    },
+    {
+      "run": 2,
+      "cx": 0,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 132.40848600000027,
+      "warmUncachedMs": 9.434156000000257,
+      "cachedHitMs": 0.011282999999821186
+    },
+    {
+      "run": 2,
+      "cx": 0,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 70.35502400000041,
+      "warmUncachedMs": 8.273924000000079,
+      "cachedHitMs": 0.015206000000034692
+    },
+    {
+      "run": 2,
+      "cx": 3,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 64.14761799999997,
+      "warmUncachedMs": 7.819443000000319,
+      "cachedHitMs": 0.010983000000123866
+    },
+    {
+      "run": 2,
+      "cx": 3,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 90.94990000000053,
+      "warmUncachedMs": 8.524255000000267,
+      "cachedHitMs": 0.012674000000515662
+    },
+    {
+      "run": 2,
+      "cx": 3,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 84.76870399999916,
+      "warmUncachedMs": 6.808136999999988,
+      "cachedHitMs": 0.008090999999694759
+    },
+    {
+      "run": 2,
+      "cx": 3,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 61.52102300000024,
+      "warmUncachedMs": 5.855190000000221,
+      "cachedHitMs": 0.010339999999814609
+    },
+    {
+      "run": 2,
+      "cx": 3,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 87.45611000000008,
+      "warmUncachedMs": 7.1512140000004365,
+      "cachedHitMs": 0.011327999999593885
+    },
+    {
+      "run": 2,
+      "cx": 6,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 93.69594299999972,
+      "warmUncachedMs": 8.837489999999889,
+      "cachedHitMs": 0.011217000000215194
+    },
+    {
+      "run": 2,
+      "cx": 6,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 75.91579300000012,
+      "warmUncachedMs": 7.031562999999551,
+      "cachedHitMs": 0.01068200000008801
+    },
+    {
+      "run": 2,
+      "cx": 6,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 76.99394200000006,
+      "warmUncachedMs": 8.04813600000034,
+      "cachedHitMs": 0.0154050000001007
+    },
+    {
+      "run": 2,
+      "cx": 6,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 114.01573699999972,
+      "warmUncachedMs": 7.531031999999868,
+      "cachedHitMs": 0.010656000000381027
+    },
+    {
+      "run": 2,
+      "cx": 6,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 106.83709199999976,
+      "warmUncachedMs": 11.99043999999958,
+      "cachedHitMs": 0.012888000000202737
+    },
+    {
+      "run": 3,
+      "cx": -6,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 147.9363919999996,
+      "warmUncachedMs": 10.628585999999814,
+      "cachedHitMs": 0.012453999999706866
+    },
+    {
+      "run": 3,
+      "cx": -6,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 141.67994700000054,
+      "warmUncachedMs": 8.234593000000132,
+      "cachedHitMs": 0.012433999999302614
+    },
+    {
+      "run": 3,
+      "cx": -6,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 108.49999000000025,
+      "warmUncachedMs": 6.505613000000267,
+      "cachedHitMs": 0.011386999999558611
+    },
+    {
+      "run": 3,
+      "cx": -6,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 94.95231199999944,
+      "warmUncachedMs": 7.298738999999841,
+      "cachedHitMs": 0.012166999999863037
+    },
+    {
+      "run": 3,
+      "cx": -6,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 65.78029900000001,
+      "warmUncachedMs": 6.397179999999935,
+      "cachedHitMs": 0.012246999999661057
+    },
+    {
+      "run": 3,
+      "cx": -3,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 107.9672500000006,
+      "warmUncachedMs": 7.5314739999994345,
+      "cachedHitMs": 0.01114899999993213
+    },
+    {
+      "run": 3,
+      "cx": -3,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 122.68696799999998,
+      "warmUncachedMs": 13.362522000000354,
+      "cachedHitMs": 0.011312000000543776
+    },
+    {
+      "run": 3,
+      "cx": -3,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 82.73428300000069,
+      "warmUncachedMs": 6.038354999999683,
+      "cachedHitMs": 0.012220999999954074
+    },
+    {
+      "run": 3,
+      "cx": -3,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 100.93740500000058,
+      "warmUncachedMs": 9.350131000000147,
+      "cachedHitMs": 0.011018999999578227
+    },
+    {
+      "run": 3,
+      "cx": -3,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 83.13356899999962,
+      "warmUncachedMs": 7.947609000000739,
+      "cachedHitMs": 0.012699000000793603
+    },
+    {
+      "run": 3,
+      "cx": 0,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 86.67104000000018,
+      "warmUncachedMs": 5.988440000000082,
+      "cachedHitMs": 0.010816999999406107
+    },
+    {
+      "run": 3,
+      "cx": 0,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 117.84476900000027,
+      "warmUncachedMs": 9.5754450000004,
+      "cachedHitMs": 0.02461600000060571
+    },
+    {
+      "run": 3,
+      "cx": 0,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 70.95948299999964,
+      "warmUncachedMs": 7.354572000000189,
+      "cachedHitMs": 0.010247000000163098
+    },
+    {
+      "run": 3,
+      "cx": 0,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 97.11841600000025,
+      "warmUncachedMs": 18.99811299999965,
+      "cachedHitMs": 0.011492999999973108
+    },
+    {
+      "run": 3,
+      "cx": 0,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 64.3071519999994,
+      "warmUncachedMs": 6.748635999999351,
+      "cachedHitMs": 0.011032999999770254
+    },
+    {
+      "run": 3,
+      "cx": 3,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 60.26610800000071,
+      "warmUncachedMs": 6.863053000000036,
+      "cachedHitMs": 0.012028000000100292
+    },
+    {
+      "run": 3,
+      "cx": 3,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 103.70678700000008,
+      "warmUncachedMs": 7.190384999999878,
+      "cachedHitMs": 0.01383700000042154
+    },
+    {
+      "run": 3,
+      "cx": 3,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 90.19321300000047,
+      "warmUncachedMs": 10.323841999999786,
+      "cachedHitMs": 0.010354000000006636
+    },
+    {
+      "run": 3,
+      "cx": 3,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 65.31312000000071,
+      "warmUncachedMs": 6.675959999999577,
+      "cachedHitMs": 0.012491000000409258
+    },
+    {
+      "run": 3,
+      "cx": 3,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 77.58803799999987,
+      "warmUncachedMs": 6.221234999999979,
+      "cachedHitMs": 0.011798999999882653
+    },
+    {
+      "run": 3,
+      "cx": 6,
+      "cy": 0,
+      "cz": -6,
+      "coldMs": 105.11751300000014,
+      "warmUncachedMs": 7.80323799999951,
+      "cachedHitMs": 0.034795999999914784
+    },
+    {
+      "run": 3,
+      "cx": 6,
+      "cy": 0,
+      "cz": -3,
+      "coldMs": 94.07742099999996,
+      "warmUncachedMs": 7.797617999999602,
+      "cachedHitMs": 0.013691000000108033
+    },
+    {
+      "run": 3,
+      "cx": 6,
+      "cy": 0,
+      "cz": 0,
+      "coldMs": 77.8857079999998,
+      "warmUncachedMs": 8.219164000000092,
+      "cachedHitMs": 0.01337000000057742
+    },
+    {
+      "run": 3,
+      "cx": 6,
+      "cy": 0,
+      "cz": 3,
+      "coldMs": 77.75942099999975,
+      "warmUncachedMs": 20.34331999999995,
+      "cachedHitMs": 0.011827000000266708
+    },
+    {
+      "run": 3,
+      "cx": 6,
+      "cy": 0,
+      "cz": 6,
+      "coldMs": 93.54557599999953,
+      "warmUncachedMs": 9.259833000000071,
+      "cachedHitMs": 0.01353700000072422
+    }
+  ]
+}

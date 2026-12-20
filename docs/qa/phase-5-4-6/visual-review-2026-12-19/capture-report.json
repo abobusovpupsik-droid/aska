@@ -1,0 +1,216 @@
+{
+  "viewport": [
+    1280,
+    800
+  ],
+  "dpr": 1,
+  "renderer": "headless Chromium + SwiftShader; norender=1; UI layout review only",
+  "screenshots": [
+    "01-inventory-empty.png",
+    "02-keyboard-focus-empty-slot.png",
+    "03-full-slot-tooltip.png",
+    "04-inventory-hotbar-row.png",
+    "05-hotbar-hud-scene.png"
+  ],
+  "errors": [],
+  "runtime": {
+    "handjetLoaded": true,
+    "pixelFontLoaded": false,
+    "hotbarSlots": 9,
+    "renderSkipped": true
+  },
+  "empty": {
+    "panel": {
+      "x": 179.5,
+      "y": 158.5,
+      "width": 921,
+      "height": 483
+    },
+    "titleSize": "28px",
+    "hintSize": "16px",
+    "armorLabels": [
+      {
+        "visual": "Голова",
+        "aria": "Броня: Голова: пусто"
+      },
+      {
+        "visual": "Грудь",
+        "aria": "Броня: Грудь: пусто"
+      },
+      {
+        "visual": "Ноги",
+        "aria": "Броня: Ноги: пусто"
+      },
+      {
+        "visual": "Ступни",
+        "aria": "Броня: Ступни: пусто"
+      }
+    ],
+    "mainSlots": 27
+  },
+  "keyboardFocus": {
+    "focused": true,
+    "label": "Инвентарь, слот 27: пусто",
+    "outline": "3px solid rgb(159, 212, 255)",
+    "outlineWidth": "3px"
+  },
+  "fullSlot": {
+    "label": "Инвентарь, слот 1: Камень, количество 64",
+    "tooltip": "Камень ×64",
+    "title": "Камень ×64"
+  },
+  "tooltip": {
+    "content": "\"Камень ×64\"",
+    "display": "block",
+    "background": "rgb(10, 14, 19)",
+    "top": "12px",
+    "right": "16px"
+  },
+  "inventoryHotbar": {
+    "slots": [
+      {
+        "index": "0",
+        "filled": true,
+        "active": true,
+        "pressed": "true"
+      },
+      {
+        "index": "1",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      },
+      {
+        "index": "2",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      },
+      {
+        "index": "3",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      },
+      {
+        "index": "4",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      },
+      {
+        "index": "5",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      },
+      {
+        "index": "6",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      },
+      {
+        "index": "7",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      },
+      {
+        "index": "8",
+        "filled": false,
+        "active": false,
+        "pressed": "false"
+      }
+    ]
+  },
+  "renderedHud": {
+    "screenshot": "05-hotbar-hud-scene.png",
+    "viewport": [
+      1280,
+      800
+    ],
+    "crop": [
+      0,
+      650,
+      1280,
+      150
+    ],
+    "environment": {
+      "chunks": 5,
+      "chain": {
+        "tier": "low",
+        "passes": [
+          "main",
+          "EffectPass",
+          "EffectPass"
+        ],
+        "velocity": false,
+        "velocityOnlyDiagnostic": false,
+        "shadowPreset": {
+          "requestedMapSize": 1024,
+          "requestedCascades": 1,
+          "effectiveMapSize": 1024,
+          "activeCascades": 1
+        },
+        "shadowTargets": [
+          {
+            "cascade": 0,
+            "active": true,
+            "configuredSize": [
+              1024,
+              1024
+            ],
+            "allocatedSize": [
+              1024,
+              1024
+            ]
+          },
+          {
+            "cascade": 1,
+            "active": false,
+            "configuredSize": [
+              1024,
+              1024
+            ],
+            "allocatedSize": null
+          }
+        ],
+        "ssgi": false,
+        "ssao": false,
+        "ssaoEnabled": false,
+        "ssaoEffectiveSetting": false,
+        "normalPass": false,
+        "fsr": false,
+        "fsr3": false,
+        "fsr3Passes": [],
+        "fsr3Sizes": null,
+        "jitter": [
+          0,
+          0
+        ],
+        "traa": false,
+        "hdr": false,
+        "refraction": false,
+        "reflections": false
+      },
+      "hotbarSlots": 9,
+      "active": "0"
+    },
+    "errors": [],
+    "lockPromptDismissedForDebugCapture": true
+  },
+  "captureDateLocal": "2026-12-19",
+  "visualReview": {
+    "result": "PASS — self-reviewed from the saved screenshots; final release still requires user confirmation",
+    "reviewedAtLocal": "2026-12-19",
+    "alignment": "Centered panel (921×483 at x=179.5, y=158.5 in 1280×800); column/grid alignment is consistent; no clipping at this viewport.",
+    "readability": "Title 28px and hint 16px; labels, item names, counts and hotkeys are legible at 1280×800. Russian armor labels render. Local Handjet is loaded; PS2P font probe is false, but the reviewed UI remains readable.",
+    "emptyFullSlots": "Empty 27-slot grid and empty inventory hotbar reviewed; filled Stone ×64, Dirt ×7, and hotbar stack ×24 are visible with counts.",
+    "keyboardFocus": "Empty slot 27 shows a 3px blue focus outline and accessible name; no text clipping.",
+    "tooltip": "Stone ×64 tooltip is fixed 12px from viewport top and 16px from right; visually readable and no longer overlaps armor slots or inventory controls.",
+    "hotbar": "All nine inventory hotbar slots align; selected slot is highlighted in both inventory and HUD; rendered HUD crop shows selected stack and neighboring counts.",
+    "errors": [],
+    "limitations": "The four full-screen states are layout-only norender captures; the separate HUD crop is a low-preset SwiftShader scene. These are not target-GPU performance/visual evidence."
+  }
+}

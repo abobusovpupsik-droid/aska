@@ -17,7 +17,7 @@ import { ORE_BY_BLOCK, ORE_DEFINITIONS, OreItemId, type OreMiningTier } from '..
 
 export type ToolClass = 'pickaxe' | 'axe' | 'shovel';
 export type ToolTier = 'wood' | 'stone' | 'bronze' | 'iron';
-export type ItemTag = 'planks' | 'logs' | 'stone_material' | 'fuel' | 'ore' | 'berries' | 'food' | 'leather' | 'iron_ingot' | 'wood_tool' | 'stone_tool' | 'bronze_tool' | 'iron_tool' | 'fiber';
+export type ItemTag = 'planks' | 'logs' | 'stone_material' | 'fuel' | 'ore' | 'berries' | 'food' | 'leather' | 'iron_ingot' | 'wood_tool' | 'stone_tool' | 'bronze_tool' | 'iron_tool' | 'fiber' | 'bronze_armor';
 export type ArmorSlot = 'head' | 'chest' | 'legs' | 'feet';
 export type AmmoKind = 'bullet' | 'shot';
 
@@ -160,6 +160,12 @@ const BLOCK_ITEM_IDS: number[] = [
   BlockId.LogMagnolia, BlockId.LeavesMagnolia, BlockId.TeaBush,
   BlockId.LogSequoia, BlockId.LeavesSequoia, BlockId.LogRainbow, BlockId.LeavesRainbow,
   BlockId.AsianIris, BlockId.AsianFern, BlockId.RainbowBloom, BlockId.PrismGrass,
+  // Phase 5.4.6 placed blocks; Bedrock is deliberately not an item.
+  BlockId.TNT, BlockId.SakuraScreen, BlockId.PrismDecor,
+  // Phase 5.4.6 content expansion: decor, working lights, and replantable flora.
+  BlockId.SakuraFloor, BlockId.PrismTile, BlockId.TeaCrate, BlockId.PineCrate,
+  BlockId.PalmMat, BlockId.BaobabTotem, BlockId.ClayPot, BlockId.SakuraLantern, BlockId.PrismLamp,
+  BlockId.BlueberryBush, BlockId.MintPatch, BlockId.AloeVera, BlockId.SaffronFlower,
 ];
 
 function blockTags(id: number): ItemTag[] {
@@ -232,7 +238,21 @@ export const MaterialItemId = {
   YuccaFiber: 330,   // юкка-волокно — тег fiber
   CactusFlesh: 331,  // кактусовая мякоть — еда (лечит 1)
   Hay: 332,          // сено — тег fiber; дроп с сухой травы
-  TeaLeaf: 333,      // чайный лист — собираемый материал, не еда; без рецепта
+  TeaLeaf: 333,      // чайный лист — собираемый материал
+  GreenTea: 334,     // напиток, лечит 3; 3 TeaLeaf → 1 GreenTea
+  SakuraPetal: 335,  // лепесток с LeavesSakura; 2 + Planks → SakuraScreen
+  PrismPollen: 336,  // пыльца RainbowBloom; 2 + Planks → PrismDecor
+  // Phase 5.4.6 content expansion; all IDs append after the accepted 334–336 ledger.
+  Blueberry: 337,
+  MintLeaf: 338,
+  AloeGel: 339,
+  Saffron: 340,
+  PinePitch: 341,
+  BlueberryJam: 342,
+  MintTea: 343,
+  AloeDrink: 344,
+  SaffronStew: 345,
+  PrismCandy: 346,
 } as const;
 
 export const EquipmentItemId = {
@@ -249,6 +269,11 @@ export const EquipmentItemId = {
   IronChestplate: 307,
   IronLeggings: 308,
   IronBoots: 309,
+  // Phase 5.4.6 adds a middle armor step without changing existing tiers.
+  BronzeHelmet: 350,
+  BronzeChestplate: 351,
+  BronzeLeggings: 352,
+  BronzeBoots: 353,
 } as const;
 
 const MATERIAL_DEFS: ItemDef[] = [
@@ -294,6 +319,20 @@ const MATERIAL_DEFS: ItemDef[] = [
   { id: MaterialItemId.CactusFlesh, ruName: 'Кактусовая мякоть', maxStack: 64, tile: 'cactus_top', tags: ['food'], food: { heal: 1 } },
   { id: MaterialItemId.Hay, ruName: 'Сено', maxStack: 64, tile: 'dry_grass', tags: ['fiber'] },
   { id: MaterialItemId.TeaLeaf, ruName: 'Чайный лист', maxStack: 64, tile: 'tea_leaf' },
+  { id: MaterialItemId.GreenTea, ruName: 'Зелёный чай', maxStack: 64, tile: 'green_tea', tags: ['food'], food: { heal: 3 } },
+  { id: MaterialItemId.SakuraPetal, ruName: 'Лепесток сакуры', maxStack: 64, tile: 'sakura_petal' },
+  { id: MaterialItemId.PrismPollen, ruName: 'Призматическая пыльца', maxStack: 64, tile: 'prism_pollen' },
+  // Phase 5.4.6 resource chain: new biome yields each have a food, craft, or block application.
+  { id: MaterialItemId.Blueberry, ruName: 'Черника', maxStack: 64, tile: 'blueberry', tags: ['berries', 'food'], food: { heal: 2 } },
+  { id: MaterialItemId.MintLeaf, ruName: 'Лист мяты', maxStack: 64, tile: 'mint_leaf' },
+  { id: MaterialItemId.AloeGel, ruName: 'Гель алоэ', maxStack: 64, tile: 'aloe_gel' },
+  { id: MaterialItemId.Saffron, ruName: 'Шафран', maxStack: 64, tile: 'saffron' },
+  { id: MaterialItemId.PinePitch, ruName: 'Хвойный вар', maxStack: 64, tile: 'pine_pitch' },
+  { id: MaterialItemId.BlueberryJam, ruName: 'Черничное варенье', maxStack: 64, tile: 'blueberry_jam', tags: ['food'], food: { heal: 5 } },
+  { id: MaterialItemId.MintTea, ruName: 'Мятный чай', maxStack: 64, tile: 'mint_tea', tags: ['food'], food: { heal: 4 } },
+  { id: MaterialItemId.AloeDrink, ruName: 'Напиток с алоэ', maxStack: 64, tile: 'aloe_drink', tags: ['food'], food: { heal: 5 } },
+  { id: MaterialItemId.SaffronStew, ruName: 'Шафрановая похлёбка', maxStack: 64, tile: 'saffron_stew', tags: ['food'], food: { heal: 6 } },
+  { id: MaterialItemId.PrismCandy, ruName: 'Призматическая конфета', maxStack: 64, tile: 'prism_candy', tags: ['food'], food: { heal: 4 } },
 ];
 for (const d of MATERIAL_DEFS) ITEM_DEFS[d.id] = d;
 
@@ -314,6 +353,10 @@ const ARMOR_DEFS: ItemDef[] = [
   { id: EquipmentItemId.IronChestplate, ruName: 'Железный нагрудник', maxStack: 1, tile: 'iron_ore', armor: { slot: 'chest', defense: 6, maxDurability: 240 } },
   { id: EquipmentItemId.IronLeggings, ruName: 'Железные поножи', maxStack: 1, tile: 'iron_ore', armor: { slot: 'legs', defense: 5, maxDurability: 225 } },
   { id: EquipmentItemId.IronBoots, ruName: 'Железные ботинки', maxStack: 1, tile: 'iron_ore', armor: { slot: 'feet', defense: 2, maxDurability: 195 } },
+  { id: EquipmentItemId.BronzeHelmet, ruName: 'Бронзовый шлем', maxStack: 1, tile: 'bronze_helmet', tags: ['bronze_armor'], armor: { slot: 'head', defense: 1, maxDurability: 105 } },
+  { id: EquipmentItemId.BronzeChestplate, ruName: 'Бронзовый нагрудник', maxStack: 1, tile: 'bronze_chestplate', tags: ['bronze_armor'], armor: { slot: 'chest', defense: 4, maxDurability: 150 } },
+  { id: EquipmentItemId.BronzeLeggings, ruName: 'Бронзовые поножи', maxStack: 1, tile: 'bronze_leggings', tags: ['bronze_armor'], armor: { slot: 'legs', defense: 3, maxDurability: 135 } },
+  { id: EquipmentItemId.BronzeBoots, ruName: 'Бронзовые ботинки', maxStack: 1, tile: 'bronze_boots', tags: ['bronze_armor'], armor: { slot: 'feet', defense: 1, maxDurability: 115 } },
 ];
 for (const d of [...SWORD_DEFS, ...ARMOR_DEFS]) ITEM_DEFS[d.id] = d;
 
@@ -369,8 +412,9 @@ export function maxStackOf(id: number): number {
   return ITEM_DEFS[id]?.maxStack ?? 64;
 }
 
-/** Предмет, который выпадет из сломанного блока */
-export function dropOfBlock(blockId: number): number {
+/** Предмет, который выпадет из сломанного блока; null means protected/no drop. */
+export function dropOfBlock(blockId: number): number | null {
+  if (blockId === BlockId.Bedrock) return null;
   return ORE_BY_BLOCK.get(blockId)?.dropId ?? DROP_OVERRIDE[blockId] ?? blockId;
 }
 
@@ -379,6 +423,7 @@ const ORE_TIER_RANK: Record<OreMiningTier, number> = { wood: 0, stone: 1, iron: 
 
 /** Null means no item drop: ores require a pickaxe of at least their configured tier. */
 export function miningDropOfBlock(blockId: number, toolId: number | null): number | null {
+  if (blockId === BlockId.Bedrock) return null;
   const ore = ORE_BY_BLOCK.get(blockId);
   if (!ore) return dropOfBlock(blockId);
   const tool = toolId === null ? undefined : toolOf(toolId);
@@ -419,6 +464,10 @@ export function toolClassForBlock(blockId: number): ToolClass | null {
  * он даёт круглые секунды из ТЗ, а соотношение ступеней 2/4/6 остаётся канонным.
  */
 const HARDNESS: Record<number, number> = {
+  [BlockId.Bedrock]: Infinity,
+  [BlockId.TNT]: 0.35,
+  [BlockId.SakuraScreen]: 1.4,
+  [BlockId.PrismDecor]: 1.6,
   [BlockId.Grass]: 0.6,
   [BlockId.Dirt]: 0.5,
   [BlockId.Sand]: 0.5,
@@ -505,7 +554,8 @@ export function breakTimeSeconds(blockId: number, toolId: number | null): number
 
 /** Тратится ли прочность при ломании этого блока (листва/трава — нет) */
 export function costsDurability(blockId: number): boolean {
-  return hardnessOf(blockId) >= 0.5;
+  const hardness = hardnessOf(blockId);
+  return Number.isFinite(hardness) && hardness >= 0.5;
 }
 
 export const DEFAULT_MAX_STACK = 64;

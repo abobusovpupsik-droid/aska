@@ -1,0 +1,176 @@
+{
+  "phase": "5.4.6",
+  "purpose": "Allowlist/dry-run inventory before requested old screenshot/video cleanup; bytes and SHA-256 are recorded for audit.",
+  "capturedAt": "2026-12-18T19:37:45.999Z",
+  "rootsScanned": [
+    "docs/qa",
+    "screenshots"
+  ],
+  "files": [
+    {
+      "path": "docs/qa/phase-5-2/01-ao-sealed-room.png",
+      "bytes": 37216,
+      "sha256": "36709bd93e656675cccfdd80c9b4adc2c96e7b8eb55beb9f02dd86664b9bb7a9",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/02-ore-texture-atlas.png",
+      "bytes": 20137,
+      "sha256": "4fc88a40873fc051bf1971fc6b44bc0d343b669d514836b6d215a5c03b559faf",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/03-ore-drops.png",
+      "bytes": 233864,
+      "sha256": "c36970a6595874e244a463b915af8a3378ed14b1de906f95ce1ee40b359670e7",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/04-natural-cave-ore.png",
+      "bytes": 162932,
+      "sha256": "4c1d84cf54f0c645051e8e50651cb4b32b62a578ab3a2f529ecc8e2ea71ab582",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/05-resource-meadow.png",
+      "bytes": 371476,
+      "sha256": "7b59979f2f737ae730f22d57a713020cc8e92fd408631401308c2f5607ff48b7",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/06-berry-ready-empty.png",
+      "bytes": 214963,
+      "sha256": "1ac8795bc03520f8e84f1d5f85f58b192e24d9afc358fc9eb80cd91d9063d0f4",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/07-reed-water.png",
+      "bytes": 147717,
+      "sha256": "a921e40aa2de1df864277cd78c89ff096269d6bc84a513ede53e054d6890af0c",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/08-new-items-inventory.png",
+      "bytes": 238905,
+      "sha256": "a96dae3d17a3edc89db0605d48dd5d0417b74191be17863124cc51780b477d9a",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/09-tool-tiers-hotbar.png",
+      "bytes": 744912,
+      "sha256": "cffa258668c871a1f7905df93e1a3f753959359771d4a787068b3133390ad382",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/10-iron-armor-equipped.png",
+      "bytes": 460889,
+      "sha256": "47627e7887ffae473d49ebc48d95cbe346586106853e3f7fa47dd71b156f5e55",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/11-health-hud.png",
+      "bytes": 815320,
+      "sha256": "3a7ea089df9b230fb1eb1fb9ed4b1419ea0c08e7b13dcd6013cb8fe7f95f5ee3",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/12-crafting-2x2-inventory.png",
+      "bytes": 234517,
+      "sha256": "3b4a6c88273c8c2ee90ad781412fc23783ee96d611829839357b3394ea23ae81",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/13-workbench-3x3-pickaxe-preview.png",
+      "bytes": 578831,
+      "sha256": "914e10273cdf77b12337cdbf6b7e4e5fb724e54b47a9636d81b64100c40ee02b",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/14-placed-workbench-world.png",
+      "bytes": 702399,
+      "sha256": "836b4a8199e8ddaef4c831aee4f2105aa6c78a5617df82f367e5afbff0f31abf",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/15-furnace-smelting-progress.png",
+      "bytes": 585567,
+      "sha256": "81b69aa90ad8345d07c8c2e728dea6b7e29ada0090f6eaae204949b234080670",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-2/16-furnace-output.png",
+      "bytes": 590031,
+      "sha256": "a66c54d4ac4c01ff373201173f6035ab20d580a5ae4a26f97e78889bf8bf36a8",
+      "action": "DELETE_STALE_PHASE_5_2"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/01-river-bank-channel.png",
+      "bytes": 560994,
+      "sha256": "dee56a2a0013f6db19f397826508fb7df791a541892605968b0112c6ae21fe20",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/02-non-mountain-slope.png",
+      "bytes": 555231,
+      "sha256": "89a6c5b8dba484c14c7e166d83d6afc7140b7bc04181b129a2c03827cb36789c",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/03-mountain-stone-slope.png",
+      "bytes": 592434,
+      "sha256": "074c4dd16615a783278ff193a27dc741e03c3e8b74b26237bab6535d46bcfbdb",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/04-asian-cutout-flora-tea-bush.png",
+      "bytes": 620839,
+      "sha256": "6dfb8f81aba1c1c58a5832bfbba34d89faa1e59ebe856759185568fe4fcc3535",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-asian-magnolia-sakura.png",
+      "bytes": 622484,
+      "sha256": "497a4179b165684e6e6b6d18010a4c836cf37498f06f87035e3e95788d2ce4ae",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-0.png",
+      "bytes": 894845,
+      "sha256": "441e390fc934d55ccdb0fcd2e8c0d6eea143841c41dc54473db5ef94d3a1032e",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/05-rainbow-spectrum-time-8.png",
+      "bytes": 906322,
+      "sha256": "798f06220b35f327656562a192724cfdd07e24045a6491cb4652163c8e73cd10",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/06-rainbow-white-trunk-ground-flora.png",
+      "bytes": 827266,
+      "sha256": "04e2de01330f7ed9506a88779fbee88acae73edce3fa0630ece6737c93e79cef",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/07-rainbow-pond-two-cell-sand-banks.png",
+      "bytes": 215424,
+      "sha256": "d253647f3601f763ee2f71f566ac0b8f5c1273c6bc348b263c3c755e92acca0e",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/08-smooth-asian-transition.png",
+      "bytes": 511397,
+      "sha256": "b32fa3e54d3ba0a94897963900ae5af3a5a89942784662a0b10792f4fc642acd",
+      "action": "PRESERVE"
+    },
+    {
+      "path": "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/09-smooth-rainbow-transition.png",
+      "bytes": 681606,
+      "sha256": "ed0da6b3392f3bfc3ef9ae0cef07ce0089413c0cfae48f82322c812449b40fe7",
+      "action": "PRESERVE"
+    }
+  ],
+  "preserveCount": 11,
+  "deleteCount": 16,
+  "reviewUntouchedCount": 0
+}

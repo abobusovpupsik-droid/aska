@@ -1,0 +1,81 @@
+{
+  "phase": "5.4.6",
+  "auditDateLocal": "2026-12-07",
+  "rootsScanned": [
+    "docs/qa",
+    "screenshots"
+  ],
+  "mediaExtensions": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".mp4",
+    ".webm",
+    ".mov",
+    ".avi",
+    ".mkv"
+  ],
+  "result": "PASS",
+  "counts": {
+    "currentMedia": 44,
+    "acceptedPhase545VisualAcceptance": 11,
+    "acceptedPhase546VisualReview": 13,
+    "ignoredTemporaryPhase546AttemptMedia": 20,
+    "stalePhase53AttemptMedia": 0,
+    "stalePhase54AttemptMedia": 0,
+    "stalePhase545AttemptMedia": 0,
+    "mediaOutsideApprovedEvidence": 20,
+    "screenshotsDirectoryMedia": 0
+  },
+  "acceptedPhase546Breakdown": {
+    "inventoryAndHotbarReview": 5,
+    "loadingProgressLowHighReview": 2,
+    "loadingSandWorkerFlowReview": 2,
+    "stageEMeshReadyLowHighCapture": 2,
+    "stageEFullReadyLowHighCapture": 2
+  },
+  "approvedEvidence": [
+    "docs/qa/phase-5-4-5/visual-acceptance-current-2026-12-07/",
+    "docs/qa/phase-5-4-6/visual-review-2026-12-19/",
+    "docs/qa/phase-5-4-6/loading-progress-visual-2026-12-07/",
+    "docs/qa/phase-5-4-6/loading-sand-visual-2026-12-07/",
+    "docs/qa/phase-5-4-6/stage-e-capture-proof-2026-12-07/",
+    "docs/qa/phase-5-4-6/stage-e-full-ready-captures-2026-12-07/"
+  ],
+  "temporaryCaptureDirectoriesIgnored": [
+    "docs/qa/phase-5-4-6/visual-attempt-*/",
+    "docs/qa/phase-5-4-6/*-attempt-*/"
+  ],
+  "stalePriorPhaseAttemptsPresent": [],
+  "screenshotsDirectory": {
+    "exists": true,
+    "containsFiles": false,
+    "ignoredBy": ".gitignore: screenshots/"
+  },
+  "acceptedPhase545HashesVerifiedAgainst": "docs/qa/phase-5-4-6/cleanup-media-manifest-2026-12-18.json",
+  "acceptedPhase545HashesMatched": 11,
+  "newStageEFullReadyCaptures": [
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-full-ready-captures-2026-12-07/low-full-ready-capture.png",
+      "tier": "low",
+      "sha256": "99cb5682de56ab6911d0af5863fda4bab5614098bece43c30b9843f290528612",
+      "report": "docs/qa/phase-5-4-6/stage-e-full-ready-captures-2026-12-07/low-stage-e.json",
+      "captureMode": "headless Chromium + SwiftShader; real full-ready state; performance.now not frozen; loading UI held only after readiness while screenshot was captured"
+    },
+    {
+      "path": "docs/qa/phase-5-4-6/stage-e-full-ready-captures-2026-12-07/high-full-ready-capture.png",
+      "tier": "high",
+      "sha256": "da6111ac6bc49847e3c73910ad3a5f5363d8d62fa76e093bf8f932aacc0f1c4e",
+      "report": "docs/qa/phase-5-4-6/stage-e-full-ready-captures-2026-12-07/high-stage-e.json",
+      "captureMode": "headless Chromium + SwiftShader; real full-ready state; performance.now not frozen; loading UI held only after readiness while screenshot was captured"
+    }
+  ],
+  "previousAudit": {
+    "path": "docs/qa/phase-5-4-6/media-audit-after-stage-e-captures-2026-12-07.json",
+    "mediaCountAtThatAudit": 42,
+    "note": "This follow-up adds the Low/High full-ready UI screenshots and their runtime JSON reports."
+  },
+  "note": "Current inventory: 44 media files = 11 accepted Phase 5.4.5 images, 13 Phase 5.4.6 review captures (5 inventory/hotbar, 2 loading-progress, 2 loading-sand worker-flow, 2 Stage E mesh-ready, 2 Stage E full-ready), and 20 older Phase 5.4.6 attempt images confined to ignored attempt directories. Both full-ready screenshot runs report 9/9 applied, phase ready at 100%, 20/20 renderer warm-up frames, nine mesh-ready→applied transitions meeting the 120 ms minimum, subsequent direct PLAYING, and zero browser errors. The screenshot harness holds the loading DOM only after warm-up is complete and does not freeze performance.now; screenshot-hold durations are not load-latency or target-GPU measurements. Final user visual sign-off remains open. No stale Phase 5.3/5.4/5.4.5 media was found; screenshots/ is empty; all 11 accepted Phase 5.4.5 hashes match the cleanup manifest."
+}

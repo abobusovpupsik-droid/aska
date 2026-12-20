@@ -1,9 +1,24 @@
-import { Inventory, MAX_STACK, ARMOR_SLOT_ORDER, type Slot, type SlotArea } from './Inventory';
+import { Inventory, MAX_STACK, ARMOR_SLOT_ORDER, type InventorySnapshot, type Slot, type SlotArea } from './Inventory';
 import { getItemDef, isEquipment, maxDurabilityOf } from './items';
 import { makeItemIcon } from './ItemIcons';
 import { matchRecipe, countCraftable, craftIntoInventory, returnGridItems, type CraftGrid, type Recipe } from './Crafting';
 import { burnSeconds, type FurnaceState } from './Furnace';
 import { findSmeltRecipe } from './Crafting';
+import {
+  categoryEntries,
+  groupRecipeBookEntries,
+  ingredientAvailability,
+  isRecipeIngredientMatch,
+  recipeCategory,
+  recipeCategoryLabel,
+  recipeIngredients,
+  recipeLocationAvailable,
+  recipeSearchMatches,
+  recipeStationLabel,
+  type RecipeBookEntry,
+  type RecipeCategory,
+  type RecipeBookStation,
+} from './RecipeBook';
 
 /**
  * ИНВЕНТАРЬ-UI ASKA (Ф5-1):
@@ -15,6 +30,7 @@ import { findSmeltRecipe } from './Crafting';
  */
 type ScreenMode = 'hand' | 'workbench' | 'furnace';
 type UiSlotArea = SlotArea | 'craft' | 'result' | 'furnaceInput' | 'furnaceFuel' | 'furnaceOutput';
+const ARMOR_LABEL_RU = ['Голова', 'Грудь', 'Ноги', 'Ступни'] as const;
 
 export class InventoryScreen {
   readonly inventory = new Inventory();
@@ -30,10 +46,26 @@ export class InventoryScreen {
   private furnaceOutputView!: SlotView;
   private furnaceProgressFill!: HTMLElement;
   private furnaceFuelFill!: HTMLElement;
+  private recipeBookToggle!: HTMLButtonElement;
+  private recipeBookPanel!: HTMLElement;
+  private recipeBookSearch!: HTMLInputElement;
+  private recipeBookIngredient!: HTMLInputElement;
+  private recipeBookStation!: HTMLSelectElement;
+  private recipeBookAvailableOnly!: HTMLInputElement;
+  private recipeBookCategories!: HTMLElement;
+  private recipeBookList!: HTMLElement;
+  private recipeBookDetails!: HTMLElement;
+  private recipeBookOpen = false;
+  private recipeBookCategory: RecipeCategory = 'all';
+  private recipeBookLocationFilter: 'current' | 'all' | RecipeBookStation = 'current';
+  private recipeBookSelectedKey: string | null = null;
+  private lastRecipeBookFurnaceStateKey = '';
+  private readonly recipeBookEntries = groupRecipeBookEntries();
 
   private hotbarRoot: HTMLElement;
   private screenRoot: HTMLElement;
   private hotbarSlots: SlotView[] = [];
+  private inventoryHotbarSlots: SlotView[] = [];
   private mainSlots: SlotView[] = [];
   private craftSlots: SlotView[] = [];
   private armorSlots: SlotView[] = [];
@@ -67,7 +99,7 @@ export class InventoryScreen {
         <div class="inv-hint">ЛКМ — взять/положить · ПКМ — половина / 1 шт · E или Esc — закрыть</div>
         <div class="inv-body">
           <div class="inv-left">
-            <div class="inv-grid-label">Экипировка · head / chest / legs / feet</div>
+            <div class="inv-grid-label">Экипировка · голова / грудь / ноги / ступни</div>
             <div class="inv-armor-grid" id="inv-armor"></div>
             <div class="inv-grid-label">Предметы</div>
             <div class="inv-grid inv-grid-main" id="inv-main"></div>
@@ -75,6 +107,9 @@ export class InventoryScreen {
             <div class="inv-grid inv-grid-hotbar" id="inv-hotbar"></div>
           </div>
           <div class="inv-craft" id="inv-right">
+            <div class="inv-right-actions">
+              <button class="recipe-book-toggle" id="recipe-book-toggle" type="button" aria-expanded="false" aria-controls="recipe-book-panel">Книга рецептов</button>
+            </div>
             <div id="craft-panel">
               <div class="inv-grid-label" id="craft-label">Крафт 2×2</div>
               <div class="inv-grid inv-grid-craft" id="inv-craft"></div>
@@ -94,6 +129,35 @@ export class InventoryScreen {
               <div class="furnace-meter furnace-fuel-meter" aria-label="Остаток топлива"><div id="furnace-fuel-fill"></div></div>
               <div class="inv-recipe" id="furnace-status">Положите сырьё и топливо</div>
             </div>
+            <section class="recipe-book-panel hidden" id="recipe-book-panel" role="region" aria-labelledby="recipe-book-title">
+              <div class="recipe-book-head">
+                <h2 id="recipe-book-title">Книга рецептов</h2>
+                <button class="recipe-book-close" id="recipe-book-close" type="button">Назад</button>
+              </div>
+              <div class="recipe-book-filters">
+                <label>Поиск по рецепту
+                  <input id="recipe-book-search" type="search" autocomplete="off" placeholder="Например, кирка или чай" />
+                </label>
+                <label>Фильтр по ингредиенту
+                  <input id="recipe-book-ingredient" type="search" autocomplete="off" placeholder="Например, палка или волокно" />
+                </label>
+                <label>Станция
+                  <select id="recipe-book-station">
+                    <option value="current">Эта станция</option>
+                    <option value="all">Все станции</option>
+                    <option value="hand">Инвентарь · 2×2</option>
+                    <option value="workbench">Верстак · 3×3</option>
+                    <option value="furnace">Печь · плавка</option>
+                  </select>
+                </label>
+                <label class="recipe-book-available-filter">
+                  <input id="recipe-book-available" type="checkbox" /> Только доступные
+                </label>
+              </div>
+              <div class="recipe-book-categories" id="recipe-book-categories" role="group" aria-label="Категория рецепта"></div>
+              <div class="recipe-book-list" id="recipe-book-list" role="list" aria-label="Список рецептов"></div>
+              <div class="recipe-book-details" id="recipe-book-details" aria-live="polite"></div>
+            </section>
           </div>
         </div>
       </div>`;
@@ -111,11 +175,22 @@ export class InventoryScreen {
     this.furnacePanel = this.screenRoot.querySelector('#furnace-panel')!;
     this.furnaceProgressFill = this.screenRoot.querySelector('#furnace-progress-fill')!;
     this.furnaceFuelFill = this.screenRoot.querySelector('#furnace-fuel-fill')!;
+    this.recipeBookToggle = this.screenRoot.querySelector('#recipe-book-toggle')!;
+    this.recipeBookPanel = this.screenRoot.querySelector('#recipe-book-panel')!;
+    this.recipeBookSearch = this.screenRoot.querySelector('#recipe-book-search')!;
+    this.recipeBookIngredient = this.screenRoot.querySelector('#recipe-book-ingredient')!;
+    this.recipeBookStation = this.screenRoot.querySelector('#recipe-book-station')!;
+    this.recipeBookAvailableOnly = this.screenRoot.querySelector('#recipe-book-available')!;
+    this.recipeBookCategories = this.screenRoot.querySelector('#recipe-book-categories')!;
+    this.recipeBookList = this.screenRoot.querySelector('#recipe-book-list')!;
+    this.recipeBookDetails = this.screenRoot.querySelector('#recipe-book-details')!;
 
     for (let i = 0; i < ARMOR_SLOT_ORDER.length; i++) {
       const view = new SlotView('armor', i, (area, idx, mode) => this.handleSlotClick(area as SlotArea, idx, mode));
       view.element.dataset.armorSlot = ARMOR_SLOT_ORDER[i];
-      view.element.title = `Слот: ${ARMOR_SLOT_ORDER[i]}`;
+      view.element.dataset.armorSlotLabel = ARMOR_LABEL_RU[i];
+      view.element.title = `Слот брони: ${ARMOR_LABEL_RU[i]}`;
+      view.element.setAttribute('aria-label', `Броня: ${ARMOR_LABEL_RU[i]}, пусто`);
       this.armorSlots.push(view);
       armorGrid.appendChild(view.element);
     }
@@ -127,6 +202,7 @@ export class InventoryScreen {
     for (let i = 0; i < 9; i++) {
       const view = new SlotView('hotbar', i, (area, idx, mode) => this.handleSlotClick(area as SlotArea, idx, mode));
       this.mainSlots.push(view); // экранный хотбар (те же слоты)
+      this.inventoryHotbarSlots.push(view);
       hotbarGrid.appendChild(view.element);
       const hotbarView = new SlotView('hotbar', i, (area, idx, mode) => this.handleSlotClick(area as SlotArea, idx, mode), true);
       this.hotbarSlots.push(hotbarView);
@@ -148,6 +224,33 @@ export class InventoryScreen {
     this.screenRoot.querySelector('#furnace-input')!.appendChild(this.furnaceInputView.element);
     this.screenRoot.querySelector('#furnace-fuel')!.appendChild(this.furnaceFuelView.element);
     this.screenRoot.querySelector('#furnace-output')!.appendChild(this.furnaceOutputView.element);
+    this.buildRecipeBookCategories();
+    this.recipeBookToggle.addEventListener('click', () => this.setRecipeBookOpen(!this.recipeBookOpen));
+    this.recipeBookPanel.querySelector('#recipe-book-close')!.addEventListener('click', () => this.setRecipeBookOpen(false));
+    this.recipeBookSearch.addEventListener('input', () => this.renderRecipeBook());
+    this.recipeBookIngredient.addEventListener('input', () => this.renderRecipeBook());
+    this.recipeBookStation.addEventListener('change', () => {
+      this.recipeBookLocationFilter = this.recipeBookStation.value as 'current' | 'all' | RecipeBookStation;
+      this.renderRecipeBook();
+    });
+    this.recipeBookAvailableOnly.addEventListener('change', () => this.renderRecipeBook());
+    this.recipeBookList.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-recipe-key]') : null;
+      if (!target) return;
+      this.recipeBookSelectedKey = target.dataset.recipeKey ?? null;
+      this.renderRecipeBook();
+    });
+    this.recipeBookDetails.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-recipe-autofill]') : null;
+      if (target) this.autofillSelectedRecipe();
+    });
+    this.screenRoot.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.recipeBookOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.setRecipeBookOpen(false);
+      }
+    });
     this.setMode('hand');
 
     // Выбор слота 1–9 + колесо (когда инвентарь закрыт)
@@ -218,6 +321,14 @@ export class InventoryScreen {
     return this.held;
   }
 
+  snapshotState(): InventorySnapshot { return this.inventory.snapshot(this.held); }
+
+  restoreState(snapshot?: InventorySnapshot): void {
+    this.held = this.inventory.restore(snapshot);
+    this.updateHeldStackEl();
+    this.renderAll();
+  }
+
   /** Источник для постановки блока: только блоки, не инструменты */
   get selectedBlockId(): number | null {
     const s = this.inventory.getSelected();
@@ -282,8 +393,8 @@ export class InventoryScreen {
 
   private setMode(mode: ScreenMode): void {
     this.mode = mode;
-    this.craftPanel.classList.toggle('hidden', mode === 'furnace');
-    this.furnacePanel.classList.toggle('hidden', mode !== 'furnace');
+    this.craftPanel.classList.toggle('hidden', mode === 'furnace' || this.recipeBookOpen);
+    this.furnacePanel.classList.toggle('hidden', mode !== 'furnace' || this.recipeBookOpen);
     this.titleEl.textContent = mode === 'workbench' ? 'Верстак · крафт' : mode === 'furnace' ? 'Печь' : 'Инвентарь и крафт';
     this.craftLabelEl.textContent = mode === 'workbench' ? 'Крафт 3×3' : 'Крафт 2×2';
     this.rightPanel.classList.toggle('furnace-mode', mode === 'furnace');
@@ -305,6 +416,7 @@ export class InventoryScreen {
   }
 
   close(): void {
+    if (this.recipeBookOpen) this.setRecipeBookOpen(false, false);
     this.returnCraftToInventory();
     this.isOpenFlag = false;
     this.returnHeldToInventory();
@@ -482,6 +594,208 @@ export class InventoryScreen {
     }
   }
 
+  private buildRecipeBookCategories(): void {
+    const categories: RecipeCategory[] = ['all', 'materials', 'blocks', 'functional', 'decor', 'tools', 'weapons', 'armor', 'food', 'furnace'];
+    for (const category of categories) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'recipe-book-category';
+      button.dataset.recipeCategory = category;
+      button.textContent = recipeCategoryLabel(category);
+      button.setAttribute('aria-pressed', String(category === this.recipeBookCategory));
+      button.addEventListener('click', () => {
+        this.recipeBookCategory = category;
+        this.renderRecipeBook();
+      });
+      this.recipeBookCategories.appendChild(button);
+    }
+  }
+
+  private setRecipeBookOpen(open: boolean, restoreFocus = true): void {
+    this.recipeBookOpen = open;
+    this.recipeBookToggle.setAttribute('aria-expanded', String(open));
+    this.recipeBookToggle.textContent = open ? 'Скрыть книгу' : 'Книга рецептов';
+    this.recipeBookPanel.classList.toggle('hidden', !open);
+    this.rightPanel.classList.toggle('recipe-book-open', open);
+    this.screenRoot.querySelector('.inv-panel')?.classList.toggle('recipe-book-open', open);
+    this.craftPanel.classList.toggle('hidden', open || this.mode === 'furnace');
+    this.furnacePanel.classList.toggle('hidden', open || this.mode !== 'furnace');
+    if (open) {
+      this.renderRecipeBook();
+      requestAnimationFrame(() => this.recipeBookSearch.focus());
+    } else if (restoreFocus && this.isOpenFlag) {
+      this.recipeBookToggle.focus();
+    }
+  }
+
+  private currentRecipeBookStation(): RecipeBookStation {
+    return this.mode === 'furnace' ? 'furnace' : this.mode;
+  }
+
+  private currentCraftGridOptions(): { width: number; height: number; gridIndices: number[] } {
+    return this.mode === 'workbench'
+      ? { width: 3, height: 3, gridIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8] }
+      : { width: 2, height: 2, gridIndices: [0, 1, 3, 4] };
+  }
+
+  private recipeBookFurnaceStateKey(): string {
+    const state = this.furnaceState;
+    const part = (slot: Slot) => slot ? `${slot.id}:${slot.count}` : '-';
+    return state ? [part(state.input), part(state.fuel), part(state.output)].join('|') : 'none';
+  }
+
+  private matchesRecipeBookLocation(entry: RecipeBookEntry): boolean {
+    if (this.recipeBookLocationFilter === 'all') return true;
+    if (this.recipeBookLocationFilter === 'current') return recipeLocationAvailable(entry, this.currentRecipeBookStation());
+    if (this.recipeBookLocationFilter === 'hand') return entry.station === 'hand';
+    if (this.recipeBookLocationFilter === 'workbench') return entry.station !== 'furnace';
+    return entry.station === 'furnace';
+  }
+
+  private recipeBookAvailability(entry: RecipeBookEntry) {
+    return ingredientAvailability(
+      this.inventory,
+      entry,
+      this.currentRecipeBookStation(),
+      this.currentCraftGridOptions(),
+      this.furnaceState,
+    );
+  }
+
+  private renderRecipeBook(): void {
+    if (!this.recipeBookOpen) return;
+    this.lastRecipeBookFurnaceStateKey = this.recipeBookFurnaceStateKey();
+    const categoryFiltered = categoryEntries(this.recipeBookEntries, this.recipeBookCategory);
+    const search = this.recipeBookSearch.value;
+    const ingredient = this.recipeBookIngredient.value;
+    const availability = new Map<string, ReturnType<InventoryScreen['recipeBookAvailability']>>();
+    const filtered = categoryFiltered.filter((entry) => {
+      if (!this.matchesRecipeBookLocation(entry)) return false;
+      if (!recipeSearchMatches(entry, search) || !isRecipeIngredientMatch(entry, ingredient)) return false;
+      const state = this.recipeBookAvailability(entry);
+      availability.set(entry.key, state);
+      return !this.recipeBookAvailableOnly.checked || !!state.craftPlan || !!state.furnacePlan;
+    });
+
+    if (!filtered.some((entry) => entry.key === this.recipeBookSelectedKey)) {
+      this.recipeBookSelectedKey = filtered[0]?.key ?? null;
+    }
+    for (const button of this.recipeBookCategories.querySelectorAll<HTMLButtonElement>('[data-recipe-category]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.recipeCategory === this.recipeBookCategory));
+    }
+    this.recipeBookList.replaceChildren();
+    for (const entry of filtered) {
+      const state = availability.get(entry.key) ?? this.recipeBookAvailability(entry);
+      const item = document.createElement('div');
+      item.className = 'recipe-book-row-wrap';
+      item.setAttribute('role', 'listitem');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'recipe-book-row';
+      button.dataset.recipeKey = entry.key;
+      button.setAttribute('aria-pressed', String(entry.key === this.recipeBookSelectedKey));
+      const icon = makeItemIcon(entry.out.id, 32);
+      icon.classList.add('recipe-book-icon');
+      icon.setAttribute('aria-hidden', 'true');
+      button.appendChild(icon);
+      const copy = document.createElement('span');
+      copy.className = 'recipe-book-row-copy';
+      const name = document.createElement('span');
+      name.className = 'recipe-book-row-name';
+      const outputName = getItemDef(entry.out.id)?.ruName ?? `Предмет ${entry.out.id}`;
+      name.textContent = `${outputName}${entry.out.count > 1 ? ` ×${entry.out.count}` : ''}`;
+      const meta = document.createElement('span');
+      meta.className = 'recipe-book-row-meta';
+      const availabilityLabel = state.craftPlan || state.furnacePlan
+        ? entry.kind === 'smelt' ? state.reason : `Доступно · ${state.craftCount} крафт.`
+        : state.reason;
+      meta.textContent = `${recipeStationLabel(entry.station)} · ${recipeCategoryLabel(recipeCategory(entry))} · ${availabilityLabel}`;
+      copy.append(name, meta);
+      button.appendChild(copy);
+      item.appendChild(button);
+      this.recipeBookList.appendChild(item);
+    }
+    this.renderRecipeBookDetails(filtered, availability);
+  }
+
+  private renderRecipeBookDetails(
+    visible: readonly RecipeBookEntry[],
+    availability: ReadonlyMap<string, ReturnType<InventoryScreen['recipeBookAvailability']>>,
+  ): void {
+    this.recipeBookDetails.replaceChildren();
+    const entry = visible.find((item) => item.key === this.recipeBookSelectedKey);
+    if (!entry) {
+      const empty = document.createElement('p');
+      empty.className = 'recipe-book-empty';
+      empty.textContent = 'Рецепты не найдены. Измените поиск или фильтр.';
+      this.recipeBookDetails.appendChild(empty);
+      return;
+    }
+    const state = availability.get(entry.key) ?? this.recipeBookAvailability(entry);
+    const heading = document.createElement('div');
+    heading.className = 'recipe-book-detail-heading';
+    const outputIcon = makeItemIcon(entry.out.id, 40);
+    outputIcon.classList.add('recipe-book-output-icon');
+    outputIcon.setAttribute('aria-hidden', 'true');
+    heading.appendChild(outputIcon);
+    const title = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = getItemDef(entry.out.id)?.ruName ?? `Предмет ${entry.out.id}`;
+    const output = document.createElement('span');
+    output.textContent = `Результат: ${entry.out.count} шт.`;
+    title.append(name, output);
+    heading.appendChild(title);
+    this.recipeBookDetails.appendChild(heading);
+
+    const station = document.createElement('p');
+    station.textContent = `Станция: ${recipeStationLabel(entry.station)}${entry.station === 'hand' && this.mode === 'workbench' ? ' · доступен и у верстака' : ''}`;
+    const ingredients = document.createElement('p');
+    const inputNames = recipeIngredients(entry);
+    const inputSummary = entry.variants.length > 1
+      ? `любой вариант: ${inputNames.slice(0, 3).join(' · ')}${inputNames.length > 3 ? ` и ещё ${inputNames.length - 3}` : ''}`
+      : inputNames.join(' + ');
+    ingredients.textContent = `Ингредиенты: ${inputSummary}`;
+    const status = document.createElement('p');
+    status.className = 'recipe-book-availability';
+    status.setAttribute('role', 'status');
+    status.textContent = state.craftPlan || state.furnacePlan
+      ? entry.kind === 'smelt' ? `Доступно: ${state.reason}` : `Доступно: до ${state.craftCount} крафтов · ${state.reason}`
+      : `Недоступно: ${state.reason}`;
+    this.recipeBookDetails.append(station, ingredients, status);
+
+    const autofill = document.createElement('button');
+    autofill.type = 'button';
+    autofill.className = 'recipe-book-autofill';
+    autofill.dataset.recipeAutofill = 'true';
+    autofill.textContent = entry.kind === 'smelt' ? 'Выложить в печь' : 'Выложить в сетку';
+    autofill.disabled = !state.craftPlan && !state.furnacePlan;
+    autofill.setAttribute('aria-label', `${autofill.textContent}: ${name.textContent}`);
+    this.recipeBookDetails.appendChild(autofill);
+  }
+
+  private autofillSelectedRecipe(): void {
+    const entry = this.recipeBookEntries.find((item) => item.key === this.recipeBookSelectedKey);
+    if (!entry) return;
+    const assessment = this.recipeBookAvailability(entry);
+    if (entry.kind === 'craft' && assessment.craftPlan) {
+      this.inventory.restore(assessment.craftPlan.snapshot);
+      this.refreshRecipe();
+      this.setRecipeBookOpen(false);
+      this.renderAll();
+      return;
+    }
+    if (entry.kind === 'smelt' && assessment.furnacePlan && this.furnaceState) {
+      this.inventory.restore(assessment.furnacePlan.snapshot);
+      Object.assign(this.furnaceState, assessment.furnacePlan.state);
+      this.setRecipeBookOpen(false);
+      this.renderAll();
+      return;
+    }
+    // Inventory/furnace state may change between rendering and activation.
+    // Re-render the availability message without mutating any items.
+    this.renderRecipeBook();
+  }
+
   private ensureHeldStackEl(): HTMLElement {
     if (!this.heldStackEl) {
       const el = document.createElement('div');
@@ -504,7 +818,7 @@ export class InventoryScreen {
     }
     const el = this.ensureHeldStackEl();
     el.innerHTML = '';
-    el.appendChild(makeItemIcon(this.held.id, 40));
+    el.appendChild(makeItemIcon(this.held.id));
     if (this.held.count > 1) {
       const badge = document.createElement('span');
       badge.className = 'stack-count';
@@ -527,6 +841,7 @@ export class InventoryScreen {
     for (const view of this.armorSlots) view.render(this.inventory);
     this.resultSlot?.renderRecipe(this.currentRecipe?.out ?? null);
     this.renderFurnaceSlots();
+    if (this.recipeBookOpen) this.renderRecipeBook();
   }
 
   private renderFurnaceSlots(): void {
@@ -550,11 +865,13 @@ export class InventoryScreen {
     else if (state.output && state.output.id !== recipe.out.id) status.textContent = 'Освободите слот результата';
     else if (state.burnTime <= 0 && (!state.fuel || burnSeconds(state.fuel.id) <= 0)) status.textContent = 'Нет топлива';
     else status.textContent = `Плавка · ${Math.round(state.progress * 100)}% · топливо ${state.burnTime.toFixed(1)} с`;
+    if (this.recipeBookOpen && this.recipeBookFurnaceStateKey() !== this.lastRecipeBookFurnaceStateKey) this.renderRecipeBook();
   }
 
   private renderHotbar(): void {
     for (const view of this.hotbarSlots) view.render(this.inventory);
     this.hotbarSlots.forEach((view, i) => view.setActive(i === this.inventory.selected));
+    this.inventoryHotbarSlots.forEach((view, i) => view.setActive(i === this.inventory.selected));
   }
 
   dispose(): void {
@@ -602,7 +919,36 @@ class SlotView {
 
     el.dataset.slotArea = String(this.area);
     el.dataset.slotIndex = String(this.index);
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', `${this.slotLabel()}: пусто`);
+    if (this.area === 'hotbar') {
+      el.setAttribute('aria-pressed', 'false');
+      el.setAttribute('aria-keyshortcuts', String(this.index + 1));
+    }
+    el.tabIndex = 0;
 
+    const activate = (mode: 'lmb' | 'rmb', shift: boolean): void => {
+      if (el.getAttribute('aria-disabled') === 'true') return;
+      this.onClick(this.area, this.index, mode, shift);
+    };
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.repeat) activate('lmb', e.shiftKey);
+      } else if (e.key === ' ') {
+        // Match native button behavior: Space activates on keyup, once.
+        e.preventDefault();
+      } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+        e.preventDefault();
+        if (!e.repeat) activate('rmb', e.shiftKey);
+      }
+    });
+    el.addEventListener('keyup', (e) => {
+      if (e.key === ' ') {
+        e.preventDefault();
+        activate('lmb', e.shiftKey);
+      }
+    });
     el.addEventListener('mousedown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -613,13 +959,36 @@ class SlotView {
     this.element = el;
   }
 
+  private slotLabel(): string {
+    if (this.isHotbar) return `Хотбар, слот ${this.index + 1}`;
+    switch (this.area) {
+      case 'armor': return `Броня: ${ARMOR_LABEL_RU[this.index] ?? `слот ${this.index + 1}`}`;
+      case 'main': return `Инвентарь, слот ${this.index + 1}`;
+      case 'hotbar': return `Хотбар, слот ${this.index + 1}`;
+      case 'craft': return `Сетка крафта, слот ${this.index + 1}`;
+      case 'result': return 'Результат крафта';
+      case 'furnaceInput': return 'Вход печи';
+      case 'furnaceFuel': return 'Топливо печи';
+      case 'furnaceOutput': return 'Выход печи';
+    }
+  }
+
+  private describeStack(stack: Slot): string {
+    if (!stack) return `${this.slotLabel()}: пусто`;
+    const name = getItemDef(stack.id)?.ruName ?? 'Предмет';
+    return `${this.slotLabel()}: ${name}, количество ${stack.count}`;
+  }
+
   setIndex(index: number): void {
     this.index = index;
     this.element.dataset.slotIndex = String(index);
+    this.element.setAttribute('aria-label', `${this.slotLabel()}: пусто`);
+    if (this.area === 'hotbar') this.element.setAttribute('aria-keyshortcuts', String(index + 1));
   }
 
   setActive(active: boolean): void {
     this.element.classList.toggle('active', active);
+    if (this.area === 'hotbar') this.element.setAttribute('aria-pressed', String(active));
   }
 
   /** Слот результата крафта: показываем «превью» без реального стака */
@@ -629,16 +998,24 @@ class SlotView {
     this.durTrack.classList.add('hidden');
     if (!out) {
       this.element.classList.remove('has-result');
+      this.element.setAttribute('aria-disabled', 'true');
+      this.element.setAttribute('aria-label', `${this.slotLabel()}: рецепт недоступен`);
+      delete this.element.dataset.tooltip;
       delete this.element.dataset.resultItemId;
       delete this.element.dataset.resultCount;
+      this.element.title = '';
       return;
     }
     this.element.classList.add('has-result');
+    this.element.setAttribute('aria-disabled', 'false');
     this.element.dataset.resultItemId = String(out.id);
     this.element.dataset.resultCount = String(out.count);
-    this.iconHost.appendChild(makeItemIcon(out.id, 40));
+    this.iconHost.appendChild(makeItemIcon(out.id));
     if (out.count > 1) this.countEl.textContent = String(out.count);
-    this.element.title = getItemDef(out.id)?.ruName ?? '';
+    const itemName = getItemDef(out.id)?.ruName ?? 'Предмет';
+    this.element.title = `${itemName} ×${out.count}`;
+    this.element.dataset.tooltip = `${itemName} ×${out.count}`;
+    this.element.setAttribute('aria-label', `${this.slotLabel()}: ${itemName}, количество ${out.count}`);
   }
 
   render(inventory: Inventory, stackOverride?: Slot): void {
@@ -651,21 +1028,31 @@ class SlotView {
     this.countEl.textContent = '';
     this.durTrack.classList.add('hidden');
     if (stack) {
-      this.iconHost.appendChild(makeItemIcon(stack.id, this.isHotbar ? 40 : 40));
+      this.iconHost.appendChild(makeItemIcon(stack.id));
       if (stack.count > 1) this.countEl.textContent = String(stack.count);
       const def = getItemDef(stack.id);
-      this.element.title = `${def?.ruName ?? '?'} ×${stack.count}`;
+      const itemName = def?.ruName ?? 'Предмет';
+      const tooltip = `${itemName} ×${stack.count}`;
+      this.element.title = tooltip;
+      this.element.dataset.tooltip = tooltip;
+      this.element.removeAttribute('aria-disabled');
+      this.element.setAttribute('aria-label', this.describeStack(stack));
       const maxDurability = maxDurabilityOf(stack.id);
       if (isEquipment(stack.id) && maxDurability > 0 && stack.durability < maxDurability) {
         const f = Math.max(0, stack.durability / maxDurability);
         this.durTrack.classList.remove('hidden');
         this.durFill.style.width = `${(f * 100).toFixed(1)}%`;
+        this.element.setAttribute('aria-label', `${this.describeStack(stack)}, прочность ${stack.durability} из ${maxDurability}`);
         // зелёный → жёлтый → красный
         const hue = 120 * f;
-        this.durFill.style.background = `hsl(${hue.toFixed(0)}, 85%, 46%)`;
+        this.durFill.style.setProperty('--ui-durability-hue', hue.toFixed(0));
       }
     } else {
       this.element.title = '';
+      delete this.element.dataset.tooltip;
+      this.element.setAttribute('aria-label', this.describeStack(null));
+      if (this.area === 'result') this.element.setAttribute('aria-disabled', 'true');
+      else this.element.removeAttribute('aria-disabled');
     }
   }
 }

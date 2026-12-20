@@ -1,0 +1,251 @@
+{
+  "phase": "5.4.6 Stage D",
+  "userLocalDate": "2026-12-07",
+  "generatedAtUTC": "2026-12-20T08:44:11.280Z",
+  "status": "agent frame-by-frame pixel review PASS for all 16 gallery records (14 unique hashes); final user/device visual sign-off remains open",
+  "environment": "Linux sandbox; headless Chromium + SwiftShader; no physical GPU acceptance implied",
+  "viewport": "1440×900 @ DPR 1",
+  "freshCaptureCount": 11,
+  "freshUniqueSha256Count": 10,
+  "galleryCaptureRecords": 16,
+  "galleryUniqueSha256Count": 14,
+  "explainedPixelDuplicateGroups": [
+    {
+      "files": [
+        "05-settings-ultra.png",
+        "10-pause-settings.png"
+      ],
+      "sha256": "3fe8bd497b4707a790fbe2decab1e00e67493948ac8de7fe09cb4b9af2f85b79"
+    },
+    {
+      "files": [
+        "03-full-slot-tooltip.png",
+        "04-inventory-hotbar-row.png"
+      ],
+      "sha256": "6f198826ce0998f9986fca126e7da6b1cfff6bc6bb253985e6b66e62b4858c1c"
+    }
+  ],
+  "duplicateFrame": {
+    "files": [
+      "05-settings-ultra.png",
+      "10-pause-settings.png"
+    ],
+    "reason": "same settings DOM/preset, backdrop disabled; return path differs, not the visible pixels; the distinct route is proved by capture metadata"
+  },
+  "duplicateExistingInventoryFrame": {
+    "files": [
+      "03-full-slot-tooltip.png",
+      "04-inventory-hotbar-row.png"
+    ],
+    "reason": "the prior evidence files have identical SHA-256 and show the same populated inventory/tooltip state; frame 04 is retained as provenance, not counted as a distinct screen"
+  },
+  "includedExistingReviewedFrames": 5,
+  "images": [
+    {
+      "file": "01-main-menu.png",
+      "screen": "main-menu",
+      "sha256": "c7d6e0c2ca720535ddc34841b6a62b328e97fb81eb795494bdbde8cc516b2f15",
+      "bytes": 31026,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "background": "software-renderer capture with backdrop disabled; UI token/theme review",
+      "id": "main-menu",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "02-worlds-list.png",
+      "screen": "worlds-list",
+      "sha256": "0a8a02721fe02716252dd0ed2bf06d9ffab42cbd96cae77a8fd2a2e131e9675c",
+      "bytes": 27401,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "worldRows": 1,
+      "fixtureOnly": true,
+      "id": "worlds-list",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "03-new-world-form.png",
+      "screen": "new-world-form",
+      "sha256": "5ce65bc29486933ba6415e1defae98dab59d2bd01f6d8b3d19e58a0c93fbe750",
+      "bytes": 22734,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "fixture": {
+        "name": "Сосновая долина",
+        "seed": 24680
+      },
+      "id": "new-world-form",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "04-controls.png",
+      "screen": "controls",
+      "sha256": "fb7987a055ec6ec9b958b93667ace58d881315febc21ff04cd0b1de49eb969cb",
+      "bytes": 40589,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "rows": 11,
+      "id": "controls",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "05-settings-low.png",
+      "screen": "settings-low",
+      "sha256": "a9e4d43ca72a26b9c3dffa6a9746888ed5968e6e43f67580d1a8359307f54e4a",
+      "bytes": 38196,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "selectedPreset": "low",
+      "selectedLabel": "Низкие",
+      "id": "settings-low",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "05-settings-medium.png",
+      "screen": "settings-medium",
+      "sha256": "20a8c4bfc41d0d468761bcefd576c74600c6e768c3b7c01753f09bd3461c0aeb",
+      "bytes": 38205,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "selectedPreset": "medium",
+      "selectedLabel": "Средние",
+      "id": "settings-medium",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "05-settings-high.png",
+      "screen": "settings-high",
+      "sha256": "88208825836e0273b719cff4b95f8ea215438feeea044390efdb1dfd8e195ced",
+      "bytes": 38130,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "selectedPreset": "high",
+      "selectedLabel": "Высокие",
+      "id": "settings-high",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "05-settings-ultra.png",
+      "screen": "settings-ultra",
+      "sha256": "3fe8bd497b4707a790fbe2decab1e00e67493948ac8de7fe09cb4b9af2f85b79",
+      "bytes": 37928,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "selectedPreset": "ultra",
+      "selectedLabel": "Ультра",
+      "id": "settings-ultra",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "09-pause-menu.png",
+      "screen": "pause-menu",
+      "sha256": "a74e40902bf7f2499ac7285887dfa91f184f81ead3a7c408a12293bb48c7647d",
+      "bytes": 22311,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "entry": "Menu.open(pause)",
+      "id": "pause-menu",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "10-pause-settings.png",
+      "screen": "pause-settings",
+      "sha256": "3fe8bd497b4707a790fbe2decab1e00e67493948ac8de7fe09cb4b9af2f85b79",
+      "bytes": 37928,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "entry": "pause → settings",
+      "selectedPreset": "ultra",
+      "id": "pause-settings",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "file": "11-help-hotkeys.png",
+      "screen": "help-hotkeys",
+      "sha256": "aa0744ef01c90121c27099d77b277ba2b64c28b6c23885ff28317f5e972b7d47",
+      "bytes": 875296,
+      "viewport": "1440×900 @ DPR 1",
+      "captureMethod": "fresh Playwright browser screenshot from current DOM/runtime",
+      "openAction": "H key",
+      "worldSeed": 1,
+      "tier": "low",
+      "environment": "headless Chromium + SwiftShader; visual only",
+      "id": "help-hotkeys",
+      "origin": "fresh-2026-12-07"
+    },
+    {
+      "id": "inventory-empty",
+      "file": "01-inventory-empty.png",
+      "relativePath": "docs/qa/phase-5-4-6/visual-review-2026-12-19/01-inventory-empty.png",
+      "sha256": "671bfd56dcd266b1111f450fa6b20c9c05b75204b4f8b6a8ad0c42c67679e40e",
+      "bytes": 25439,
+      "screen": "inventory-empty",
+      "origin": "previously-reviewed-visual-review-2026-12-19"
+    },
+    {
+      "id": "keyboard-focus",
+      "file": "02-keyboard-focus-empty-slot.png",
+      "relativePath": "docs/qa/phase-5-4-6/visual-review-2026-12-19/02-keyboard-focus-empty-slot.png",
+      "sha256": "b6b02d4a5c4a0f55c6a1a9f1793cfd7716288edc63e4724f2e138d349deab605",
+      "bytes": 26444,
+      "screen": "keyboard-focus",
+      "origin": "previously-reviewed-visual-review-2026-12-19"
+    },
+    {
+      "id": "inventory-full-tooltip",
+      "file": "03-full-slot-tooltip.png",
+      "relativePath": "docs/qa/phase-5-4-6/visual-review-2026-12-19/03-full-slot-tooltip.png",
+      "sha256": "6f198826ce0998f9986fca126e7da6b1cfff6bc6bb253985e6b66e62b4858c1c",
+      "bytes": 31722,
+      "screen": "inventory-full-tooltip",
+      "origin": "previously-reviewed-visual-review-2026-12-19"
+    },
+    {
+      "id": "inventory-hotbar-row",
+      "file": "04-inventory-hotbar-row.png",
+      "relativePath": "docs/qa/phase-5-4-6/visual-review-2026-12-19/04-inventory-hotbar-row.png",
+      "sha256": "6f198826ce0998f9986fca126e7da6b1cfff6bc6bb253985e6b66e62b4858c1c",
+      "bytes": 31722,
+      "screen": "inventory-hotbar-row",
+      "origin": "previously-reviewed-visual-review-2026-12-19"
+    },
+    {
+      "id": "hotbar-hud",
+      "file": "05-hotbar-hud-scene.png",
+      "relativePath": "docs/qa/phase-5-4-6/visual-review-2026-12-19/05-hotbar-hud-scene.png",
+      "sha256": "ab099a5f2fd89fd7126f6c3aa6649d24170bbce96440296440f018a8221818a5",
+      "bytes": 226430,
+      "screen": "hotbar-hud",
+      "origin": "previously-reviewed-visual-review-2026-12-19"
+    }
+  ],
+  "audit": {
+    "menuScreens": 25,
+    "stationAssertions": 22,
+    "issues": 0,
+    "uiTokenReferencesResolved": 128,
+    "themeTokens": 153,
+    "adHocUiColorLiterals": 0,
+    "browserErrors": []
+  },
+  "visualReview": {
+    "status": "PASS — all 16 embedded gallery records were directly opened and visually reviewed; 14 unique hashes, duplicate pairs confirmed as documented.",
+    "reviewDateLocal": "2026-12-07",
+    "reviewEnvironment": "Headless Chromium + SwiftShader image captures; agent visual QA only, not target-device or user acceptance.",
+    "reviewedRecords": 16,
+    "reviewedUniquePixelHashes": 14,
+    "humanVisualSignoff": "OPEN — user review remains required.",
+    "targetDeviceVisualAcceptance": "OPEN — sandbox imagery does not stand in for GTX 1050 / RX 9070 XT validation.",
+    "mainMenu": "Centered title/actions/footer/version; no clipping.",
+    "worldPicker": "One explicit visual fixture row with readable name/seed/date and aligned Play/Delete actions.",
+    "newWorldForm": "Name/seed columns align; 3 px focus treatment on the seed input is visible and does not clip.",
+    "controls": "All 11 key/action rows and Back button fit in panel.",
+    "settings": "Low/Medium/High/Ultra are selected by actual segmented buttons; values update correctly and Back remains visible.",
+    "pause": "All four pause actions fit within the panel.",
+    "helpHotkeys": "H key opens the actual help overlay over a live seed-1 runtime; text and key names are readable.",
+    "inventory": "Earlier reviewed unique states show empty slots, populated stacks, tooltip placement, selected hotbar, HUD, and empty-slot focus; the purported separate hotbar-row frame duplicates the tooltip frame byte-for-byte."
+  },
+  "mediaHandling": "Fresh Stage D PNGs embedded as data URIs in gallery.html; staging PNGs removed. Gallery embeds 16 capture records without adding loose media to the 54-file docs/qa audit.",
+  "sourceVersion": "0.0.0.5-7"
+}

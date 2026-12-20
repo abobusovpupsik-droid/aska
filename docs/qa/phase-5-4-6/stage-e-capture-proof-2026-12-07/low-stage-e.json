@@ -1,0 +1,475 @@
+{
+  "captureDateLocal": "2026-12-07",
+  "tier": "low",
+  "captureOnly": true,
+  "captureKind": "Headless Chromium + SwiftShader; actual initial load lifecycle; performance clock held only during mesh-ready screenshot capture; not target-GPU performance evidence",
+  "viewport": [
+    1280,
+    800
+  ],
+  "devicePixelRatio": 1,
+  "seed": 1,
+  "timeoutMs": 40000,
+  "observedState": "mesh-ready",
+  "liveSnapshot": {
+    "percent": "18%",
+    "phase": "generating",
+    "stage": "Генерация колонок · 0/9 применено",
+    "counters": {
+      "planned": "9",
+      "pending": "4",
+      "inflight": "4",
+      "workerCompleted": "1",
+      "applied": "0/9",
+      "failed": "0",
+      "retries": "0",
+      "safe": "0/1"
+    },
+    "cells": [
+      {
+        "cx": -1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 2,
+        "biome": "water",
+        "biomeLabel": "Вода",
+        "color": "#5e97b4",
+        "state": "mesh-ready"
+      },
+      {
+        "cx": 1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      },
+      {
+        "cx": 1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      }
+    ],
+    "sand": {
+      "applied": "0",
+      "settledColumns": "0",
+      "generating": "4",
+      "meshReady": "1",
+      "particles": "122",
+      "flowGrains": "38",
+      "settledGrains": "0",
+      "running": "true",
+      "disposed": "false",
+      "phase": "generating",
+      "ariaLabel": "Начальные колонки: 4 в очереди, 4 в worker, 1 mesh готовы, 0 применено, 0 ошибок. Постоянный песчаный слой показывает только применённые колонки."
+    }
+  },
+  "screenshotState": "mesh-ready",
+  "screenshotSnapshot": {
+    "percent": "18%",
+    "phase": "generating",
+    "stage": "Генерация колонок · 0/9 применено",
+    "counters": {
+      "planned": "9",
+      "pending": "4",
+      "inflight": "4",
+      "workerCompleted": "1",
+      "applied": "0/9",
+      "failed": "0",
+      "retries": "0",
+      "safe": "0/1"
+    },
+    "cells": [
+      {
+        "cx": -1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 2,
+        "biome": "water",
+        "biomeLabel": "Вода",
+        "color": "#5e97b4",
+        "state": "mesh-ready"
+      },
+      {
+        "cx": 1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      },
+      {
+        "cx": 1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      }
+    ],
+    "sand": {
+      "applied": "0",
+      "settledColumns": "0",
+      "generating": "4",
+      "meshReady": "1",
+      "particles": "175",
+      "flowGrains": "38",
+      "settledGrains": "0",
+      "running": "true",
+      "disposed": "false",
+      "phase": "generating",
+      "ariaLabel": "Начальные колонки: 4 в очереди, 4 в worker, 1 mesh готовы, 0 применено, 0 ошибок. Постоянный песчаный слой показывает только применённые колонки."
+    }
+  },
+  "capturedScreenshot": "low-loading-capture.png",
+  "captureClockResume": {
+    "wasFrozen": true,
+    "performanceNow": 88338.70000000112
+  },
+  "meshReadySnapshot": {
+    "percent": "18%",
+    "phase": "generating",
+    "stage": "Генерация колонок · 0/9 применено",
+    "counters": {
+      "planned": "9",
+      "pending": "4",
+      "inflight": "4",
+      "workerCompleted": "1",
+      "applied": "0/9",
+      "failed": "0",
+      "retries": "0",
+      "safe": "0/1"
+    },
+    "cells": [
+      {
+        "cx": -1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "generating"
+      },
+      {
+        "cx": 1,
+        "cz": 1,
+        "biome": "desert",
+        "biomeLabel": "Пустыня",
+        "color": "#d9a85a",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 2,
+        "biome": "water",
+        "biomeLabel": "Вода",
+        "color": "#5e97b4",
+        "state": "mesh-ready"
+      },
+      {
+        "cx": 1,
+        "cz": 2,
+        "biome": "stone",
+        "biomeLabel": "Камень",
+        "color": "#788280",
+        "state": "pending"
+      },
+      {
+        "cx": -1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "generating"
+      },
+      {
+        "cx": 0,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      },
+      {
+        "cx": 1,
+        "cz": 3,
+        "biome": "snow",
+        "biomeLabel": "Снег",
+        "color": "#e8eef2",
+        "state": "pending"
+      }
+    ],
+    "sand": {
+      "applied": "0",
+      "settledColumns": "0",
+      "generating": "4",
+      "meshReady": "1",
+      "particles": "175",
+      "flowGrains": "38",
+      "settledGrains": "0",
+      "running": "true",
+      "disposed": "false",
+      "phase": "generating",
+      "ariaLabel": "Начальные колонки: 4 в очереди, 4 в worker, 1 mesh готовы, 0 применено, 0 ошибок. Постоянный песчаный слой показывает только применённые колонки."
+    }
+  },
+  "meshReadyScreenshot": "low-loading-capture.png",
+  "appliedSnapshot": null,
+  "appliedScreenshot": null,
+  "meshReadyDwellRecords": [
+    {
+      "key": "0,2",
+      "from": "mesh-ready",
+      "to": "applied",
+      "startedAt": 43948,
+      "endedAt": 96512.80000000075,
+      "visibleDwellMs": 52564.800000000745
+    }
+  ],
+  "visibleDwellPass": true,
+  "final": {
+    "state": "LOADING",
+    "menuOpen": true,
+    "loadingLayoutCount": 1,
+    "lockOverlayHidden": true,
+    "pointerHintVisible": false,
+    "hudVisible": false,
+    "progress": null,
+    "transitions": [
+      {
+        "key": "-1,1",
+        "state": "generating",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "state": "pending",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "1,1",
+        "state": "pending",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "-1,2",
+        "state": "generating",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "state": "generating",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "1,2",
+        "state": "pending",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "-1,3",
+        "state": "generating",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "0,3",
+        "state": "pending",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "1,3",
+        "state": "pending",
+        "at": 25130.800000000745,
+        "visible": true
+      },
+      {
+        "key": "0,1",
+        "state": "generating",
+        "at": 43948,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "state": "mesh-ready",
+        "at": 43948,
+        "visible": true
+      },
+      {
+        "key": "-1,1",
+        "state": "mesh-ready",
+        "at": 96512.80000000075,
+        "visible": true
+      },
+      {
+        "key": "1,1",
+        "state": "generating",
+        "at": 96512.80000000075,
+        "visible": true
+      },
+      {
+        "key": "-1,2",
+        "state": "mesh-ready",
+        "at": 96512.80000000075,
+        "visible": true
+      },
+      {
+        "key": "0,2",
+        "from": "mesh-ready",
+        "to": "applied",
+        "startedAt": 43948,
+        "endedAt": 96512.80000000075,
+        "visibleDwellMs": 52564.800000000745
+      },
+      {
+        "key": "0,2",
+        "state": "applied",
+        "at": 96512.80000000075,
+        "visible": true
+      },
+      {
+        "key": "1,2",
+        "state": "generating",
+        "at": 96512.80000000075,
+        "visible": true
+      },
+      {
+        "key": "-1,3",
+        "state": "mesh-ready",
+        "at": 96512.80000000075,
+        "visible": true
+      },
+      {
+        "key": "0,3",
+        "state": "generating",
+        "at": 96512.80000000075,
+        "visible": true
+      }
+    ]
+  },
+  "browserErrors": [],
+  "result": {
+    "directEntry": false,
+    "noBlockingOverlay": true,
+    "pointerLockFallback": false,
+    "truthful100": false,
+    "partialTimeoutBelow100": false
+  }
+}

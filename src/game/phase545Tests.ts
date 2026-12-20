@@ -55,8 +55,8 @@ function testBlockAndTileBudget(): Result {
   }
   const newTiles = ['bark_magnolia', 'leaves_magnolia', 'tea_bush', 'tea_leaf', 'bark_sequoia', 'leaves_sequoia', 'bark_rainbow', 'leaves_rainbow',
     'plant_asian_iris', 'plant_asian_fern', 'plant_rainbow_bloom', 'plant_prism_grass'] as const;
-  if (TILE_ORDER.length !== 102 || new Set(TILE_ORDER).size !== TILE_ORDER.length) {
-    return fail(`atlas tile count/uniqueness: ${TILE_ORDER.length}/${new Set(TILE_ORDER).size} (expected 102/102)`);
+  if (TILE_ORDER.length !== 136 || new Set(TILE_ORDER).size !== TILE_ORDER.length) {
+    return fail(`atlas tile count/uniqueness: ${TILE_ORDER.length}/${new Set(TILE_ORDER).size} (expected 136/136 after append-only 5.4.6 content art)`);
   }
   let legacyOrderHash = 0x811c9dc5;
   for (const char of TILE_ORDER.slice(0, 90).join('\n')) {
@@ -72,7 +72,7 @@ function testBlockAndTileBudget(): Result {
     if (art.rgba.length !== 32 * 32 * 4 || art.height.length !== 32 * 32) return fail(`${tile} painter dimensions invalid`);
   }
   if (BlockId.LogMagnolia !== 87 || BlockId.LogRainbow >= 0x8000 || isKnownBlockId(86)) return fail('BlockId append-only/Glass reservation violated');
-  return pass('BlockId 87–97 registered within 15 ID bits; 86 untouched; twelve append-only Phase 5.4.5 tiles = 102/196 with painters and UVs');
+  return pass('BlockId 87–97 registered within 15 ID bits; 86 untouched; Phase 5.4.5 tiles and the 27-tile 5.4.6 expansion remain appended (136/196 total)');
 }
 
 function testBlockRolesAndItems(): Result {
@@ -109,8 +109,21 @@ function testBlockRolesAndItems(): Result {
     r.out.id === MaterialItemId.TeaLeaf
     || (r.shapeless ?? []).some((i) => i.id === MaterialItemId.TeaLeaf)
     || Object.values(r.keyMap ?? {}).some((i) => i.id === MaterialItemId.TeaLeaf);
-  if (RECIPES.some(recipeUsesTea) || SMELT_RECIPES.some((r) => r.out.id === MaterialItemId.TeaLeaf || r.input.id === MaterialItemId.TeaLeaf)) {
-    return fail('TeaLeaf must not have a craft/smelting recipe in this phase');
+  const teaRecipes = RECIPES.filter(recipeUsesTea);
+  const greenTeaRecipe = teaRecipes.find((recipe) => recipe.key === 'green_tea');
+  const teaCrateRecipe = teaRecipes.find((recipe) => recipe.key === 'tea_crate');
+  const crateInputs = teaCrateRecipe?.shapeless ?? [];
+  if (teaRecipes.length !== 2
+      || greenTeaRecipe?.station !== 'hand' || greenTeaRecipe.out.id !== MaterialItemId.GreenTea
+      || greenTeaRecipe.shapeless?.length !== 1
+      || greenTeaRecipe.shapeless[0].id !== MaterialItemId.TeaLeaf
+      || greenTeaRecipe.shapeless[0].count !== 3
+      || teaCrateRecipe?.station !== 'hand' || teaCrateRecipe.out.id !== BlockId.TeaCrate
+      || crateInputs.length !== 2
+      || !crateInputs.some((ingredient) => ingredient.id === MaterialItemId.TeaLeaf && ingredient.count === 2)
+      || !crateInputs.some((ingredient) => ingredient.id === BlockId.Planks && ingredient.count === 2)
+      || SMELT_RECIPES.some((r) => r.out.id === MaterialItemId.TeaLeaf || r.input.id === MaterialItemId.TeaLeaf)) {
+    return fail('TeaLeaf must retain the 3:1 GreenTea hand recipe; Phase 5.4.6 may additionally consume 2 leaves + 2 planks for TeaCrate; no smelting recipe');
   }
   if (miningDropOfBlock(BlockId.TeaBush, null) !== BlockId.TeaBush) return fail('TeaBush ordinary block-item drop was not preserved');
 
@@ -140,7 +153,7 @@ function testBlockRolesAndItems(): Result {
   } finally {
     drops.dispose();
   }
-  return pass('TeaBush ordinary block-item and deterministic TeaLeaf enter Inventory/ItemEntities; TeaLeaf=333 is unique, non-food, recipe-free, max stack 64');
+  return pass('TeaBush and deterministic TeaLeaf enter Inventory/ItemEntities; TeaLeaf=333 stays unique, non-food, max stack 64, and supports GreenTea plus the additive TeaCrate application');
 }
 
 function testTerrainChunkRefillCache(): Result {

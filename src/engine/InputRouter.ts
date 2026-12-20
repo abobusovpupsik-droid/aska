@@ -46,8 +46,8 @@ const MAX_LOCK_ATTEMPTS = 10;
 export interface InputRouterDeps {
   /** Игра создана (можно запрашивать pointer lock) */
   hasGame(): boolean;
-  /** Запросить захват мыши (обычно PlayerController.lock()) */
-  lock(): void;
+  /** Request mouse capture; Promise resolves false when the browser rejects it. */
+  lock(): void | Promise<boolean>;
   /** Инвентарь открыт? */
   inventoryOpen(): boolean;
   closeInventory(): void;
@@ -57,6 +57,8 @@ export interface InputRouterDeps {
   closeMenu(): void;
   /** Игровые оверлеи (HUD) — гасим в меню, показываем в игре */
   setGameUiVisible(visible: boolean): void;
+  /** Non-modal click-to-capture hint for browsers that reject pointer lock. */
+  setPointerHint(visible: boolean): void;
   /** Отладочные режимы (?autostart, ?shot…) — маршрутизация выключена */
   disabled(): boolean;
 }
@@ -69,6 +71,7 @@ export class InputRouter {
   private wantLock = false;
   private lockAttempts = 0;
   private retryTimer: number | null = null;
+  private pointerHintTimer: number | null = null;
   /** Когда захват был реально получен */
   private lockAcquiredAt = 0;
   private loading = false;
@@ -106,17 +109,19 @@ export class InputRouter {
   startPlaying(): void {
     this.loading = false;
     this.state = 'PLAYING';
+    this.deps.setPointerHint(false);
     this.deps.setGameUiVisible(true);
     if (this.deps.menuOpen()) this.deps.closeMenu();
     this.requestLock();
   }
 
-  /** Игра создаётся: показываем экран загрузки, ввод заблокирован */
-  beginLoading(): void {
+  /** Enter LOADING; preserve a lock requested synchronously by the Play gesture. */
+  beginLoading(preservePointerLock = false): void {
     this.loading = true;
     this.state = 'LOADING';
+    this.deps.setPointerHint(false);
     this.stopLockAttempts();
-    this.releaseLock();
+    if (!preservePointerLock) this.releaseLock();
   }
 
   /** Вернулись в главное меню */
@@ -125,6 +130,7 @@ export class InputRouter {
     this.state = 'MENU';
     this.stopLockAttempts();
     this.releaseLock();
+    this.deps.setPointerHint(false);
     this.deps.setGameUiVisible(false);
   }
 
@@ -136,6 +142,7 @@ export class InputRouter {
     if (this.deps.disabled() || this.loading) return;
     if (open) {
       this.state = 'INVENTORY';
+      this.deps.setPointerHint(false);
       this.stopLockAttempts();
       this.releaseLock();
     } else if (this.state === 'INVENTORY') {
@@ -170,12 +177,28 @@ export class InputRouter {
     }
   }
 
+  private clearPointerHintTimer(): void {
+    if (this.pointerHintTimer !== null) {
+      window.clearTimeout(this.pointerHintTimer);
+      this.pointerHintTimer = null;
+    }
+  }
+
+  private schedulePointerHint(): void {
+    this.clearPointerHintTimer();
+    this.pointerHintTimer = window.setTimeout(() => {
+      this.pointerHintTimer = null;
+      if (this.wantLock && this.state === 'PLAYING' && !this.lockedNow()) this.deps.setPointerHint(true);
+    }, 900);
+  }
+
   private stopLockAttempts(): void {
     this.wantLock = false;
     if (this.retryTimer !== null) {
       window.clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
+    this.clearPointerHintTimer();
   }
 
   /**
@@ -184,9 +207,12 @@ export class InputRouter {
    */
   private requestLock(): void {
     if (this.deps.disabled() || !this.deps.hasGame()) return;
+    this.clearPointerHintTimer();
+    this.deps.setPointerHint(false);
     if (this.lockedNow()) return;
     this.wantLock = true;
     this.lockAttempts = 0;
+    this.schedulePointerHint();
     this.tryLock();
   }
 
@@ -194,11 +220,15 @@ export class InputRouter {
     if (!this.wantLock) return;
     if (this.lockedNow()) {
       this.wantLock = false;
+      this.clearPointerHintTimer();
+      this.deps.setPointerHint(false);
       return;
     }
     if (this.lockAttempts >= MAX_LOCK_ATTEMPTS) {
       this.note('lock: попытки исчерпаны');
       this.wantLock = false;
+      this.clearPointerHintTimer();
+      if (this.state === 'PLAYING') this.deps.setPointerHint(true);
       return;
     }
     this.lockAttempts++;
@@ -207,7 +237,30 @@ export class InputRouter {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (!this.wantLock || this.lockedNow()) return;
-        this.deps.lock();
+        let request: void | Promise<boolean>;
+        try {
+          request = this.deps.lock();
+        } catch {
+          request = undefined;
+        }
+        this.schedulePointerHint();
+        if (request && typeof request.then === 'function') {
+          void request.then((locked) => {
+            if (locked || this.lockedNow()) {
+              this.deps.setPointerHint(false);
+              return;
+            }
+            if (this.wantLock && this.state === 'PLAYING') this.deps.setPointerHint(true);
+          }).catch(() => {
+            if (this.wantLock && this.state === 'PLAYING' && !this.lockedNow()) this.deps.setPointerHint(true);
+          });
+        } else {
+          // Older Pointer Lock implementations return void. A hint is cheap and
+          // non-modal; a later pointerlockchange hides it if capture succeeds.
+          window.setTimeout(() => {
+            if (this.wantLock && this.state === 'PLAYING' && !this.lockedNow()) this.deps.setPointerHint(true);
+          }, 800);
+        }
         if (this.retryTimer !== null) window.clearTimeout(this.retryTimer);
         this.retryTimer = window.setTimeout(() => {
           this.retryTimer = null;
@@ -221,6 +274,7 @@ export class InputRouter {
     if (this.state === 'PAUSE') return;
     this.note('enterPause');
     this.state = 'PAUSE';
+    this.deps.setPointerHint(false);
     this.stopLockAttempts();
     this.releaseLock();
     if (!this.deps.menuOpen()) this.deps.openMenu('pause');
@@ -231,6 +285,7 @@ export class InputRouter {
     if (!this.deps.hasGame()) return;
     this.note('enterPlaying');
     this.state = 'PLAYING';
+    this.deps.setPointerHint(false);
     if (this.deps.menuOpen()) this.deps.closeMenu();
     this.deps.setGameUiVisible(true);
     this.requestLock();
@@ -269,6 +324,8 @@ export class InputRouter {
     if (this.deps.disabled() || this.loading) return;
 
     if (locked) {
+      this.clearPointerHintTimer();
+      this.deps.setPointerHint(false);
       this.lockAcquiredAt = performance.now();
       this.expectingUnlock = false;
       this.wantLock = false;

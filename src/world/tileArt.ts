@@ -1865,6 +1865,310 @@ function teaLeafIcon(): TileArt {
   return c.out();
 }
 
+/** Opaque, high-contrast TNT wrap; no blend/cutout material is introduced. */
+function tntTile(): TileArt {
+  const c = new Ctx(0.52);
+  const dark: RGB = [111, 39, 35], red: RGB = [186, 57, 46], light: RGB = [224, 91, 66];
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const band = y < 5 || y >= 27;
+    const stripe = Math.floor((x + (y % 4)) / 5) % 2 === 0;
+    c.set(x, y, band ? (stripe ? [230, 209, 164] : [205, 183, 140]) : (stripe ? red : dark), band ? 0.58 : 0.46);
+  }
+  c.rect(2, 6, 4, 25, dark, 0.34); c.rect(27, 6, 29, 25, dark, 0.34);
+  c.rect(6, 7, 8, 24, light, 0.64); c.rect(24, 7, 25, 24, [143, 43, 39], 0.32);
+  // A compact pale fuse mark reads as explosive material even at 20 px.
+  c.line(14, 11, 18, 11, [246, 227, 180], 0.76);
+  c.line(18, 11, 18, 14, [246, 227, 180], 0.76);
+  c.set(19, 10, [255, 194, 81], 0.86);
+  return c.out();
+}
+
+/** Near-black, uneven stone; solid art with deliberately restrained highlights. */
+function bedrockTile(): TileArt {
+  const c = new Ctx(0.35), rnd = mulberry32(0xBED099);
+  const palette: RGB[] = [[29, 31, 35], [42, 44, 49], [56, 57, 61], [72, 70, 69]];
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const n = Math.floor(rnd() * palette.length);
+    c.set(x, y, palette[n], 0.22 + n * 0.10);
+  }
+  for (let i = 0; i < 20; i++) {
+    const x = Math.floor(rnd() * T), y = Math.floor(rnd() * T);
+    c.set(x, y, [93, 89, 85], 0.72);
+    if (rnd() < 0.45) c.set(x + 1, y, [23, 25, 29], 0.10);
+  }
+  return c.out();
+}
+
+/** Opaque shoji-style Sakura screen: pale paper lattice, no alpha blending. */
+function sakuraScreenTile(): TileArt {
+  const c = new Ctx(0.42);
+  c.rect(0, 0, 31, 31, [100, 57, 48], 0.32);
+  c.rect(3, 3, 28, 28, [231, 207, 177], 0.48);
+  c.rect(5, 5, 26, 26, [240, 225, 203], 0.52);
+  for (const x of [4, 13, 14, 23, 27]) c.rect(x, 4, x, 27, x === 13 || x === 14 ? [133, 78, 57] : [173, 120, 82], 0.70);
+  for (const y of [4, 13, 14, 23, 27]) c.rect(4, y, 27, y, y === 13 || y === 14 ? [133, 78, 57] : [173, 120, 82], 0.70);
+  c.rect(6, 6, 11, 11, [250, 232, 215], 0.58);
+  c.rect(16, 16, 21, 21, [249, 219, 207], 0.56);
+  return c.out();
+}
+
+/** Opaque prismatic decor tile with discrete spectral facets. */
+function prismDecorTile(): TileArt {
+  const c = new Ctx(0.48), rnd = mulberry32(0xD3C0);
+  const spectrum: RGB[] = [[92, 55, 174], [54, 93, 190], [52, 154, 165], [86, 166, 99], [211, 177, 66], [202, 94, 85]];
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const facet = Math.max(0, Math.min(spectrum.length - 1, Math.floor((x + Math.floor(y * 0.22)) / 5)));
+    const base = spectrum[facet];
+    const shade = rnd() < 0.13 ? -22 : rnd() < 0.14 ? 18 : 0;
+    c.set(x, y, [base[0] + shade, base[1] + shade, base[2] + shade], 0.34 + facet * 0.055);
+  }
+  for (let x = 0; x < T; x += 8) c.line(x, 1, Math.min(31, x + 5), 30, [225, 222, 244], 0.76);
+  c.rect(2, 2, 29, 2, [244, 226, 207], 0.82);
+  return c.out();
+}
+
+/** Pixel-art drink icon tile for GreenTea. */
+function greenTeaIcon(): TileArt {
+  const c = new Ctx(0.28);
+  const bg: RGB = [47, 61, 44];
+  c.rect(0, 0, 31, 31, bg, 0.22);
+  c.rect(7, 23, 20, 25, [79, 51, 39], 0.32);
+  c.rect(9, 10, 21, 22, [219, 211, 184], 0.60);
+  c.rect(10, 12, 20, 18, [111, 159, 70], 0.74);
+  c.rect(10, 11, 20, 12, [176, 200, 108], 0.84);
+  c.rect(8, 9, 14, 10, [246, 233, 197], 0.70);
+  c.rect(21, 12, 24, 14, [229, 220, 193], 0.62);
+  c.rect(23, 14, 24, 19, [229, 220, 193], 0.62);
+  c.rect(21, 19, 24, 21, [229, 220, 193], 0.62);
+  c.rect(11, 14, 13, 17, [201, 223, 143], 0.90);
+  return c.out();
+}
+
+/** Pink Sakura petal material icon, distinct from the existing falling-petal pool. */
+function sakuraPetalIcon(): TileArt {
+  const c = new Ctx(0.30);
+  c.rect(0, 0, 31, 31, [74, 48, 61], 0.22);
+  const petals: Array<[number, number, RGB]> = [
+    [10, 12, [233, 132, 164]], [16, 10, [248, 177, 194]], [21, 15, [221, 112, 151]],
+    [16, 20, [247, 172, 191]], [10, 19, [224, 119, 153]],
+  ];
+  for (const [cx, cy, color] of petals) {
+    c.rect(cx - 2, cy - 1, cx + 2, cy + 1, color, 0.66);
+    c.set(cx, cy - 2, [255, 206, 216], 0.82);
+  }
+  c.rect(14, 13, 18, 17, [255, 223, 135], 0.92);
+  c.line(8, 25, 23, 7, [129, 82, 88], 0.30);
+  return c.out();
+}
+
+/** Colorful pollen crystal icon, deliberately pixel-quantized. */
+function prismPollenIcon(): TileArt {
+  const c = new Ctx(0.26);
+  c.rect(0, 0, 31, 31, [45, 42, 78], 0.20);
+  c.line(7, 23, 13, 7, [109, 91, 218], 0.62); c.line(8, 23, 16, 8, [168, 154, 255], 0.84);
+  c.line(13, 23, 19, 5, [71, 167, 213], 0.72); c.line(14, 23, 23, 11, [108, 222, 204], 0.88);
+  c.line(18, 24, 26, 14, [237, 201, 97], 0.82); c.line(9, 18, 25, 18, [202, 103, 188], 0.62);
+  for (const [x, y] of [[6, 8], [25, 7], [5, 18], [26, 24], [20, 27]] as const) c.set(x, y, [250, 236, 168], 0.92);
+  return c.out();
+}
+
+// Phase 5.4.6 content expansion: distinct block faces, resource icons and foods.
+function sakuraFloorTile(): TileArt {
+  const c = new Ctx(0.50);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const plank = Math.floor(y / 8), seam = y % 8 === 0 || (x + plank * 5) % 16 === 0;
+    c.set(x, y, seam ? [102, 58, 49] : ((x + y) % 11 < 2 ? [225, 160, 158] : [190, 119, 105]), seam ? 0.30 : 0.52);
+  }
+  for (const [x, y] of [[8, 4], [24, 20]] as const) { c.set(x, y, [255, 219, 222], 0.83); c.set(x + 1, y, [245, 190, 201], 0.70); }
+  return c.out();
+}
+function prismTileArt(): TileArt {
+  const c = new Ctx(0.44), rnd = mulberry32(0x71A3);
+  const colors: RGB[] = [[75, 57, 155], [55, 120, 191], [53, 167, 159], [114, 184, 90], [227, 178, 65], [203, 88, 119]];
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const cell = ((x >> 3) + (y >> 3)) % colors.length, col = colors[cell];
+    const shade = rnd() < 0.12 ? 20 : rnd() < 0.12 ? -18 : 0;
+    c.set(x, y, [col[0] + shade, col[1] + shade, col[2] + shade], 0.38 + cell * 0.07);
+  }
+  for (let p = 0; p <= 32; p += 8) { c.line(p, 0, p, 31, [35, 39, 69], 0.22); c.line(0, p, 31, p, [35, 39, 69], 0.22); }
+  return c.out();
+}
+function crateTile(pine = false): TileArt {
+  const c = new Ctx(0.42);
+  const dark: RGB = pine ? [47, 69, 43] : [91, 56, 39];
+  const body: RGB = pine ? [100, 118, 68] : [162, 111, 64];
+  const light: RGB = pine ? [173, 183, 112] : [218, 170, 104];
+  c.rect(0, 0, 31, 31, dark, 0.22); c.rect(3, 4, 28, 27, body, 0.46);
+  for (const y of [5, 12, 19, 26]) c.rect(4, y, 27, y, light, 0.64);
+  for (const x of [4, 12, 19, 27]) c.rect(x, 5, x + 1, 26, dark, 0.28);
+  c.line(6, 7, 25, 24, light, 0.72); c.line(25, 7, 6, 24, light, 0.72);
+  c.rect(13, 13, 18, 18, pine ? [213, 191, 99] : [126, 71, 42], 0.76);
+  return c.out();
+}
+function teaCrateTile(): TileArt { return crateTile(false); }
+function pineCrateTile(): TileArt { return crateTile(true); }
+function palmMatTile(): TileArt {
+  const c = new Ctx(0.35);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const stripe = ((x + (y % 4) * 2) % 7) < 3;
+    c.set(x, y, stripe ? [135, 119, 61] : [198, 174, 94], stripe ? 0.34 : 0.55);
+  }
+  for (let y = 3; y < T; y += 8) c.line(0, y, 31, y + 2, [226, 208, 133], 0.72);
+  return c.out();
+}
+function baobabTotemTile(): TileArt {
+  const c = new Ctx(0.40), rnd = mulberry32(0xBA0B);
+  c.rect(0, 0, 31, 31, [55, 42, 34], 0.20);
+  c.rect(4, 2, 27, 30, [142, 99, 55], 0.48);
+  for (let y = 3; y < 30; y++) {
+    const notch = Math.floor(y / 5) % 2;
+    c.rect(5 + notch, y, 26 - notch, y, rnd() < 0.4 ? [171, 128, 73] : [119, 78, 45], 0.44);
+  }
+  c.rect(10, 8, 12, 10, [235, 211, 152], 0.72); c.rect(20, 8, 22, 10, [235, 211, 152], 0.72);
+  c.rect(13, 17, 19, 18, [68, 44, 35], 0.32); c.rect(11, 22, 21, 23, [205, 154, 90], 0.68);
+  return c.out();
+}
+function clayPotTile(): TileArt {
+  const c = new Ctx(0.30);
+  c.rect(0, 0, 31, 31, [96, 84, 66], 0.20);
+  c.rect(8, 5, 23, 8, [209, 137, 93], 0.50); c.rect(6, 8, 25, 22, [177, 92, 64], 0.55);
+  c.rect(8, 22, 23, 27, [146, 68, 53], 0.42); c.rect(6, 7, 25, 9, [237, 177, 122], 0.78);
+  c.rect(10, 12, 21, 14, [222, 134, 93], 0.66); c.rect(10, 16, 21, 19, [157, 73, 55], 0.36);
+  c.rect(11, 6, 20, 7, [54, 46, 40], 0.18);
+  return c.out();
+}
+function sakuraLanternTile(): TileArt {
+  const c = new Ctx(0.27);
+  c.rect(0, 0, 31, 31, [55, 42, 58], 0.20); c.rect(6, 2, 25, 29, [116, 61, 54], 0.43);
+  c.rect(9, 6, 22, 25, [239, 182, 151], 0.75); c.rect(11, 8, 20, 23, [255, 222, 174], 0.91);
+  for (const x of [6, 8, 23, 25]) c.rect(x, 3, x, 28, [94, 46, 44], 0.34);
+  c.rect(5, 3, 26, 5, [143, 80, 59], 0.61); c.rect(5, 26, 26, 28, [143, 80, 59], 0.61);
+  c.rect(14, 11, 17, 14, [225, 100, 113], 0.83); c.set(16, 12, [255, 238, 177], 1.0);
+  return c.out();
+}
+function prismLampTile(): TileArt {
+  const c = new Ctx(0.26), rnd = mulberry32(0xA11E);
+  c.rect(0, 0, 31, 31, [40, 39, 76], 0.16);
+  const palette: RGB[] = [[104, 68, 190], [54, 133, 203], [68, 197, 179], [146, 213, 109], [255, 218, 95]];
+  for (let y = 4; y < 28; y++) for (let x = 5; x < 27; x++) {
+    const band = Math.min(4, Math.floor((x + y * 0.42) / 7));
+    const col = palette[band]; c.set(x, y, col, 0.55 + band * 0.06);
+    if (rnd() < 0.08) c.set(x, y, [255, 245, 192], 0.96);
+  }
+  c.rect(3, 3, 28, 4, [203, 199, 231], 0.74); c.rect(3, 27, 28, 28, [203, 199, 231], 0.74);
+  c.line(4, 5, 10, 27, [43, 45, 81], 0.30); c.line(27, 5, 21, 27, [43, 45, 81], 0.30);
+  return c.out();
+}
+function herbPlantTile(kind: 'blueberry' | 'mint' | 'aloe' | 'saffron'): TileArt {
+  const c = clearPlantCanvas();
+  const stem: RGB = kind === 'aloe' ? [70, 104, 48] : [49, 112, 53];
+  const leaf: RGB = kind === 'aloe' ? [117, 164, 66] : kind === 'mint' ? [59, 149, 74] : [61, 130, 58];
+  const highlight: RGB = kind === 'aloe' ? [184, 204, 106] : [139, 198, 96];
+  if (kind === 'aloe') {
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI * 0.92 + i * Math.PI * 0.23;
+      const ex = Math.round(16 + Math.cos(a) * 12), ey = Math.round(27 + Math.sin(a) * 21);
+      c.line(16, 29, ex, ey, leaf, 0.63); c.line(16, 26, Math.round(16 + Math.cos(a) * 8), Math.round(27 + Math.sin(a) * 12), highlight, 0.78);
+    }
+    c.rect(13, 26, 19, 31, [94, 82, 48], 0.28);
+  } else if (kind === 'saffron') {
+    for (const x of [8, 14, 20, 25]) {
+      c.line(16, 31, x, 11 + (x % 4), stem, 0.40);
+      c.rect(x - 2, 6 + (x % 4), x + 2, 11 + (x % 4), [220, 88, 153], 0.72);
+      c.set(x, 7 + (x % 4), [250, 187, 86], 0.88);
+    }
+  } else {
+    c.line(16, 31, 16, 13, stem, 0.40);
+    for (const [x, y, w] of [[6, 14, 8], [17, 11, 9], [9, 5, 8], [20, 5, 8]] as const) {
+      c.rect(x, y, x + w, y + 7, leaf, 0.60); c.rect(x + 2, y + 1, x + w - 2, y + 3, highlight, 0.75);
+      c.line(x + 2, y + 4, x + w - 1, y + 4, [45, 106, 49], 0.45);
+    }
+    if (kind === 'blueberry') {
+      for (const [x, y] of [[10, 17], [22, 15], [15, 9], [24, 10], [8, 9]] as const) {
+        c.rect(x, y, x + 2, y + 2, [35, 48, 108], 0.45); c.set(x + 1, y, [175, 190, 247], 0.92);
+        c.rect(x + 1, y + 1, x + 3, y + 3, [70, 87, 173], 0.80);
+      }
+    }
+  }
+  return c.out();
+}
+function materialIconTile(kind: 'blueberry' | 'mint_leaf' | 'aloe_gel' | 'saffron' | 'pine_pitch'): TileArt {
+  const c = new Ctx(0.25);
+  const bg: Record<typeof kind, RGB> = {
+    blueberry: [44, 48, 82], mint_leaf: [39, 72, 54], aloe_gel: [65, 82, 50], saffron: [82, 49, 55], pine_pitch: [62, 46, 33],
+  };
+  c.rect(0, 0, 31, 31, bg[kind], 0.18);
+  if (kind === 'blueberry') {
+    for (const [x, y] of [[8, 9], [17, 7], [12, 17], [21, 16], [7, 21]] as const) {
+      c.rect(x, y, x + 6, y + 6, [45, 64, 144], 0.63); c.set(x + 2, y + 1, [190, 206, 255], 0.94); c.set(x + 3, y + 2, [125, 151, 226], 0.80);
+    }
+  } else if (kind === 'mint_leaf') {
+    c.line(7, 24, 24, 7, [105, 80, 50], 0.33);
+    for (const [x, y, col] of [[9, 18, [69, 166, 83]], [14, 13, [82, 190, 91]], [18, 9, [56, 151, 74]], [15, 21, [93, 178, 78]]] as const) {
+      c.rect(x - 3, y - 2, x + 3, y + 2, col, 0.72); c.line(x - 3, y, x + 3, y, [182, 220, 137], 0.84);
+    }
+  } else if (kind === 'aloe_gel') {
+    c.rect(8, 4, 23, 28, [166, 203, 112], 0.48); c.rect(10, 7, 21, 25, [117, 178, 104], 0.76);
+    c.rect(9, 4, 22, 7, [218, 190, 103], 0.82); c.rect(13, 10, 18, 21, [204, 239, 160], 0.82);
+  } else if (kind === 'saffron') {
+    for (const [x, y] of [[9, 7], [13, 11], [17, 6], [21, 12], [11, 18], [19, 21], [15, 25]] as const) {
+      c.line(x, y, x + 3, y + 5, [234, 138, 41], 0.82); c.set(x, y, [255, 219, 91], 0.95);
+    }
+  } else {
+    c.rect(8, 22, 24, 26, [103, 58, 30], 0.32); c.rect(10, 7, 22, 23, [195, 112, 38], 0.74);
+    c.rect(12, 9, 19, 20, [239, 173, 55], 0.92); c.set(18, 11, [255, 230, 130], 0.98);
+  }
+  return c.out();
+}
+function foodIconTile(kind: 'blueberry_jam' | 'mint_tea' | 'aloe_drink' | 'saffron_stew' | 'prism_candy'): TileArt {
+  const c = new Ctx(0.22);
+  c.rect(0, 0, 31, 31, [49, 49, 58], 0.18);
+  if (kind === 'blueberry_jam') {
+    c.rect(8, 8, 23, 27, [142, 81, 65], 0.48); c.rect(10, 6, 21, 9, [219, 194, 117], 0.74);
+    c.rect(10, 11, 21, 23, [78, 78, 151], 0.82); c.set(14, 13, [169, 187, 255], 0.96);
+    c.rect(8, 5, 23, 6, [225, 211, 158], 0.78);
+  } else if (kind === 'mint_tea') {
+    c.rect(7, 8, 24, 24, [226, 221, 197], 0.66); c.rect(9, 11, 22, 18, [110, 169, 82], 0.86);
+    c.rect(6, 6, 17, 8, [250, 245, 217], 0.80); c.rect(22, 12, 27, 20, [236, 229, 205], 0.64);
+    c.line(12, 16, 19, 12, [209, 234, 150], 0.94);
+  } else if (kind === 'aloe_drink') {
+    c.rect(9, 5, 22, 27, [155, 193, 113], 0.57); c.rect(11, 7, 20, 10, [227, 201, 125], 0.84);
+    c.rect(11, 12, 20, 24, [148, 205, 119], 0.88); c.rect(12, 15, 15, 20, [213, 246, 161], 0.96);
+  } else if (kind === 'saffron_stew') {
+    c.rect(5, 15, 26, 23, [149, 81, 48], 0.46); c.rect(6, 11, 25, 17, [216, 153, 67], 0.76);
+    c.rect(8, 12, 23, 15, [246, 199, 85], 0.92); c.set(13, 12, [237, 97, 61], 0.98); c.set(19, 14, [102, 145, 58], 0.86);
+    c.rect(4, 23, 27, 25, [80, 53, 39], 0.30);
+  } else {
+    const colors: RGB[] = [[216, 69, 107], [108, 85, 214], [57, 171, 177], [237, 195, 66]];
+    for (let i = 0; i < 4; i++) {
+      const x = 5 + i * 6; c.rect(x, 10, x + 5, 21, colors[i], 0.70 + i * 0.04);
+      c.line(x, 11, x + 4, 19, [246, 235, 197], 0.92);
+    }
+    c.rect(4, 7, 27, 9, [250, 235, 205], 0.72); c.rect(4, 22, 27, 24, [100, 71, 93], 0.32);
+  }
+  return c.out();
+}
+function bronzeArmorTile(kind: 'helmet' | 'chestplate' | 'leggings' | 'boots'): TileArt {
+  const c = new Ctx(0.18);
+  c.rect(0, 0, 31, 31, [49, 44, 42], 0.18);
+  const dark: RGB = [95, 52, 30], mid: RGB = [175, 101, 48], bright: RGB = [241, 177, 83];
+  if (kind === 'helmet') {
+    c.rect(8, 5, 23, 8, dark, 0.32); c.rect(6, 8, 25, 18, mid, 0.63); c.rect(8, 7, 23, 10, bright, 0.86);
+    c.rect(6, 16, 10, 19, dark, 0.34); c.rect(21, 16, 25, 19, dark, 0.34); c.rect(11, 12, 20, 14, [75, 57, 42], 0.22);
+  } else if (kind === 'chestplate') {
+    c.rect(10, 5, 21, 8, mid, 0.58); c.rect(6, 8, 25, 23, mid, 0.65); c.rect(8, 9, 11, 20, bright, 0.88);
+    c.rect(20, 9, 23, 20, dark, 0.34); c.rect(12, 11, 19, 14, [225, 144, 65], 0.78); c.rect(11, 22, 20, 24, dark, 0.32);
+  } else if (kind === 'leggings') {
+    c.rect(7, 6, 24, 12, mid, 0.66); c.rect(8, 12, 14, 26, dark, 0.36); c.rect(17, 12, 23, 26, mid, 0.72);
+    c.rect(9, 13, 11, 22, bright, 0.88); c.rect(18, 13, 20, 22, bright, 0.82);
+  } else {
+    c.rect(6, 10, 13, 23, mid, 0.67); c.rect(18, 10, 25, 23, mid, 0.67);
+    c.rect(5, 22, 14, 26, dark, 0.32); c.rect(17, 22, 26, 26, dark, 0.32);
+    c.rect(8, 12, 10, 20, bright, 0.88); c.rect(20, 12, 22, 20, bright, 0.86);
+  }
+  return c.out();
+}
+
 export const PAINTERS: Record<string, () => TileArt> = {
   stone,
   cobble,
@@ -1966,6 +2270,42 @@ export const PAINTERS: Record<string, () => TileArt> = {
   plant_asian_fern: asianFernPlant,
   plant_rainbow_bloom: rainbowBloomPlant,
   plant_prism_grass: prismGrassPlant,
+  // Phase 5.4.6 append-only art, all solid blocks are opaque.
+  tnt: tntTile,
+  bedrock: bedrockTile,
+  sakura_screen: sakuraScreenTile,
+  prism_decor: prismDecorTile,
+  green_tea: greenTeaIcon,
+  sakura_petal: sakuraPetalIcon,
+  prism_pollen: prismPollenIcon,
+  // Phase 5.4.6 content expansion — distinct block/item art, still append-only.
+  sakura_floor: sakuraFloorTile,
+  prism_tile: prismTileArt,
+  tea_crate: teaCrateTile,
+  pine_crate: pineCrateTile,
+  palm_mat: palmMatTile,
+  baobab_totem: baobabTotemTile,
+  clay_pot: clayPotTile,
+  sakura_lantern: sakuraLanternTile,
+  prism_lamp: prismLampTile,
+  plant_blueberry: () => herbPlantTile('blueberry'),
+  plant_mint: () => herbPlantTile('mint'),
+  plant_aloe: () => herbPlantTile('aloe'),
+  plant_saffron: () => herbPlantTile('saffron'),
+  blueberry: () => materialIconTile('blueberry'),
+  mint_leaf: () => materialIconTile('mint_leaf'),
+  aloe_gel: () => materialIconTile('aloe_gel'),
+  saffron: () => materialIconTile('saffron'),
+  pine_pitch: () => materialIconTile('pine_pitch'),
+  blueberry_jam: () => foodIconTile('blueberry_jam'),
+  mint_tea: () => foodIconTile('mint_tea'),
+  aloe_drink: () => foodIconTile('aloe_drink'),
+  saffron_stew: () => foodIconTile('saffron_stew'),
+  prism_candy: () => foodIconTile('prism_candy'),
+  bronze_helmet: () => bronzeArmorTile('helmet'),
+  bronze_chestplate: () => bronzeArmorTile('chestplate'),
+  bronze_leggings: () => bronzeArmorTile('leggings'),
+  bronze_boots: () => bronzeArmorTile('boots'),
 };
 
 /** Сила рельефа для normal-map, по материалу. Трава почти плоская (мягкость), камень рельефный. */

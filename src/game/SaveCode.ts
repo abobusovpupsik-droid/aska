@@ -25,6 +25,9 @@ import {
 } from '../world/BlockState';
 import { BlockId, isBerryBushId } from '../world/BlockRegistry';
 import { validFurnaceState, type FurnaceSaveEntry } from './Furnace';
+import { isEquipment, isItem, getItemDef, maxDurabilityOf, maxStackOf } from './items';
+import { ARMOR_SLOT_ORDER, CRAFT_SIZE, HOTBAR_SIZE, MAIN_SIZE, type InventorySnapshot } from './Inventory';
+import { TNT_FUSE_MS, TNT_MAX_ARMED, type ActiveTntSaveEntry } from './Tnt';
 
 export interface SaveData {
   /** Версия формата: старые коды не ломаются при развитии */
@@ -47,6 +50,10 @@ export interface SaveData {
   berryCooldowns?: Array<[number, number, number, number, number, number]>;
   /** Sparse persistent furnace block entities: world coords + machine slots/timers. */
   furnaces?: FurnaceSaveEntry[];
+  /** Player slots and crafting cursor; absent in older ASKA2 codes. */
+  inventory?: InventorySnapshot;
+  /** Armed TNT fuses: [x,y,z,remainingMs], bounded to currently placed TNT. */
+  activeTnt?: ActiveTntSaveEntry[];
   /** Наигранное время в секундах */
   playedSec: number;
   /** Рекорд: сколько блоков сломано (для статистики мира) */
@@ -102,6 +109,60 @@ function validBerryCooldowns(
     seen.add(key);
     const raw = editByPosition.get(key);
     if (raw === undefined || blockIdOf(raw) !== blockId || isBerryReady(raw)) return false;
+  }
+  return true;
+}
+
+function validSaveStack(stack: unknown, armorSlot?: typeof ARMOR_SLOT_ORDER[number]): boolean {
+  if (stack === null) return true;
+  if (!stack || typeof stack !== 'object' || Array.isArray(stack)) return false;
+  const value = stack as { id?: unknown; count?: unknown; durability?: unknown };
+  const id = value.id, count = value.count, durability = value.durability;
+  if (!Number.isInteger(id) || !Number.isInteger(count) || !Number.isInteger(durability)
+      || !isItem(id as number) || (count as number) < 1) return false;
+  const itemId = id as number, amount = count as number, wear = durability as number;
+  if (isEquipment(itemId)) {
+    const max = maxDurabilityOf(itemId);
+    if (amount !== 1 || wear < 1 || wear > max) return false;
+  } else if (wear !== 0 || amount > maxStackOf(itemId)) return false;
+  if (armorSlot !== undefined && getItemDef(itemId)?.armor?.slot !== armorSlot) return false;
+  return true;
+}
+
+function validInventory(snapshot: SaveData['inventory']): boolean {
+  if (snapshot === undefined) return true;
+  if (!snapshot || typeof snapshot !== 'object') return false;
+  const value = snapshot as InventorySnapshot;
+  if (!Array.isArray(value.hotbar) || value.hotbar.length !== HOTBAR_SIZE
+      || !Array.isArray(value.main) || value.main.length !== MAIN_SIZE
+      || !Array.isArray(value.craft) || value.craft.length !== CRAFT_SIZE
+      || !Array.isArray(value.armor) || value.armor.length !== ARMOR_SLOT_ORDER.length
+      || !Number.isInteger(value.selected) || value.selected < 0 || value.selected >= HOTBAR_SIZE) return false;
+  if (!value.hotbar.every((stack) => validSaveStack(stack))
+      || !value.main.every((stack) => validSaveStack(stack))
+      || !value.craft.every((stack) => validSaveStack(stack))
+      || !value.armor.every((stack, index) => validSaveStack(stack, ARMOR_SLOT_ORDER[index]))) return false;
+  return validSaveStack(value.cursor);
+}
+
+function validActiveTnt(entries: SaveData['activeTnt'], edits: SaveData['edits']): boolean {
+  if (entries === undefined) return true;
+  if (!Array.isArray(entries) || entries.length > TNT_MAX_ARMED) return false;
+  const editByPosition = new Map<string, number>();
+  for (const edit of edits ?? []) {
+    if (Array.isArray(edit) && edit.length === 4) editByPosition.set(`${edit[0]},${edit[1]},${edit[2]}`, edit[3]);
+  }
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (!Array.isArray(entry) || entry.length !== 4) return false;
+    const [x, y, z, remainingMs] = entry;
+    if (![x, y, z].every(Number.isInteger) || y < 0
+        || !Number.isFinite(remainingMs) || remainingMs <= 0 || remainingMs > TNT_FUSE_MS) return false;
+    const key = `${x},${y},${z}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const raw = editByPosition.get(key);
+    if (raw === undefined || blockIdOf(raw) !== BlockId.TNT) return false;
   }
   return true;
 }
@@ -232,6 +293,8 @@ export async function encodeSave(data: SaveData): Promise<string> {
   if (!validFurnaces(data.furnaces, data.edits)) {
     throw new RangeError('Cannot save invalid furnace block-entity entries');
   }
+  if (!validInventory(data.inventory)) throw new RangeError('Cannot save invalid inventory slot/cursor data');
+  if (!validActiveTnt(data.activeTnt, data.edits)) throw new RangeError('Cannot save invalid or orphaned TNT fuse entries');
   const json = JSON.stringify({ ...data, v: FORMAT_VERSION, game: GAME_VERSION });
   const payload = toBytes(json);
   const sign = await hmac(toBytes(SIGN_SALT), payload);
@@ -314,6 +377,12 @@ export async function decodeSave(code: string): Promise<DecodeResult> {
     }
     if (!validFurnaces(data.furnaces, data.edits)) {
       return { ok: false, error: 'Сохранение содержит некорректное состояние печи.' };
+    }
+    if (!validInventory(data.inventory)) {
+      return { ok: false, error: 'Сохранение содержит некорректные предметы инвентаря.' };
+    }
+    if (!validActiveTnt(data.activeTnt, data.edits)) {
+      return { ok: false, error: 'Сохранение содержит некорректный или отсоединённый фитиль TNT.' };
     }
     return outerVersion === LEGACY_FORMAT_VERSION
       ? { ok: true, data, migratedFrom: LEGACY_FORMAT_VERSION }

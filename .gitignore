@@ -86,6 +86,11 @@ docs/qa/phase-5-4-5/visual-acceptance-final/*.mp4
 docs/qa/phase-5-4-5/visual-acceptance-final/*.webm
 # Temporary pre-cleanup inventory is local scratch, not release evidence.
 docs/qa/phase-5-4-5/image-inventory-before-cleanup-*.json
+# Phase 5.4.6 visual-review scratch/attempts are local-only; accepted captures use a current-* folder.
+docs/qa/phase-5-4-6/.tmp*/
+docs/qa/phase-5-4-6/visual-attempt-*/
+docs/qa/phase-5-4-6/*-attempt-*/
+docs/qa/phase-5-4-6/*-attempt-*.json
 scripts/check-*.mjs
 scripts/debug-*.mjs
 scripts/find-*.mjs

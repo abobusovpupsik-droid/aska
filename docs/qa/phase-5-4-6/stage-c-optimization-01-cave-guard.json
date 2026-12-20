@@ -1,0 +1,117 @@
+{
+  "phase": "5.4.6",
+  "attempt": 1,
+  "title": "Hoist solid-depth cave guard before 3D noise call",
+  "capturedAt": "2026-12-18T19:40:27.190Z",
+  "scope": "CPU-only fillChunk; no terrain/drop/recipe behavior changes",
+  "baselinePath": "fillchunk-before-C-2026-12-18.json",
+  "afterPath": "fillchunk-after-C-cave-guard-2026-12-18.json",
+  "fingerprintPath": "fillchunk-equivalence-before-C-seed-1.json",
+  "testPath": "scripts/terrain-fillchunk-equivalence.test.mjs",
+  "sourceChange": {
+    "file": "src/world/TerrainGenerator.ts",
+    "method": "baseBlockAtInColumn",
+    "before": "if (caveAt(wx, wy, wz) && wy < h - 3)",
+    "after": "if (wy < h - 3 && caveAt(wx, wy, wz))",
+    "explanation": "Short-circuit the cheap surface-depth guard before Simplex.noise3D; result is equivalent because caves only affect wy < h - 3."
+  },
+  "protocol": {
+    "seed": 1,
+    "coordinates": 75,
+    "runs": 3,
+    "measurement": "Existing fillChunk harness; 25 chunk coordinates × 3 runs, cold and uncached-warm measured separately, cached hit diagnostic only.",
+    "hardware": "Sandbox CPU, Node; no GPU metrics; do not treat as target-GPU evidence."
+  },
+  "summaryBefore": {
+    "cold": {
+      "samples": 75,
+      "meanMs": 94.88620465333337,
+      "medianMs": 93.54557599999953,
+      "p95Ms": 132.40848600000027,
+      "minMs": 60.26610800000071,
+      "maxMs": 203.62133900000003
+    },
+    "warmUncached": {
+      "samples": 75,
+      "meanMs": 9.262154906666643,
+      "medianMs": 7.819443000000319,
+      "p95Ms": 18.105191999999988,
+      "minMs": 5.792302000000291,
+      "maxMs": 32.857640999999944
+    },
+    "cachedHit": {
+      "samples": 75,
+      "meanMs": 0.016137240000011842,
+      "medianMs": 0.013066999999864493,
+      "p95Ms": 0.03895300000021962,
+      "minMs": 0.008090999999694759,
+      "maxMs": 0.09146000000009735
+    }
+  },
+  "summaryAfter": {
+    "cold": {
+      "samples": 75,
+      "meanMs": 87.61955469333344,
+      "medianMs": 83.36421100000007,
+      "p95Ms": 121.57313299999987,
+      "minMs": 53.20347599999968,
+      "maxMs": 216.55732299999997
+    },
+    "warmUncached": {
+      "samples": 75,
+      "meanMs": 7.9013876000000165,
+      "medianMs": 7.216521000000284,
+      "p95Ms": 11.739587000000029,
+      "minMs": 5.2713629999998375,
+      "maxMs": 23.331148999999982
+    },
+    "cachedHit": {
+      "samples": 75,
+      "meanMs": 0.01250471999999339,
+      "medianMs": 0.011787999999796739,
+      "p95Ms": 0.01603499999964697,
+      "minMs": 0.007234000000607921,
+      "maxMs": 0.04902999999995927
+    }
+  },
+  "medianP95Comparison": [
+    {
+      "mode": "cold",
+      "metric": "medianMs",
+      "beforeMs": 93.54557599999953,
+      "afterMs": 83.36421100000007,
+      "deltaMs": -10.18136499999946,
+      "deltaPercent": -10.883855159542243
+    },
+    {
+      "mode": "cold",
+      "metric": "p95Ms",
+      "beforeMs": 132.40848600000027,
+      "afterMs": 121.57313299999987,
+      "deltaMs": -10.835353000000396,
+      "deltaPercent": -8.183276863388024
+    },
+    {
+      "mode": "warmUncached",
+      "metric": "medianMs",
+      "beforeMs": 7.819443000000319,
+      "afterMs": 7.216521000000284,
+      "deltaMs": -0.602922000000035,
+      "deltaPercent": -7.710549204080275
+    },
+    {
+      "mode": "warmUncached",
+      "metric": "p95Ms",
+      "beforeMs": 18.105191999999988,
+      "afterMs": 11.739587000000029,
+      "deltaMs": -6.3656049999999595,
+      "deltaPercent": -35.15900300863953
+    }
+  ],
+  "worldOutput": {
+    "expectedAggregateSha256": "c3e496ee7391443d5ec4300892fa4d8e57ff45d934dea07b28f603301336bd00",
+    "afterEquivalenceTest": "PASS across 25 seed-1 cy=0 chunks",
+    "result": "byte-identical generated block IDs for all tested coordinates"
+  },
+  "decision": "KEEP: all compared median/p95 metrics improved in this local before/after run; output is byte-identical. Target-GPU effect remains unmeasured."
+}

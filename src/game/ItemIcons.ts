@@ -9,13 +9,14 @@
  * не требует отдельного тайла в атласе и красится по тиру (дерево/камень/железо).
  * Выпавший инструмент в мире рисуется тем же рисунком на canvas-текстуре.
  */
-import { getItemDef, MaterialItemId } from './items';
+import { EquipmentItemId, getItemDef, MaterialItemId } from './items';
 import { paintTile } from '../world/TextureAtlas';
+import { UI_ICON_GRID, UI_ICON_SIZE } from './uiTheme';
 
-/** Логический размер иконки в «пиксель-арт» единицах */
-export const ICON_PX = 20;
-/** Итоговый размер в CSS-пикселях — ровно 2× */
-export const ICON_SIZE = 40;
+/** Logical pixel-art grid and display scale are shared with the UI tokens. */
+export const ICON_PX = UI_ICON_GRID;
+/** CSS icon size = 20×20 logical pixels at integer 2× scale. */
+export const ICON_SIZE = UI_ICON_SIZE;
 
 type RGB = [number, number, number];
 
@@ -100,10 +101,11 @@ function paintEquipmentIcon(ctx: CanvasRenderingContext2D, id: number): void {
     ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
     ctx.fillRect(x, y, w, h);
   };
-  const metal = id >= 306;
-  const body: RGB = metal ? [178, 188, 199] : [128, 83, 45];
-  const shade: RGB = metal ? [79, 94, 112] : [72, 43, 27];
-  const glint: RGB = metal ? [238, 244, 250] : [191, 139, 80];
+  const bronze = id >= EquipmentItemId.BronzeHelmet && id <= EquipmentItemId.BronzeBoots;
+  const metal = id >= 306 && !bronze;
+  const body: RGB = bronze ? [177, 101, 48] : metal ? [178, 188, 199] : [128, 83, 45];
+  const shade: RGB = bronze ? [94, 51, 30] : metal ? [79, 94, 112] : [72, 43, 27];
+  const glint: RGB = bronze ? [246, 181, 86] : metal ? [238, 244, 250] : [191, 139, 80];
   if (def.weapon?.ranged) {
     // Кремнёвый мушкет: ствол, приклад, спусковая скоба и кремень.
     for (let x = 4; x <= 17; x++) pixel(x, 8, x > 12 ? body : shade);

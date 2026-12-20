@@ -1,0 +1,62 @@
+{
+  "reviewDateLocal": "2026-12-07",
+  "captureKind": "Actual in-app loading UI; headless Chromium + SwiftShader; layout review only, not headed-browser or target-GPU evidence",
+  "viewport": [
+    1280,
+    800
+  ],
+  "devicePixelRatio": 1,
+  "result": "PASS — scoped visual self-review of the loading layout at Low and High settings; not final release acceptance",
+  "captures": [
+    {
+      "tier": "low",
+      "screenshot": "low-loading-progress.png",
+      "report": "low-loading-progress.json",
+      "percent": "10%",
+      "phase": "generating",
+      "stage": "Генерация колонок · 0/9 применено",
+      "counters": {
+        "planned": 9,
+        "pending": 5,
+        "inflight": 4,
+        "workerCompleted": 0,
+        "applied": "0/9",
+        "failed": 0,
+        "retries": 0,
+        "safe": "0/1"
+      },
+      "browserErrors": []
+    },
+    {
+      "tier": "high",
+      "screenshot": "high-loading-progress.png",
+      "report": "high-loading-progress.json",
+      "percent": "10%",
+      "phase": "generating",
+      "stage": "Генерация колонок · 0/9 применено",
+      "counters": {
+        "planned": 9,
+        "pending": 5,
+        "inflight": 4,
+        "workerCompleted": 0,
+        "applied": "0/9",
+        "failed": 0,
+        "retries": 0,
+        "safe": "0/1"
+      },
+      "browserErrors": []
+    }
+  ],
+  "visualReview": {
+    "estimateLabel": "Оценка подготовки начальной области is visible and legible; the wording correctly frames the percentage as an estimate.",
+    "layout": "The two-column loading layout fits the 1280×800 viewport. Logo, progress bar, phase, counters, tip, hotkeys, map card, and both legends are visible without clipping or overlap.",
+    "mapAndLegends": "The 3×3 map distinguishes biome fill from lifecycle borders/particles/checkmarks. Biome and four-state legends are separate and readable. Worker particles are animated, so their phase differs between still captures; status borders remain visible.",
+    "lowHighComparison": "Both quality captures use the same loading UI and remain visually consistent; no tier-specific layout regression was observed.",
+    "errors": []
+  },
+  "limitations": [
+    "The captures are headless Chromium + SwiftShader layout evidence only; they do not demonstrate target-device appearance or performance.",
+    "Both captures were taken early in generation (4 inflight, 5 pending, 0 worker-completed, 0 applied). They show the pending/worker legend but do not visually exercise mesh-ready/applied cells or prove the 120 ms mesh-ready dwell.",
+    "These screenshots are scoped self-review, not the user's final visual acceptance or a release gate closure."
+  ]
+}

@@ -46,7 +46,19 @@ ok('food healing values', ITEM_DEFS[MaterialItemId.RawMeat].food!.heal < ITEM_DE
 
 const swords = [EquipmentItemId.WoodenSword,EquipmentItemId.StoneSword,EquipmentItemId.BronzeSword,EquipmentItemId.IronSword];
 ok('four swords have melee damage and equipment durability', swords.every((id) => !!ITEM_DEFS[id].weapon && ITEM_DEFS[id].weapon!.meleeDamage > 0 && makeStack(id).durability === maxDurabilityOf(id)));
-ok('eight armor pieces cover four slots twice', Object.values(ITEM_DEFS).filter((d) => d.armor).length === 8 && new Set(Object.values(ITEM_DEFS).filter((d) => d.armor).map((d) => d.armor!.slot)).size === 4);
+const armorDefs = Object.values(ITEM_DEFS).filter((d) => d.armor);
+ok('twelve armor pieces cover four slots across leather, bronze, and iron', armorDefs.length === 12 && new Set(armorDefs.map((d) => d.armor!.slot)).size === 4
+  && [EquipmentItemId.LeatherHelmet, EquipmentItemId.BronzeHelmet, EquipmentItemId.IronHelmet].every((id) => !!ITEM_DEFS[id]?.armor));
+for (const [id, slot, defense, durability] of [
+  [EquipmentItemId.BronzeHelmet, 'head', 1, 105],
+  [EquipmentItemId.BronzeChestplate, 'chest', 4, 150],
+  [EquipmentItemId.BronzeLeggings, 'legs', 3, 135],
+  [EquipmentItemId.BronzeBoots, 'feet', 1, 115],
+] as const) {
+  ok(`bronze armor ${slot} stats and stack metadata`, ITEM_DEFS[id]?.armor?.slot === slot
+    && ITEM_DEFS[id].armor.defense === defense && ITEM_DEFS[id].armor.maxDurability === durability
+    && makeStack(id).count === 1 && makeStack(id).durability === durability);
+}
 
 const inventory = new Inventory();
 inventory.addItem(EquipmentItemId.IronHelmet,1);

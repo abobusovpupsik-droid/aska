@@ -1,0 +1,54 @@
+{
+  "phase": "5.4.6 Stage G screenshot 09 surface verification",
+  "userLocalDate": "2026-12-07",
+  "status": "PASS: natural seed-1 mountain snow; mountainWeight independently derived and matches capture report",
+  "screenshot": {
+    "file": "screenshots/09-tnt-water-surface-blast.png",
+    "sha256": "885f431d03f819b947f21859cf488c076bd4aac474ffdea91578c5053764e0e1",
+    "viewport": "1440×900 @ DPR 1",
+    "camera": {
+      "x": 26,
+      "y": 43.62,
+      "z": 84
+    }
+  },
+  "sample": {
+    "seed": 1,
+    "x": 26,
+    "y": 39,
+    "z": 84,
+    "blockId": 75,
+    "block": "Snow",
+    "primaryBiome": "temperate",
+    "mountainWeight": 0.772962008334526,
+    "snowline": 0,
+    "snowlineElevation": 38
+  },
+  "mountainWeightDerivation": {
+    "formula": "frequency=CLIMATE.warpFreq*0.72; domain-warp noise using salts seed+305/401; field=valueNoise2D((x+warpX)*0.003,(z+warpZ)*0.003,seed+503); smoothstep(0.43,0.69,field)",
+    "rawField": 0.6097407452262539,
+    "formulaWeight": 0.772962008334526,
+    "directFunctionWeight": 0.772962008334526,
+    "biomeSampleWeight": 0.772962008334526,
+    "maxAbsoluteDifference": 0
+  },
+  "neighborhood": {
+    "xRange": [
+      20,
+      32
+    ],
+    "zRange": [
+      78,
+      90
+    ],
+    "columns": 169,
+    "surfaceCounts": {
+      "Stone": 49,
+      "Snow": 120
+    }
+  },
+  "setup": {
+    "waterFixtureStampedPlatform": false,
+    "note": "A separate earlier decorative showcase deck is visible toward the lower-right of frame 09; the white foreground at the sampled camera ground is natural snow."
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "captureDateLocal": "2026-12-07",
+  "captureKind": "UI layout capture; headless Chromium + SwiftShader; actual in-app loading state; not target-GPU or headed-browser performance evidence",
+  "tier": "low",
+  "viewport": [
+    1280,
+    800
+  ],
+  "devicePixelRatio": 1,
+  "screenshot": "low-loading-sand.png",
+  "loadingSnapshot": {
+    "percent": "10%",
+    "phase": "generating",
+    "stage": "Генерация колонок · 0/9 применено",
+    "counters": {
+      "planned": "9",
+      "pending": "5",
+      "inflight": "4",
+      "workerCompleted": "0",
+      "applied": "0/9",
+      "failed": "0",
+      "retries": "0",
+      "safe": "0/1"
+    },
+    "cells": [
+      {
+        "state": "generating",
+        "biome": "Пустыня",
+        "color": "#d9a85a"
+      },
+      {
+        "state": "pending",
+        "biome": "Пустыня",
+        "color": "#d9a85a"
+      },
+      {
+        "state": "pending",
+        "biome": "Пустыня",
+        "color": "#d9a85a"
+      },
+      {
+        "state": "generating",
+        "biome": "Камень",
+        "color": "#788280"
+      },
+      {
+        "state": "generating",
+        "biome": "Вода",
+        "color": "#5e97b4"
+      },
+      {
+        "state": "pending",
+        "biome": "Камень",
+        "color": "#788280"
+      },
+      {
+        "state": "generating",
+        "biome": "Снег",
+        "color": "#e8eef2"
+      },
+      {
+        "state": "pending",
+        "biome": "Снег",
+        "color": "#e8eef2"
+      },
+      {
+        "state": "pending",
+        "biome": "Снег",
+        "color": "#e8eef2"
+      }
+    ],
+    "sand": {
+      "applied": "0",
+      "settledColumns": "0",
+      "generating": "4",
+      "meshReady": "0",
+      "particles": "56",
+      "flowGrains": "32",
+      "settledGrains": "0",
+      "running": "true",
+      "phase": "generating",
+      "ariaLabel": "Начальные колонки: 5 в очереди, 4 в worker, 0 mesh готовы, 0 применено, 0 ошибок. Постоянный песчаный слой показывает только применённые колонки."
+    },
+    "hotkeys": "WASD — движение · Space — прыжок · Ctrl — бег · F — полёт\nE — инвентарь · ЛКМ/ПКМ — добыча/использование · 1–9/колесо — слот\nEsc — пауза · H — справка"
+  },
+  "browserErrors": []
+}

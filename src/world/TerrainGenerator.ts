@@ -121,8 +121,20 @@ export class TerrainGenerator {
   private static readonly INTEGER_HEIGHT_CACHE_LIMIT = 200_000;
   private static readonly LAKE_DRAINAGE_CACHE_LIMIT = 65_536;
 
-  constructor(public readonly seed: number = SEED) {
+  constructor(public seed: number = SEED) {
     this.simplex = new Simplex(seed);
+  }
+
+  /** Reseed a pre-created game shell before loading an imported save. */
+  reseed(seed: number): void {
+    this.seed = seed;
+    this.simplex = new Simplex(seed);
+    this.cache.clear();
+    this.integerHeightCache.clear();
+    this.biomeSampleCache.clear();
+    this.oreCellCache.clear();
+    this.lakeDrainageCache.clear();
+    this.recentChunk = null;
   }
 
   /** Benchmark hook: drop only the completed-buffer memo, preserving terrain/noise caches. */
@@ -493,6 +505,7 @@ export class TerrainGenerator {
     sample: BiomeSample,
     shorelineSand: boolean,
   ): number {
+    if (wy === 0) return BlockId.Bedrock;
     if (wy > h) {
       if (wy <= waterTop) {
         if (wy === waterTop && this.hasSnowCover(sample, wy)) {
@@ -502,7 +515,10 @@ export class TerrainGenerator {
       }
       return BlockId.Air;
     }
-    if (this.caveAt(wx, wy, wz) && wy < h - 3) return BlockId.Air;
+    // Caves only affect solid voxels deeper than three blocks below the
+    // surface. Check that cheap bound first so the top four layers avoid an
+    // otherwise unnecessary 3D simplex-noise evaluation in this hot path.
+    if (wy < h - 3 && this.caveAt(wx, wy, wz)) return BlockId.Air;
 
     const depth = h - wy;
     const atBeach = h <= SEA_LEVEL + 2;
@@ -542,6 +558,7 @@ export class TerrainGenerator {
 
   /** Базовый рельеф на координате (без деревьев) */
   baseBlockAt(wx: number, wy: number, wz: number): number {
+    if (wy === 0) return BlockId.Bedrock;
     const g = this.groundHeightFloat(wx, wz);
     const h = Math.floor(g);
     if (wy > h) {
@@ -728,8 +745,9 @@ export class TerrainGenerator {
     const rainbowWeight = sample.regionalWeights.rainbow;
     const regionalPlantRoll = hash2D(cellX, cellZ, this.seed ^ 0xA511);
     const regionalGroundFlora = (): number => {
-      if (surface !== BlockId.Grass || ground <= SEA_LEVEL + 2 || sample.mountain >= 0.42
-          || (asianWeight < 0.20 && rainbowWeight < 0.20)
+      const savannaForageSurface = sample.weights.savanna > 0.62
+        && (surface === BlockId.Sand || surface === BlockId.Dirt);
+      if ((surface !== BlockId.Grass && !savannaForageSurface) || ground <= SEA_LEVEL + 2 || sample.mountain >= 0.42
           || this.waterLevelAt(wx, wz) >= ground) return BlockId.Air;
       if (asianWeight >= 0.20 && regionalPlantRoll < 0.88 * asianWeight) {
         return kind < 0.5 ? BlockId.AsianIris : BlockId.AsianFern;
@@ -737,6 +755,13 @@ export class TerrainGenerator {
       if (rainbowWeight >= 0.20 && regionalPlantRoll < 0.88 * rainbowWeight) {
         return kind < 0.5 ? BlockId.RainbowBloom : BlockId.PrismGrass;
       }
+      if (asianWeight >= 0.20 || rainbowWeight >= 0.20) return BlockId.Air;
+      // New forage occupies only previously-empty regional fallback slots; the
+      // established climate-plant rolls above remain unchanged.
+      const forage = hash2D(cellX, cellZ, this.seed ^ 0x5F46);
+      if (sample.weights.taiga > 0.68 && forage < 0.42) return BlockId.BlueberryBush;
+      if (sample.weights.temperate > 0.72 && forage < 0.34) return BlockId.MintPatch;
+      if (sample.weights.savanna > 0.62 && forage < 0.28) return BlockId.SaffronFlower;
       return BlockId.Air;
     };
 
@@ -768,7 +793,13 @@ export class TerrainGenerator {
 
     // --- ПУСТЫНЯ: кактусы, мёртвый куст, сухая трава. Без юкки (теперь саванна-дерево). ---
     if (biome === 'desert') {
-      if (surface !== BlockId.Sand || chance > 0.20) return BlockId.Air;
+      if (surface !== BlockId.Sand) return BlockId.Air;
+      if (chance > 0.20) {
+        // Aloe is an additive sparse forage roll in cells that were previously
+        // empty; cactus/dead-bush/dry-grass probability and density stay exact.
+        return sample.weights.desert > 0.72 && chance > 0.96 && kind < 0.62
+          ? BlockId.AloeVera : BlockId.Air;
+      }
       if (kind < 0.10) {
         const neighbors = [[1,0],[-1,0],[0,1],[0,-1]] as const;
         if (neighbors.some(([dx,dz]) => this.baseBlockAt(wx+dx, ground+1, wz+dz) !== BlockId.Air)) return BlockId.Air;

@@ -97,13 +97,19 @@ function syncMenuBackdrop(): void {
 function setGameUiVisible(visible: boolean): void {
   // lock-overlay тоже: при непрозрачном фоне меню его не было видно, а с
   // заставкой «кликни, чтобы играть» просвечивал сквозь главный экран.
-  for (const id of ['crosshair', 'hud', 'health-hud', 'break-progress', 'lock-overlay']) {
+  const ids = ['crosshair', 'hud', 'health-hud', 'break-progress'];
+  if (headlessMode) ids.push('lock-overlay'); // legacy debug/screenshot entry only
+  for (const id of ids) {
     const el = document.getElementById(id);
     if (!el) continue;
     if (visible) el.classList.remove('hidden');
     else el.classList.add('hidden');
   }
-  if (!visible) document.getElementById('help-panel')?.classList.add('hidden');
+  if (!headlessMode) document.getElementById('lock-overlay')?.classList.add('hidden');
+  if (!visible) {
+    document.getElementById('help-panel')?.classList.add('hidden');
+    document.getElementById('pointer-hint')?.classList.add('hidden');
+  }
 }
 
 function ensureGame(): Game {
@@ -137,6 +143,108 @@ function startAutosave(g: Game, worldId: () => string | null): void {
   }, 60_000);
 }
 
+async function startWorld(
+  world: WorldEntry | null,
+  opts: { newWorld: boolean; name: string; seed: number },
+): Promise<void> {
+  let g: Game | null = null;
+  const retry = () => { void startWorld(world, opts); };
+  const backToMenu = () => {
+    inputRouterRef.current?.toMenu();
+    g?.setGameplayLoading(false);
+    menu.open('main');
+    setGameUiVisible(false);
+    syncMenuBackdrop();
+  };
+  const failLoading = (message: string) => {
+    inputRouterRef.current?.toMenu();
+    g?.setGameplayLoading(false);
+    setGameUiVisible(false);
+    menu.showLoadingError(message, retry, backToMenu);
+  };
+
+  try {
+    // The selected world list already carries its seed. Imported codes are
+    // reseeded after validation by restoreSave(), before the chunk worker epoch.
+    let seed = world && world.seed > 0 ? world.seed : opts.seed;
+    const setSeedInUrl = (value: number) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('seed', String(value));
+      window.history.replaceState(null, '', url.toString());
+    };
+    setSeedInUrl(seed);
+
+    // This whole block runs synchronously in the Play/retry gesture: create the
+    // canvas and request pointer lock before save decoding or any await.
+    g = ensureGame();
+    g.setWorldName(opts.name);
+    g.setGameplayLoading(true);
+    menu.showLoading(world ? 'Загружаем мир' : 'Создаём мир');
+    setGameUiVisible(false);
+    inputRouterRef.current?.beginLoading(true);
+    g.requestPointerLockFromGesture();
+
+    // Paint the animated loading screen before save decode and worker generation.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    let saveData: ReturnType<Game['snapshotSave']> | null = null;
+    if (world) {
+      const res = world.id.startsWith('imported-')
+        ? await loadWorldFromCode(world.code)
+        : await loadWorld(world.id);
+      if (!res.ok || !res.data) {
+        failLoading(res.error ?? 'Не удалось прочитать сохранение.');
+        return;
+      }
+      saveData = res.data;
+      seed = res.data.seed;
+      setSeedInUrl(seed);
+      g.setWorldName(saveData.name);
+      g.restoreSave(saveData);
+    }
+
+    const stageEHooks = window as unknown as {
+      __askaStageEWarmupTimeoutMs?: number;
+      __askaStageEReadyCaptureHold?: { ready: boolean; release?: () => void };
+    };
+    const stageEWarmupTimeoutMs = stageEHooks.__askaStageEWarmupTimeoutMs;
+    const warmupTimeoutMs = Number.isFinite(stageEWarmupTimeoutMs) && stageEWarmupTimeoutMs! >= 25_000
+      ? Math.min(300_000, stageEWarmupTimeoutMs!)
+      : undefined;
+    const warmup = await g.warmupWorld((snapshot) => menu.updateLoading(snapshot), warmupTimeoutMs);
+    menu.updateLoading(warmup.progress);
+    if (warmup.status === 'blocked') {
+      failLoading(warmup.reason ?? 'Безопасная область мира не успела подготовиться.');
+      return;
+    }
+    const readyCaptureHold = stageEHooks.__askaStageEReadyCaptureHold;
+    if (warmup.status === 'ready' && readyCaptureHold) {
+      readyCaptureHold.ready = true;
+      await new Promise<void>((resolve) => { readyCaptureHold.release = resolve; });
+      readyCaptureHold.release = undefined;
+    }
+
+    currentWorld = saveData
+      ? {
+          id: world?.id ?? `w-${seed}`,
+          name: saveData.name,
+          seed,
+          savedAt: Date.now(),
+          code: world?.code ?? '',
+        }
+      : null;
+    if (currentWorld) menu.setCurrentWorld(currentWorld);
+
+    startAutosave(g, () => currentWorld?.id ?? null);
+    // A partial warm-up remains below 100%; its safe spawn ring allows direct
+    // entry while remaining render-distance columns continue in the game loop.
+    g.setGameplayLoading(false);
+    inputRouterRef.current?.startPlaying();
+  } catch (error) {
+    failLoading(error instanceof Error ? error.message : String(error));
+  }
+}
+
 const menu = new Menu({
   loadWorlds: () => listWorlds(),
   saveWorld: (entry) => {
@@ -166,60 +274,8 @@ const menu = new Menu({
     game.applySettings(s);
   },
 
-  async onPlay(world, opts) {
-    // ---- загрузка или создание ----
-    let seed = opts.seed;
-    let saveData = null as ReturnType<Game['snapshotSave']> | null;
-
-    if (world) {
-      // Мир из списка или импортированный код
-      const res = world.id.startsWith('imported-')
-        ? await loadWorldFromCode(world.code)
-        : await loadWorld(world.id);
-      if (!res.ok || !res.data) {
-        menu.showError(res.error ?? 'Не удалось прочитать сохранение.');
-        return;
-      }
-      saveData = res.data;
-      seed = res.data.seed;
-    }
-
-    // Сид должен попасть в URL до создания Game (генератор читает его оттуда)
-    const url = new URL(window.location.href);
-    url.searchParams.set('seed', String(seed));
-    window.history.replaceState(null, '', url.toString());
-
-    menu.showLoading(saveData ? 'Загружаем мир' : 'Создаём мир');
-    setGameUiVisible(false);
-    // Пока идёт загрузка, Esc игнорируется (иначе пауза поверх прогресса).
-    inputRouterRef.current?.beginLoading();
-
-    // Даём браузеру отрисовать экран загрузки до тяжёлой работы
-    await new Promise((r) => setTimeout(r, 50));
-
-    const g = ensureGame();
-    g.setWorldName(saveData?.name ?? opts.name);
-    if (saveData) g.restoreSave(saveData);
-
-    await g.warmupWorld((f, text) => menu.setLoading(f, text));
-    menu.setLoading(1, 'Готово');
-
-    currentWorld = saveData
-      ? {
-          id: world?.id ?? `w-${seed}`,
-          name: saveData.name,
-          seed,
-          savedAt: Date.now(),
-          code: world?.code ?? '',
-        }
-      : null;
-    if (currentWorld) menu.setCurrentWorld(currentWorld);
-
-    startAutosave(g, () => currentWorld?.id ?? null);
-    // Единый переход в игру: закрывает меню, показывает HUD и ставит
-    // pointer lock через rAF (Chrome не даёт брать lock из обработчика клика,
-    // если перед этим был exitPointerLock).
-    inputRouterRef.current?.startPlaying();
+  onPlay(world, opts) {
+    void startWorld(world, opts);
   },
 
   onResume: () => {
@@ -259,13 +315,18 @@ const menu = new Menu({
  */
 const inputRouter = new InputRouter({
   hasGame: () => game !== null,
-  lock: () => game?.player.lock(),
+  lock: () => game?.requestPointerLockFromGesture(),
   inventoryOpen: () => game?.inventoryScreen.isOpen ?? false,
   closeInventory: () => game?.inventoryScreen.close(),
   menuOpen: () => menu.isOpen,
   openMenu: (screen) => menu.open(screen),
   closeMenu: () => menu.close(),
   setGameUiVisible,
+  setPointerHint: (visible) => {
+    const hint = document.getElementById('pointer-hint');
+    if (!hint) return;
+    hint.classList.toggle('hidden', !visible);
+  },
   disabled: () => headlessMode,
 });
 inputRouterRef.current = inputRouter;
